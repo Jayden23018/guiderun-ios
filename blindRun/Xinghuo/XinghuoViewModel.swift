@@ -109,7 +109,7 @@ final class XinghuoViewModel: ObservableObject {
 
     // MARK: - 文案
 
-    /// 提示块。加载中 / 失败 / 没网三个范围都挡；没定位只挡附近（本市、全国照常）。
+    /// 提示块。加载中 / 失败 / 没网三个范围都挡；没定位只挡附近（本市由卡片说明要定位，全国照常）。
     /// `canOpenSettings` = 用户拒绝过定位，按钮才有地方可去。
     func overlay(canOpenSettings: Bool) -> Overlay? {
         switch phase {

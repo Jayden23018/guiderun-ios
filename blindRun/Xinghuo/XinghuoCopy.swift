@@ -53,7 +53,7 @@ enum XinghuoCopy {
     static let offlineDetail = "连上网络后再看。你的预约和陪跑不受影响。"
     static let reloadButton = "重新加载"
     static let noLocationTitle = "还不知道你在哪"
-    static let noLocationDetail = "打开定位后，才能告诉你附近有多少陪跑员。本市和全国不需要定位。"
+    static let noLocationDetail = "打开定位后，才能告诉你附近和本市有多少陪跑员。全国不需要定位。"
     static let openSettingsButton = "去打开定位"
 
     static func overlaySummary(title: String, detail: String) -> String {

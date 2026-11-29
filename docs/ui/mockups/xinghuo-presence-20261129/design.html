@@ -205,7 +205,7 @@ function frame(now){
     g.restore(); g.globalAlpha = 1;
     DIST.map((d,i) => ({d,i,x:14 + d[1]*(W-28), y:262 + d[2]*190})).sort((a,b) => a.y-b.y).forEach(o => {
       const cnt = distCount(o.i); const h = cnt === 0 ? 0 : (14 + Math.sqrt(cnt)*[26,19,10.5][S.scale]) * gc * (1 + (S.rm?0:.025*Math.sin(now/900+o.i)));
-      const me = o.d[0] === '南山', sel = S.sel === 'd'+o.i;
+      const me = false, sel = S.sel === 'd'+o.i; // 契约不给用户所在区，本市不标「你在」
       pillar(T, o.x, o.y, h, o.d[3], sel, me && S.sel === null, showRun && cnt > 0, cnt ? (me && S.sel===null ? '你在'+o.d[0] : o.d[0]) : '', aC);
       if (m > .6 && m < 1.4) HIT.push({k:'d'+o.i, x:o.x, y:o.y - h/2, r:Math.max(22,h/2+10)}); });
     g.restore(); }
@@ -236,14 +236,14 @@ function card(){ const s = S.scale, vol = S.role === 'vol', el = document.getEle
     vo = `${far ? '10' : '3'} 公里内有 ${big} 位陪跑员${vol ? `，还有 ${N.nearRun[s]} 位跑者` : `愿意陪你跑，还有 ${N.nearRun[s]} 位和你一样的跑者`}。${far ? '附近人还不多。' : '最密的一片在你西北方向。'}此刻 ${N.pairNow[s]} 对正在同行，今天已有 ${N.doneToday[s]} 对跑完，共 ${N.kmToday[s]} 公里。本市一共 ${N.cityV[s]} 位陪跑员、${N.cityR[s]} 位跑者。`;
   } else if (S.target === 1){ const i = S.sel && S.sel[0]==='d' ? +S.sel.slice(1) : 3; const name = DIST[i][0]; big = S.sel ? distCount(i) : N.cityV[s];
     html = `<div class="k">${S.sel ? '深圳 · ' + name + '区' : '深圳 · 本市'}</div><div class="big"><i id="bn"></i>位陪跑员</div>
-      <div class="s">${S.sel ? '点别的柱子看其他区，点空白处回到全市' : `你所在的南山区最多，${distCount(3)} 位` + ` · 每位跑者身边约有 ${Math.round(N.cityV[s]/N.cityR[s])} 位陪跑员`}</div>` + pairHTML('全国陪跑员',N.natV[s],'全国跑者',N.natR[s]);
-    vo = `深圳一共 ${N.cityV[s]} 位陪跑员、${N.cityR[s]} 位跑者，每位跑者身边约有 ${Math.round(N.cityV[s]/N.cityR[s])} 位陪跑员。你所在的南山区陪跑员最多，${distCount(3)} 位。`;
+      <div class="s">${S.sel ? '点别的柱子看其他区，点空白处回到全市' : `南山区陪跑员最多，${distCount(3)} 位` + ` · 每位跑者身边约有 ${Math.round(N.cityV[s]/N.cityR[s])} 位陪跑员`}</div>` + pairHTML('全国陪跑员',N.natV[s],'全国跑者',N.natR[s]);
+    vo = `深圳一共 ${N.cityV[s]} 位陪跑员、${N.cityR[s]} 位跑者，每位跑者身边约有 ${Math.round(N.cityV[s]/N.cityR[s])} 位陪跑员。南山区陪跑员最多，${distCount(3)} 位。`;
   } else { const i = S.sel && S.sel[0]==='c' ? +S.sel.slice(1) : -1; big = i >= 0 ? Math.max(1,cityCount(CITY[i])) : N.natV[s];
     html = `<div class="k">${i >= 0 ? '全国 · ' + CITY[i][0] : '全国 · 截至今天'}</div><div class="big"><i id="bn"></i>位陪跑员</div>
       <div class="s">${i >= 0 ? '点别的柱子看其他城市，点空白处回到全国' : `已点亮 ${N.lit[s]} 座城市 · 深圳排第 ${N.rank[s]}`}</div>` + (i >= 0 ? '' : pairHTML('全国跑者',N.natR[s],'今天完成的陪跑',[5,37,410][s]).replace('class="v"', 'class="r"').replace(/<em class="r">(\d[\d,]*)<\/em><\/div><\/div>$/, '<em>$1</em></div></div>'));
     vo = `全国一共 ${N.natV[s].toLocaleString('en-US')} 位陪跑员、${N.natR[s].toLocaleString('en-US')} 位跑者，已点亮 ${N.lit[s]} 座城市，深圳排第 ${N.rank[s]}。`; }
   el.innerHTML = html; roll(document.getElementById('bn'), big);
-  const ov = document.getElementById('ov'); const msg = { load:['正在看看身边','马上就好'], err:['暂时看不到身边的情况','网络可能不太好。你的预约和陪跑不受影响。','重新加载'], noloc:['还不知道你在哪','打开定位后，才能告诉你附近有多少陪跑员。本市和全国不需要定位。','去打开定位'] }[S.st];
+  const ov = document.getElementById('ov'); const msg = { load:['正在看看身边','马上就好'], err:['暂时看不到身边的情况','网络可能不太好。你的预约和陪跑不受影响。','重新加载'], noloc:['还不知道你在哪','打开定位后，才能告诉你附近和本市有多少陪跑员。全国不需要定位。','去打开定位'] }[S.st];
   ov.style.display = msg && (S.st !== 'noloc' || S.target === 0) ? 'flex' : 'none';
   if (msg) ov.innerHTML = `<div><b>${msg[0]}</b><p>${msg[1]}</p>${msg[2] ? `<span class="btn">${msg[2]}</span>` : ''}</div>`;
   document.getElementById('vo').textContent = S.st === 'ok' ? vo : (msg[0] + '。' + msg[1]);
