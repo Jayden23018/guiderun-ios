@@ -250,10 +250,38 @@ struct XinghuoScene {
         drawLabels(pillars, heights: grown, labelled: labelled, mine: mine, navy: navy, ink: label, in: context)
     }
 
+    // MARK: - 共用
+
+    private func pick(_ tone: AppColors.Tone) -> UInt32 { isDark ? tone.dark : tone.light }
+
+    static func color(_ rgb: UInt32) -> Color {
+        Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+    }
+
+    static func circle(_ center: CGPoint, _ radius: Double) -> Path {
+        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    private static func screen(_ unit: CGPoint, center: CGPoint, ringRadius: Double) -> CGPoint {
+        CGPoint(x: center.x + unit.x * ringRadius, y: center.y + unit.y * ringRadius)
+    }
+
+    static func clamp(_ value: Double) -> Double { min(max(value, 0), 1) }
+
+    /// smoothstep，设计稿 `ease`。
+    static func ease(_ value: Double) -> Double {
+        let x = clamp(value)
+        return x * x * (3 - 2 * x)
+    }
+}
+
+// MARK: - 柱顶的名字
+
+extension XinghuoScene {
     /// 柱顶的名字。全部在柱子之后画；点中的、「你在 X」那一个最先占位、最后画，浮在最上层。
     /// 每个名字先放柱子右边，压到别的名字就换到左边，两边都压住就不写（点中的和「你在 X」照写）。
     /// 字外面描一圈底色（亮色白、暗色页面底），叠在橙色柱子上也读得出 —— 低视力用户靠「你在 X」认出自己的城市。
-    private func drawLabels(_ pillars: [XinghuoPillar], heights: [CGFloat], labelled: Set<String>, mine: String?,
+    fileprivate func drawLabels(_ pillars: [XinghuoPillar], heights: [CGFloat], labelled: Set<String>, mine: String?,
                             navy: Color, ink: Color, in context: GraphicsContext) {
         struct Label {
             let name: String
@@ -302,29 +330,5 @@ struct XinghuoScene {
 
     private static func labelText(_ name: String, emphasized: Bool, color: Color) -> Text {
         Text(name).font(.caption.weight(emphasized ? .bold : .medium)).foregroundColor(color)
-    }
-
-    // MARK: - 共用
-
-    private func pick(_ tone: AppColors.Tone) -> UInt32 { isDark ? tone.dark : tone.light }
-
-    static func color(_ rgb: UInt32) -> Color {
-        Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
-    }
-
-    static func circle(_ center: CGPoint, _ radius: Double) -> Path {
-        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-    }
-
-    private static func screen(_ unit: CGPoint, center: CGPoint, ringRadius: Double) -> CGPoint {
-        CGPoint(x: center.x + unit.x * ringRadius, y: center.y + unit.y * ringRadius)
-    }
-
-    static func clamp(_ value: Double) -> Double { min(max(value, 0), 1) }
-
-    /// smoothstep，设计稿 `ease`。
-    static func ease(_ value: Double) -> Double {
-        let x = clamp(value)
-        return x * x * (3 - 2 * x)
     }
 }
