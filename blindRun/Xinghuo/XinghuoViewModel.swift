@@ -47,8 +47,9 @@ final class XinghuoViewModel: ObservableObject {
     /// 先发的可能后到，不能让它把带坐标的结果盖掉。
     private var latestRequest = 0
 
-    /// 回到这一页时，上一份快照超过这么久就重新拉（秒）。数字按天变、人数按注册与审核变，一分钟足够新。
-    static let refreshInterval: TimeInterval = 60
+    /// 回到这一页时，上一份快照超过这么久就重新拉（秒）。契约：数字最多约 5 分钟延迟、不要轮询，
+    /// 按账号每小时限 60 次 —— 来回切标签页不该把额度用光。
+    static let refreshInterval: TimeInterval = 300
 
     var snapshot: XinghuoSnapshot? {
         if case .loaded(let snapshot, _) = phase { return snapshot }
