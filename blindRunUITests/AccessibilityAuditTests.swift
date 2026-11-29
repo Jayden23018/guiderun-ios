@@ -1426,7 +1426,12 @@ final class AccessibilityAuditTests: XCTestCase {
         let app = launchBlindHome(extraEnvironment: ["AIDRUN_MOCK_XINGHUO": "fail"])
         let summary = openXinghuo(app, variant: "fail")
         XCTAssertEqual(summary.label, "暂时看不到身边的情况。网络可能不太好。你的预约和陪跑不受影响。")
-        XCTAssertTrue(app.buttons["xinghuoReloadButton"].firstMatch.exists, "失败时没有「重新加载」")
+        let reload = app.buttons["xinghuoReloadButton"].firstMatch
+        XCTAssertTrue(reload.exists, "失败时没有「重新加载」")
+        // 读屏先念摘要句再念按钮：只比同一层的顺序（记忆 `swiftui-traversal-order-follows-paint-order`）。
+        let order = app.descendants(matching: .any).allElementsBoundByIndex.map(\.identifier)
+        XCTAssertLessThan(order.firstIndex(of: "xinghuoSummary") ?? .max, order.firstIndex(of: "xinghuoReloadButton") ?? -1,
+                          "「重新加载」排到了摘要句前面")
         XCTAssertFalse(app.descendants(matching: .any)["xinghuoCard"].exists, "失败时不该出数字卡片")
         attachScreenshot(app, name: "xinghuo-failed")
         try audit(app)

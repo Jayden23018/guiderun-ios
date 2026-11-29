@@ -67,6 +67,8 @@ struct AMapContainer: UIViewRepresentable {
     var zoomLevel: CGFloat = 15.0
     var recenterToken: Int = 0
     var showsCompass: Bool = false
+    /// 比例尺。星火页传 false：那一页自己画了「3 公里」的圈，比例尺是重复的噪音。
+    var showsScale: Bool = true
     var screenAnchor: CGPoint = CGPoint(x: 0.5, y: 0.5)
     var tracksUserLocation: Bool = true
     var animatesCenterChanges: Bool = true
@@ -85,7 +87,7 @@ struct AMapContainer: UIViewRepresentable {
         mapView.screenAnchor = screenAnchor
         mapView.setCenter(centerCoordinate, animated: false)
         mapView.showsCompass = showsCompass
-        mapView.showsScale = true
+        mapView.showsScale = showsScale
         // 跟随系统明暗（design-direction §2 的裁决），全 App 的地图都走这里。
         context.coordinator.routeContrast = RunPaceContrast(environment: context.environment)
         mapView.mapType = Self.mapType(isDark: context.coordinator.isDark)
@@ -492,6 +494,8 @@ struct MapViewWrapper: View {
     var zoomLevel: CGFloat = 15.0
     var recenterToken: Int = 0
     var showsCompass: Bool = false
+    /// 比例尺。星火页传 false：那一页自己画了「3 公里」的圈，比例尺是重复的噪音。
+    var showsScale: Bool = true
     var screenAnchor: CGPoint = CGPoint(x: 0.5, y: 0.5)
     var tracksUserLocation: Bool = true
     var animatesCenterChanges: Bool = true
@@ -532,6 +536,7 @@ struct MapViewWrapper: View {
                 zoomLevel: zoomLevel,
                 recenterToken: recenterToken,
                 showsCompass: showsCompass,
+                showsScale: showsScale,
                 screenAnchor: screenAnchor,
                 tracksUserLocation: tracksUserLocation,
                 animatesCenterChanges: animatesCenterChanges,
@@ -554,6 +559,7 @@ struct MapViewWrapper: View {
                 zoomLevel: zoomLevel,
                 recenterToken: recenterToken,
                 showsCompass: showsCompass,
+                showsScale: showsScale,
                 screenAnchor: screenAnchor,
                 tracksUserLocation: tracksUserLocation,
                 animatesCenterChanges: animatesCenterChanges,

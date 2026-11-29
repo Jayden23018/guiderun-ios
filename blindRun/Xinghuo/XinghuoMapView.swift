@@ -43,6 +43,8 @@ struct XinghuoMapView: View {
     static let mapAnchor = CGPoint(x: 0.5, y: 0.42)
     /// 附近那一圈的半径占屏幕短边的比例。
     static let ringShare = 0.36
+    /// 已授权、还没定到位时，最多等这么久再发不带坐标的请求（秒）。一次定位通常 1–2 秒。
+    static let firstFixWait: TimeInterval = 3
 
     private var isBlind: Bool { role == .blind }
     private var isDark: Bool { colorScheme == .dark }
@@ -59,8 +61,13 @@ struct XinghuoMapView: View {
             .ignoresSafeArea(edges: .top)
             .accessibilityHidden(true)
 
-            if let overlay = viewModel.overlay(canOpenSettings: locationService.isDenied) {
-                overlayBlock(overlay)
+            // 提示块的压暗底单独一层、对读屏隐藏；提示块本身放进 `chrome`，排在标题（摘要句）后面。
+            // 叠放层里读屏顺序跟绘制顺序走（记忆 `swiftui-traversal-order-follows-paint-order`），
+            // 提示块单独放一层画在 `chrome` 前面时，按钮会先于摘要句被念到。
+            if viewModel.overlay(canOpenSettings: locationService.isDenied) != nil {
+                AppColors.Flow.page.opacity(0.9)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
             }
             chrome
         }
@@ -73,6 +80,10 @@ struct XinghuoMapView: View {
         }
         .onChange(of: viewModel.snapshot) { snapshot in
             if snapshot != nil, entryStart == nil { entryStart = Date() }
+        }
+        // 先拿到的快照没有附近（还没定位）、后来才有：光团的浮现从有附近的那一刻算，不然直接蹦出来。
+        .onChange(of: viewModel.snapshot?.nearby != nil) { hasNearby in
+            if hasNearby { entryStart = Date() }
         }
     }
 
@@ -89,7 +100,16 @@ struct XinghuoMapView: View {
         // 已授权但还没有位置：只取一次，不开持续定位（位置上报的意图不归这一页管）。
         if locationService.isAuthorized, locationService.currentLocation == nil {
             locationService.requestOneTimeLocation()
+            // 已授权就先等一会儿定位，别马上发不带坐标的请求：那样附近一档会先说「还不知道你在哪」，定位到了再改口。
+            // 等不到也照样发（全国不需要定位），定位后面再到时 `onChange` 会补拉一次。
+            if viewModel.snapshot == nil, !locationService.isDemoLocationForcedForTesting {
+                let deadline = Date().addingTimeInterval(Self.firstFixWait)
+                while locationService.currentLocation == nil, Date() < deadline, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
+            }
         }
+        guard !Task.isCancelled else { return }
         let origin = requestOrigin
         guard viewModel.needsLoad(origin: origin) else { return }
         await viewModel.load(using: appState.xinghuo, origin: origin)
@@ -124,12 +144,15 @@ struct XinghuoMapView: View {
                 centerCoordinate: origin,
                 showsUserLocation: false,
                 zoomLevel: CGFloat(zoom),
+                showsScale: false,
                 screenAnchor: Self.mapAnchor,
                 tracksUserLocation: false,
                 animatesCenterChanges: false,
                 isDecorative: true,
                 onMetersPerPoint: { metersPerPoint in
                     // 回调在高德的代理方法里，别在那里直接改 SwiftUI 状态。
+                    // 高德偶尔在布局前回报 0：不收，留着公式值。
+                    guard metersPerPoint.isFinite, metersPerPoint > 0 else { return }
                     DispatchQueue.main.async {
                         let next = ReportedScale(zoom: zoom, metersPerPoint: metersPerPoint)
                         if reportedScale?.zoom != zoom || abs((reportedScale?.metersPerPoint ?? 0) - metersPerPoint) > 0.01 {
@@ -317,7 +340,12 @@ struct XinghuoMapView: View {
     private var chrome: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            Spacer(minLength: 0)
+            if let overlay = viewModel.overlay(canOpenSettings: locationService.isDenied) {
+                // 提示块占标题下面的空当，不和标题、范围按钮叠在一起（最大字号横屏时标题区很高）。
+                overlayBlock(overlay)
+            } else {
+                Spacer(minLength: 0)
+            }
             if let card = viewModel.card(role: role) {
                 HugContentHeight {
                     ScrollView {
@@ -344,6 +372,8 @@ struct XinghuoMapView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel(viewModel.summary(role: role, canOpenSettings: locationService.isDenied))
                 .accessibilityIdentifier("xinghuoSummary")
+                // iOS 27 起叠放层不再按绘制顺序念（#384）：同时用优先级把摘要句钉在最前。
+                .accessibilitySortPriority(1)
             XinghuoScopePicker(selection: viewModel.scope, hitHeight: isBlind ? 64 : 44, onSelect: switchScope)
         }
         .padding(.horizontal, 6)
@@ -374,8 +404,7 @@ struct XinghuoMapView: View {
                 EmptyView()
             }
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppColors.Flow.page.opacity(0.9).ignoresSafeArea())
     }
 }

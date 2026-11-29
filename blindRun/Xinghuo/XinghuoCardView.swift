@@ -160,7 +160,8 @@ struct XinghuoRollingNumber: View {
     static let duration = 0.6
 
     var body: some View {
-        XinghuoNumberText(value: shown)
+        // 减弱动态效果时直接显示真值，不经过 0（否则第一帧闪一个「0」）。
+        XinghuoNumberText(value: reduceMotion ? Double(value) : shown)
             .onAppear { roll(to: value) }
             .onChange(of: value) { roll(to: $0) }
     }
