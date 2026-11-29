@@ -8,12 +8,12 @@
 - [x] 1.4 `XinghuoMapView` + `XinghuoScene`: three scopes, transitions, Reduce Motion, loops paused when hidden or inactive.
 - [x] 1.5 Remove debug gate in both tab views; remove night-sky code from `AMapContainer`; add `onMetersPerPoint`.
 - [x] 1.6 `AppColors.Xinghuo` replaced; `XinghuoColorContrastTests` with two red checks.
-- [x] 1.7 Unit tests `XinghuoSnapshotTests`; UI audit cases for both ends (blind side includes AX5) and the failure state.
+- [x] 1.7 Unit tests `XinghuoSnapshotTests` and `XinghuoLayoutAndStateTests`; UI audit cases for both ends (blind side includes AX5) and the failure state.
 - [x] 1.8 Docs: design-direction §2, mockups INDEX row, design files archived, old change marked superseded.
 
 ## 2. Verification (owner, on device)
 
-- [ ] 2.1 Run `XinghuoSnapshotTests`, `XinghuoColorContrastTests`, `LowVisionChannelTests` on iPhone 111.
+- [ ] 2.1 Run `XinghuoSnapshotTests`, `XinghuoLayoutAndStateTests`, `XinghuoColorContrastTests`, `LowVisionChannelTests` on iPhone 111.
 - [ ] 2.2 Run the three Xinghuo cases in `AccessibilityAuditTests` (blind: light / dark / AX5 light / AX5 dark; volunteer: light / dark; failure).
 - [ ] 2.3 Real-key build: check glow and rope alignment on the AMap backdrop, light and dark; 3 km and 10 km radius.
 - [ ] 2.4 Check the other maps still behave (booking start point, order pages, track replay, run record).

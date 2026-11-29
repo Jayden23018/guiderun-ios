@@ -7,7 +7,7 @@
 ### 星火页 v2：真实接口、三个范围、跟随明暗（2026-11-29，backend#378）
 
 只过了编译门禁，单测与 UI 测试都没跑。要在 iPhone 111 上补：
-- 单测 suite：`XinghuoSnapshotTests`、`XinghuoColorContrastTests`、`LowVisionChannelTests`。
+- 单测 suite：`XinghuoSnapshotTests`、`XinghuoLayoutAndStateTests`、`XinghuoColorContrastTests`、`LowVisionChannelTests`。
 - UI 用例：`AccessibilityAuditTests` 的 `testBlindXinghuoPageShowsSummaryAndPassesAudit`（亮 / 暗 / AX5 亮 / AX5 暗）、
   `testVolunteerXinghuoPageShowsSummaryAndPassesAudit`、`testXinghuoFailureShowsReloadWithoutNumbers`；`ScreenTourTests.testTour_B30_Xinghuo`。
 - 真 key 构建目视：附近那一档柔光、绳、3 公里圈是否和高德底图对齐（亮 / 暗，3 公里和 10 公里各看一次）；范围切换是否顺。
