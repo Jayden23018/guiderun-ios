@@ -4,6 +4,15 @@
 
 合并时没跑真机的改动记在这里。负责人以后统一跑。跑过就删掉那一条，把结果写到对应 PR 的评论里。
 
+### 星火页 v2：真实接口、三个范围、跟随明暗（2026-11-29，backend#378）
+
+只过了编译门禁，单测与 UI 测试都没跑。要在 iPhone 111 上补：
+- 单测 suite：`XinghuoSnapshotTests`、`XinghuoColorContrastTests`、`LowVisionChannelTests`。
+- UI 用例：`AccessibilityAuditTests` 的 `testBlindXinghuoPageShowsSummaryAndPassesAudit`（亮 / 暗 / AX5 亮 / AX5 暗）、
+  `testVolunteerXinghuoPageShowsSummaryAndPassesAudit`、`testXinghuoFailureShowsReloadWithoutNumbers`；`ScreenTourTests.testTour_B30_Xinghuo`。
+- 真 key 构建目视：附近那一档柔光、绳、3 公里圈是否和高德底图对齐（亮 / 暗，3 公里和 10 公里各看一次）；范围切换是否顺。
+- 其他地图没被带坏：约跑页选点、两端订单页、轨迹回放、跑步记录（这次删了 `AMapContainer` 里星火专用的代码）。
+
 ### 约跑页：定位没回来时不再用演示坐标下单（2026-11-27）
 
 负责人 2026-11-27 定：本次直接合并，不跑真机。7 个单测 suite 已在 2026-11-27 晚补跑（iPhone 16 Pro，`145033be`，passed=83 failed=0），复现用例没看过它先失败。下面两条手动步骤还没做。

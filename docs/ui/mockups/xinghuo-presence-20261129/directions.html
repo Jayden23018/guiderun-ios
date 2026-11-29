@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<title>星火页 · 四个方向（会动的样稿）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --navy:#1B2A5C; --ink:#101828; --sub:#5B6475; --line:#E4E7EC; --vol:#F08A24; --run:#2F6BFF; --teal:#0A6B72; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#DDE1E8; font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif; color:var(--ink); }
+  header { padding:22px 28px 6px; }
+  h1 { margin:0 0 6px; font-size:22px; }
+  header p { margin:0; color:var(--sub); font-size:14px; line-height:1.6; max-width:1100px; }
+  .bar { display:flex; gap:10px; align-items:center; padding:12px 28px; position:sticky; top:0; background:#DDE1E8; z-index:5; }
+  .bar span { font-size:13px; color:var(--sub); }
+  .seg { display:inline-flex; background:#fff; border-radius:999px; padding:3px; }
+  .seg button { border:0; background:transparent; padding:7px 16px; border-radius:999px; font-size:13px; cursor:pointer; color:var(--sub); font-family:inherit; }
+  .seg button.on { background:var(--navy); color:#fff; font-weight:600; }
+  .row { display:flex; gap:26px; padding:8px 28px 40px; flex-wrap:wrap; }
+  .col { width:320px; }
+  .phone { width:320px; height:660px; border-radius:44px; background:#000; padding:9px; box-shadow:0 18px 40px rgba(16,24,40,.22); }
+  .screen { position:relative; width:100%; height:100%; border-radius:36px; overflow:hidden; background:#F2F4F7; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .status { position:absolute; top:10px; left:22px; right:22px; display:flex; justify-content:space-between; font-size:13px; font-weight:600; z-index:3; }
+  .top { position:absolute; top:40px; left:16px; right:16px; z-index:3; }
+  .top h2 { margin:0; font-size:26px; letter-spacing:.5px; }
+  .top small { display:block; margin-top:2px; font-size:13px; opacity:.75; }
+  .chips { display:inline-flex; margin-top:10px; background:rgba(255,255,255,.9); border-radius:999px; padding:3px; box-shadow:0 1px 4px rgba(16,24,40,.12); }
+  .chips b { font-weight:500; font-size:12px; padding:5px 12px; border-radius:999px; color:var(--sub); }
+  .chips b.on { background:var(--navy); color:#fff; font-weight:600; }
+  .card { position:absolute; left:12px; right:12px; bottom:66px; background:#fff; border-radius:22px; padding:14px 16px 14px; z-index:3; box-shadow:0 6px 20px rgba(16,24,40,.14); }
+  .card .k { font-size:12px; color:var(--sub); }
+  .card .big { font-size:19px; font-weight:700; margin:3px 0 4px; line-height:1.3; }
+  .card .big i { font-style:normal; font-size:34px; font-weight:800; font-variant-numeric:tabular-nums; margin-right:2px; }
+  .card .s { font-size:13px; color:var(--sub); line-height:1.5; }
+  .pair { display:flex; gap:10px; margin-top:10px; }
+  .pair div { flex:1; background:#F5F6F8; border-radius:14px; padding:9px 11px; }
+  .pair div u { text-decoration:none; display:block; font-size:11px; color:var(--sub); }
+  .pair div em { font-style:normal; font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .btn { margin-top:11px; height:46px; border-radius:23px; background:var(--navy); color:#fff; font-weight:600; font-size:15px; display:flex; align-items:center; justify-content:center; }
+  .tab { position:absolute; left:14px; right:14px; bottom:10px; height:50px; border-radius:25px; background:rgba(255,255,255,.94); display:flex; z-index:3; box-shadow:0 2px 10px rgba(16,24,40,.12); }
+  .tab span { flex:1; text-align:center; font-size:10px; color:#8A93A3; padding-top:30px; position:relative; }
+  .tab span::before { content:""; position:absolute; left:50%; top:9px; width:18px; height:18px; margin-left:-9px; border-radius:6px; background:#C9CED8; }
+  .tab span.on { color:var(--navy); font-weight:700; } .tab span.on::before { background:var(--navy); }
+  .dark .status, .dark .top { color:#fff; }
+  .cap { margin-top:14px; }
+  .cap h3 { margin:0 0 6px; font-size:17px; }
+  .cap p { margin:0 0 6px; font-size:13px; line-height:1.65; color:#333B4A; }
+  .cap .t { color:var(--sub); }
+  .vdot, .rdot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px; vertical-align:1px; }
+  .vdot { background:var(--vol); } .rdot { background:var(--run); }
+</style>
+</head>
+<body>
+<header>
+  <h1>星火页 · 四个方向</h1>
+  <p>四个都是「把陪跑员和跑者的分布放到地图上」，差别在<strong>体感从哪来</strong>。画面是会动的，请看一会儿再判断。上方可以切人数：人少那一档就是刚上线时的真实样子。<span class="vdot"></span>橙色是陪跑员，<span class="rdot"></span>蓝色是跑者。底图是示意，实现时换成真实地图。</p>
+</header>
+<div class="bar">
+  <span>人数：</span>
+  <div class="seg" id="seg">
+    <button data-s="0">人少（刚上线）</button><button data-s="1" class="on">中等</button><button data-s="2">人多</button>
+  </div>
+</div>
+<div class="row">
+
+  <div class="col">
+    <div class="phone"><div class="screen">
+      <canvas id="cA"></canvas>
+      <div class="status"><span>9:41</span><span>5G ▮</span></div>
+      <div class="top"><h2>身边</h2><div class="chips"><b class="on">附近</b><b>本市</b><b>全国</b></div></div>
+      <div class="card"><div class="k">以你为中心 · 3 公里内</div>
+        <div class="big"><i id="A1">12</i>位陪跑员在你身边</div>
+        <div class="s" id="A2">最密的一片在你西北方向</div>
+        <div class="pair"><div><u>本市陪跑员</u><em id="A3">86</em></div><div><u>本市跑者</u><em id="A4">23</em></div></div>
+      </div>
+      <div class="tab"><span>首页</span><span class="on">星火</span><span>记录</span><span>我的</span></div>
+    </div></div>
+    <div class="cap"><h3>A · 会呼吸的城市</h3>
+      <p>人聚在哪，哪里就有一团柔和的光，慢慢起伏。不画点，只画「一片」。</p>
+      <p class="t">体感：一眼看出哪边人多。最像天气图，最安静。人少时光团少，靠卡片那句话撑。</p></div>
+  </div>
+
+  <div class="col">
+    <div class="phone"><div class="screen dark">
+      <canvas id="cB"></canvas>
+      <div class="status"><span>9:41</span><span>5G ▮</span></div>
+      <div class="top"><h2>找找身边</h2><small id="B0">正在向外找…</small></div>
+      <div class="card"><div class="k" id="B1">已找到 5 公里</div>
+        <div class="big"><i id="B2">0</i>位陪跑员 · <i id="B3" style="font-size:26px">0</i>位跑者</div>
+        <div class="s" id="B4">一圈一圈往外找，找到一位亮一下、手机轻震一下</div>
+        <div class="btn">再找一次</div>
+      </div>
+      <div class="tab"><span>首页</span><span class="on">星火</span><span>记录</span><span>我的</span></div>
+    </div></div>
+    <div class="cap"><h3>B · 一圈一圈找</h3>
+      <p>从你出发向外扩一道波，扫到人就亮起来，数字跟着跳。人少就自动扩得更远，直到找到人。</p>
+      <p class="t">体感：最强的「我被围着」。每找到一位震一下，<strong>盲人不看屏幕也能感到</strong>。人少时不空，只是圈更大。</p></div>
+  </div>
+
+  <div class="col">
+    <div class="phone"><div class="screen">
+      <canvas id="cC"></canvas>
+      <div class="status"><span>9:41</span><span>5G ▮</span></div>
+      <div class="top"><h2>全国</h2><div class="chips"><b>附近</b><b>本市</b><b class="on">全国</b></div></div>
+      <div class="card"><div class="k">全国 · 截至今天</div>
+        <div class="pair" style="margin-top:6px"><div><u>陪跑员</u><em id="C1">1,204</em></div><div><u>跑者</u><em id="C2">318</em></div></div>
+        <div class="s" style="margin-top:9px" id="C3">已点亮 38 座城市 · 你在深圳，这里有 86 位陪跑员</div>
+      </div>
+      <div class="tab"><span>首页</span><span class="on">星火</span><span>记录</span><span>我的</span></div>
+    </div></div>
+    <div class="cap"><h3>C · 立起来的全国</h3>
+      <p>每座城市是一根光柱，陪跑员越多越高，跑者是柱脚的蓝圈。打开时镜头从全国飞到你所在的城市。</p>
+      <p class="t">体感：规模感和归属感，「我的城市排第几」。全国合在一起，所以刚上线也不空。</p></div>
+  </div>
+
+  <div class="col">
+    <div class="phone"><div class="screen">
+      <canvas id="cD"></canvas>
+      <div class="status"><span>9:41</span><span>5G ▮</span></div>
+      <div class="top"><h2>同行</h2><div class="chips"><b class="on">此刻</b><b>今天</b><b>本周</b></div></div>
+      <div class="card"><div class="k">本市 · 此刻</div>
+        <div class="big"><i id="D1">4</i><span id="D1t">对正在同行</span></div>
+        <div class="s" id="D2">今天已有 11 对跑完 · 一共 52 公里</div>
+        <div class="pair"><div><u>等陪跑的跑者</u><em id="D3">3</em></div><div><u>能接单的陪跑员</u><em id="D4">17</em></div></div>
+      </div>
+      <div class="tab"><span>首页</span><span class="on">星火</span><span>记录</span><span>我的</span></div>
+    </div></div>
+    <div class="cap"><h3>D · 一根绳</h3>
+      <p>每一对正在跑的人，是地图上由一根绳连着的两个点，在慢慢移动。跑完的绳变成淡淡的线留在地图上。</p>
+      <p class="t">体感：看到的不是人数，是「陪伴正在发生」。和订单页那根引导绳是同一个符号。人少时显示今天留下的线。</p></div>
+  </div>
+
+</div>
+<style>
+  .refs { padding:0 28px 50px; }
+  .refs h2 { font-size:18px; margin:0 0 4px; }
+  .refs > p { margin:0 0 16px; font-size:13px; color:var(--sub); max-width:1000px; line-height:1.6; }
+  .rg { display:flex; gap:18px; flex-wrap:wrap; }
+  .rf { width:210px; background:#fff; border-radius:16px; padding:10px; }
+  .rf img { width:100%; height:330px; object-fit:contain; background:#F2F4F7; border-radius:10px; display:block; }
+  .rf b { display:block; font-size:13px; margin:8px 0 3px; }
+  .rf span { font-size:12px; color:#333B4A; line-height:1.55; display:block; }
+  .rf a { font-size:11px; color:var(--run); }
+</style>
+<section class="refs">
+  <h2>别家怎么做（真实截图）</h2>
+  <p>结论先说：没有一家把「附近 + 全国的人」做成一张好看的活地图。最接近的 Be My Eyes 只放了两个数字。所以上面四个方向没有现成的可以照抄，这块是空白。下面的图用来挑「感觉」，不是挑版式。</p>
+  <div class="rg">
+    <div class="rf"><img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/40/a6/9d/40a69d61-c292-0dca-9cb3-73b0d4b9a2e1/iPhone_14_Pro_Max-04_framed.png/392x696bb.jpg" alt="Be My Eyes 入口屏"><b>1 · Be My Eyes（现在）</b><span>首屏两个数：视障用户 79 万、陪伴方 860 万。10 比 1 的比例本身就是安全感。放的是注册总数，只涨不跌。</span><a href="https://apps.apple.com/us/app/be-my-eyes/id905177575">App Store</a></div>
+    <div class="rf"><img src="https://vlanj.org/wp-content/uploads/2020/04/82925474_10157655604961970_4992762201560317952_o.jpg" alt="Be My Eyes 2020 版"><b>2 · Be My Eyes（2020）</b><span>同样两个数，配一个地球。有「全世界」的感觉，但地球上什么都没画。</span><a href="https://vlanj.org/app-highlight-be-my-eyes/">来源</a></div>
+    <div class="rf"><img src="https://husanibarnwell.com/work-img/imgcoherence/Coherence_App_Meditation_&_Congrats_Screen_Mockup-800.webp" alt="Coherence 概念稿"><b>3 · Coherence（概念稿，未上线）</b><span>整屏只剩一个脉动的球和「7,357 人与你相连」。画面极少，体感全靠动。</span><a href="https://husanibarnwell.com/coherence.html">来源</a></div>
+    <div class="rf"><img src="https://cdn.ncbi.nlm.nih.gov/pmc/blobs/7c1a/6164512/101189f4f7c8/ijerph-15-01819-g001.jpg" alt="蚂蚁森林 2018"><b>4 · 蚂蚁森林（2018）</b><span>集体感不来自总数，来自身边人的动态和一棵看得见在长的树。</span><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6164512/">论文图 1</a></div>
+    <div class="rf"><img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/8d/a3/1d/8da31d4a-3338-608e-136f-f50a72e93ff8/en2__U00281_U0029.jpg/392x696bb.jpg" alt="Forest"><b>5 · Forest</b><span>把累计的时间画成立体的小树林。方向 C 的光柱借的是这种「数字立起来」的做法。</span><a href="https://forestapp.cc/">官网</a></div>
+    <div class="rf"><img src="https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/9d/bd/13/9dbd135d-bc30-999a-5656-ee93f748b3bd/03ASO-5.5-Routes-en-US.jpg/392x696bb.jpg" alt="Strava 路线热图"><b>6 · Strava 路线热图</b><span>很多人跑过的路叠成发亮的线。方向 D 留下的淡线借的是这个。官方承认人少的地方没有热度。</span><a href="https://apps.apple.com/us/app/strava-run-bike-walk/id426826309">App Store</a></div>
+    <div class="rf"><img src="https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/db/20/99/db209909-5e85-a63a-0672-ad703b5bf346/94e6028c-27fb-45b1-9738-cd9740855335_Screenshot7_Map_USA_Apple_1242x2208.jpg/392x696bb.jpg" alt="Snap Map"><b>7 · Snap Map（反面参照）</b><span>地图上逐个画出每个人的头像。好看，但把每个人的位置都暴露了，我们不这样画跑者。</span><a href="https://techcrunch.com/2017/06/21/snap-map/">报道</a></div>
+  </div>
+</section>
+<script>
+// ---------- 公用 ----------
+let SCALE = 1;
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+function rng(seed){ let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function setup(id){ const c = document.getElementById(id); const r = c.getBoundingClientRect(); c.width = r.width * DPR; c.height = r.height * DPR; const g = c.getContext('2d'); g.scale(DPR, DPR); return {g, W:r.width, H:r.height}; }
+function $(id){ return document.getElementById(id); }
+function fmt(n){ return n.toLocaleString('en-US'); }
+
+// 示意底图：街区、主路、河、公园
+function drawMap(g, W, H, dark){
+  g.fillStyle = dark ? '#141C40' : '#EEF1F5'; g.fillRect(0,0,W,H);
+  const r = rng(7);
+  g.fillStyle = dark ? '#18224C' : '#E3EFE2';
+  [[40,210,90,70],[210,330,80,110],[60,430,70,50]].forEach(p => { g.beginPath(); g.roundRect(p[0],p[1],p[2],p[3],18); g.fill(); });
+  g.strokeStyle = dark ? '#1B2A63' : '#CFE0F5'; g.lineWidth = 22; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(-20,150); g.bezierCurveTo(90,190,150,90,330,140); g.stroke();
+  g.strokeStyle = dark ? '#222E66' : '#FFFFFF';
+  for (let i=0;i<9;i++){ g.lineWidth = i%3===0 ? 7 : 3; const y = 110 + i*58 + r()*14; g.beginPath(); g.moveTo(-10,y); g.lineTo(W+10,y + (r()-.5)*50); g.stroke(); }
+  for (let i=0;i<7;i++){ g.lineWidth = i%3===1 ? 7 : 3; const x = 20 + i*48 + r()*12; g.beginPath(); g.moveTo(x,90); g.lineTo(x + (r()-.5)*60,H); g.stroke(); }
+}
+function you(g, x, y, t){
+  const p = (t % 2600) / 2600;
+  g.beginPath(); g.arc(x,y,10 + p*16,0,7); g.fillStyle = `rgba(27,42,92,${.22*(1-p)})`; g.fill();
+  g.beginPath(); g.arc(x,y,9,0,7); g.fillStyle = '#fff'; g.fill();
+  g.beginPath(); g.arc(x,y,6,0,7); g.fillStyle = '#1B2A5C'; g.fill();
+}
+
+// ---------- A 会呼吸的城市 ----------
+const A = setup('cA');
+function blobsA(){ const n = [3,9,22][SCALE]; const r = rng(11 + SCALE); const out = [];
+  for (let i=0;i<n;i++) out.push({x:30+r()*260, y:140+r()*330, rad:[34,40,46][SCALE]*(0.7+r()*0.9), ph:r()*6.28, run:r() < 0.28, sp:0.5+r()*0.6}); return out; }
+let BA = blobsA();
+function frameA(t){ const {g,W,H} = A; drawMap(g,W,H,false);
+  g.globalCompositeOperation = 'multiply';
+  BA.forEach(b => { const k = 1 + 0.12*Math.sin(t/1000*b.sp + b.ph); const R = b.rad*k;
+    const gr = g.createRadialGradient(b.x,b.y,0,b.x,b.y,R); const c = b.run ? '47,107,255' : '240,138,36';
+    gr.addColorStop(0,`rgba(${c},.55)`); gr.addColorStop(.55,`rgba(${c},.22)`); gr.addColorStop(1,`rgba(${c},0)`);
+    g.fillStyle = gr; g.beginPath(); g.arc(b.x,b.y,R,0,7); g.fill(); });
+  g.globalCompositeOperation = 'source-over';
+  g.setLineDash([4,6]); g.strokeStyle = 'rgba(27,42,92,.35)'; g.lineWidth = 1.5; g.beginPath(); g.arc(160,300,118,0,7); g.stroke(); g.setLineDash([]);
+  g.fillStyle = 'rgba(27,42,92,.7)'; g.font = '600 11px -apple-system'; g.fillText('3 公里', 236, 214);
+  you(g,160,300,t);
+}
+
+// ---------- B 一圈一圈找 ----------
+const B = setup('cB'); let BP = [], B0 = 0;
+function resetB(now){ B0 = now; const n = [4,16,46][SCALE]; const r = rng(31 + SCALE); BP = [];
+  for (let i=0;i<n;i++){ const far = SCALE===0 ? 0.55 + r()*0.45 : Math.sqrt(r()); const a = r()*6.28;
+    BP.push({d:far, a, run:r() < 0.25, hit:-1}); } }
+resetB(0);
+function frameB(t){ const {g,W,H} = B; const cx = 160, cy = 290, MAX = 190;
+  const bg = g.createRadialGradient(cx,cy,10,cx,cy,420); bg.addColorStop(0,'#24347A'); bg.addColorStop(1,'#0E1433'); g.fillStyle = bg; g.fillRect(0,0,W,H);
+  const km = [5,3,2][SCALE]; // 一格代表多少公里：人少时格子更大
+  for (let i=1;i<=4;i++){ g.beginPath(); g.arc(cx,cy,MAX*i/4,0,7); g.strokeStyle = 'rgba(255,255,255,.10)'; g.lineWidth = 1; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.font = '11px -apple-system'; g.fillText(km*i + ' 公里', cx + MAX*i/4*0.71 + 4, cy - MAX*i/4*0.71); }
+  const el = (t - B0) / 5200; const p = Math.min(el, 1); const wave = p * MAX;
+  if (el > 1.9) resetB(t);
+  if (p < 1){ for (let k=0;k<3;k++){ const w = wave - k*16; if (w > 0){ g.beginPath(); g.arc(cx,cy,w,0,7); g.strokeStyle = `rgba(255,255,255,${.5 - k*.16})`; g.lineWidth = 2.5 - k*.7; g.stroke(); } } }
+  let v = 0, rn = 0;
+  BP.forEach(q => { const R = q.d * MAX; const x = cx + Math.cos(q.a)*R, y = cy + Math.sin(q.a)*R*0.92;
+    if (q.hit < 0 && wave >= R) q.hit = t;
+    if (q.hit >= 0){ q.run ? rn++ : v++; const age = (t - q.hit)/700; const flash = Math.max(0, 1 - age);
+      const c = q.run ? '110,160,255' : '255,170,70';
+      const gr = g.createRadialGradient(x,y,0,x,y,16 + flash*20); gr.addColorStop(0,`rgba(${c},${.75 + flash*.25})`); gr.addColorStop(.35,`rgba(${c},.28)`); gr.addColorStop(1,`rgba(${c},0)`);
+      g.fillStyle = gr; g.beginPath(); g.arc(x,y,16 + flash*20,0,7); g.fill();
+      if (flash > 0){ g.beginPath(); g.arc(x,y,6 + (1-flash)*18,0,7); g.strokeStyle = `rgba(${c},${flash})`; g.lineWidth = 1.5; g.stroke(); } } });
+  g.beginPath(); g.arc(cx,cy,9,0,7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(cx,cy,5.5,0,7); g.fillStyle = '#1B2A5C'; g.fill();
+  $('B2').textContent = v; $('B3').textContent = rn;
+  $('B1').textContent = p < 1 ? '已找到 ' + Math.max(1, Math.round(p*km*4)) + ' 公里' : km*4 + ' 公里内';
+  $('B0').textContent = p < 1 ? '正在向外找…' : (SCALE===0 ? '附近人还不多，已经帮你找到更远' : '他们都在你身边');
+}
+
+// ---------- C 立起来的全国 ----------
+const C = setup('cC');
+const CITY = [['北京',116.4,39.9,9],['上海',121.5,31.2,9],['广州',113.3,23.1,8],['深圳',114.1,22.5,8],['成都',104.1,30.7,7],['杭州',120.2,30.3,7],['武汉',114.3,30.6,6],['西安',108.9,34.3,6],['重庆',106.5,29.6,6],['南京',118.8,32.1,6],['天津',117.2,39.1,5],['沈阳',123.4,41.8,4],['哈尔滨',126.6,45.8,3],['长春',125.3,43.9,3],['济南',117,36.7,4],['青岛',120.4,36.1,4],['郑州',113.6,34.7,5],['长沙',113,28.2,5],['福州',119.3,26.1,3],['厦门',118.1,24.5,4],['昆明',102.7,25,3],['贵阳',106.7,26.6,2],['南宁',108.3,22.8,2],['海口',110.3,20,1],['兰州',103.8,36.1,2],['乌鲁木齐',87.6,43.8,1],['拉萨',91.1,29.7,1],['呼和浩特',111.7,40.8,1],['银川',106.3,38.5,1],['西宁',101.8,36.6,1],['太原',112.5,37.9,3],['石家庄',114.5,38,3],['合肥',117.3,31.9,4],['南昌',115.9,28.7,3],['大连',121.6,38.9,3],['苏州',120.6,31.3,5],['台北',121.5,25,2],['香港',114.2,22.3,3]];
+function frameC(t){ const {g,W,H} = C;
+  const bg = g.createLinearGradient(0,0,0,H); bg.addColorStop(0,'#E9EEF8'); bg.addColorStop(1,'#F6F7FA'); g.fillStyle = bg; g.fillRect(0,0,W,H);
+  const lit = [9,24,38][SCALE]; const mult = [0.35,1,2.6][SCALE];
+  const sway = Math.sin(t/4200)*0.05;
+  const pts = CITY.map((c,i) => { const x = (c[1]-73)/62, y = (53-c[2])/35; const sx = 18 + (x + (y-.5)*sway)*284; const sy = 150 + y*290; return {n:c[0], w:c[3], sx, sy, on: i < lit || c[0]==='深圳'}; });
+  // 地面网点：给全国一个底
+  g.fillStyle = 'rgba(27,42,92,.10)'; pts.forEach(p => { g.beginPath(); g.ellipse(p.sx,p.sy,10,4.5,0,0,7); g.fill(); });
+  pts.sort((a,b) => a.sy - b.sy).forEach((p,i) => { if (!p.on) return;
+    const grow = Math.min(1, Math.max(0, (t % 14000)/1400 - i*0.035)); const h = (10 + p.w*p.w*1.25) * Math.min(1.6, 0.55 + mult*0.45) * grow * (1 + 0.03*Math.sin(t/900 + i));
+    const me = p.n === '深圳';
+    g.beginPath(); g.ellipse(p.sx,p.sy,7 + p.w*0.9,3.2 + p.w*0.4,0,0,7); g.strokeStyle = 'rgba(47,107,255,.75)'; g.lineWidth = 1.6; g.stroke();
+    const gr = g.createLinearGradient(0,p.sy,0,p.sy-h); gr.addColorStop(0, me ? 'rgba(27,42,92,.95)' : 'rgba(240,138,36,.95)'); gr.addColorStop(1, me ? 'rgba(27,42,92,.25)' : 'rgba(240,138,36,.18)');
+    g.fillStyle = gr; g.beginPath(); g.roundRect(p.sx-3.2, p.sy-h, 6.4, h, 3.2); g.fill();
+    g.beginPath(); g.arc(p.sx,p.sy-h,3.6,0,7); g.fillStyle = me ? '#1B2A5C' : '#F08A24'; g.fill();
+    if (p.w >= 8 || me){ g.fillStyle = me ? '#1B2A5C' : '#333B4A'; g.font = (me ? '700 ' : '500 ') + '11px -apple-system'; g.fillText(me ? '你在 ' + p.n : p.n, p.sx + 7, p.sy - h + 4); } });
+}
+
+// ---------- D 一根绳 ----------
+const D = setup('cD');
+function pairsD(){ const n = [1,4,11][SCALE]; const r = rng(51 + SCALE); const out = [];
+  for (let i=0;i<n;i++) out.push({cx:50+r()*220, cy:170+r()*280, rx:26+r()*40, ry:20+r()*34, sp:(0.10+r()*0.10)*(r()<.5?1:-1), ph:r()*6.28, rot:r()*3}); return out; }
+function doneD(){ const n = [5,11,26][SCALE]; const r = rng(91); const out = [];
+  for (let i=0;i<n;i++) out.push({cx:40+r()*240, cy:160+r()*300, rx:20+r()*42, ry:16+r()*30, rot:r()*3, a0:r()*6, len:2.5+r()*3}); return out; }
+let PD = pairsD(), DD = doneD();
+function ell(o, a){ const x = Math.cos(a)*o.rx, y = Math.sin(a)*o.ry; return [o.cx + x*Math.cos(o.rot) - y*Math.sin(o.rot), o.cy + x*Math.sin(o.rot) + y*Math.cos(o.rot)]; }
+function frameD(t){ const {g,W,H} = D; drawMap(g,W,H,false);
+  g.lineCap = 'round';
+  DD.forEach(o => { g.beginPath(); for (let a=0;a<=o.len;a+=0.12){ const [x,y] = ell(o,o.a0+a); a ? g.lineTo(x,y) : g.moveTo(x,y); } g.strokeStyle = 'rgba(10,107,114,.26)'; g.lineWidth = 3; g.stroke(); });
+  const r = rng(77 + SCALE);
+  for (let i=0;i<[3,3,8][SCALE];i++){ const x = 30+r()*260, y = 150+r()*300, p = ((t/2400) + r()) % 1;
+    g.beginPath(); g.arc(x,y,7 + p*13,0,7); g.strokeStyle = `rgba(47,107,255,${.6*(1-p)})`; g.lineWidth = 2; g.stroke();
+    g.beginPath(); g.arc(x,y,5,0,7); g.fillStyle = 'rgba(47,107,255,.85)'; g.fill(); }
+  for (let i=0;i<[6,17,40][SCALE];i++){ const x = 20+r()*280, y = 140+r()*330; g.beginPath(); g.arc(x,y,3.4,0,7); g.fillStyle = 'rgba(240,138,36,.8)'; g.fill(); }
+  PD.forEach(o => { const a = t/1000*o.sp + o.ph; const [x1,y1] = ell(o,a), [x2,y2] = ell(o,a - 0.42*Math.sign(o.sp));
+    g.beginPath(); for (let k=0;k<=1.6;k+=0.1){ const [x,y] = ell(o,a - (0.42+k)*Math.sign(o.sp)); k ? g.lineTo(x,y) : g.moveTo(x,y); } g.strokeStyle = 'rgba(10,107,114,.35)'; g.lineWidth = 3; g.stroke();
+    const mx = (x1+x2)/2, my = (y1+y2)/2 + 9 + 2*Math.sin(t/260 + o.ph);
+    g.beginPath(); g.moveTo(x1,y1); g.quadraticCurveTo(mx,my,x2,y2); g.strokeStyle = '#1B2A5C'; g.lineWidth = 2; g.stroke();
+    [[x1,y1,'#F08A24'],[x2,y2,'#2F6BFF']].forEach(d => { g.beginPath(); g.arc(d[0],d[1],8,0,7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(d[0],d[1],5.6,0,7); g.fillStyle = d[2]; g.fill(); }); });
+}
+
+// ---------- 文案随人数变 ----------
+function texts(){ const s = SCALE;
+  $('A1').textContent = [2,12,41][s]; $('A2').textContent = ['附近人还不多，本市有 9 位陪跑员','最密的一片在你西北方向','你周围是全市最密的一片'][s];
+  $('A3').textContent = [9,86,412][s]; $('A4').textContent = [3,23,97][s];
+  $('C1').textContent = fmt([146,1204,18650][s]); $('C2').textContent = fmt([39,318,4720][s]);
+  $('C3').textContent = ['已点亮 9 座城市 · 你在深圳，这里有 9 位陪跑员','已点亮 24 座城市 · 你在深圳，这里有 86 位陪跑员','已点亮 38 座城市 · 你在深圳，这里有 412 位陪跑员'][s];
+  $('D1').textContent = [1,4,11][s]; $('D2').textContent = ['今天已有 5 对跑完 · 一共 21 公里','今天已有 11 对跑完 · 一共 52 公里','今天已有 26 对跑完 · 一共 134 公里'][s];
+  $('D3').textContent = [3,3,8][s]; $('D4').textContent = [6,17,40][s];
+}
+document.querySelectorAll('#seg button').forEach(b => b.onclick = () => { SCALE = +b.dataset.s; document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b));
+  BA = blobsA(); PD = pairsD(); DD = doneD(); resetB(performance.now()); texts(); });
+texts();
+(function loop(t){ frameA(t); frameB(t); frameC(t); frameD(t); requestAnimationFrame(loop); })(0);
+</script>
+</body>
+</html>

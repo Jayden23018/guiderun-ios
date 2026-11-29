@@ -394,7 +394,7 @@ final class AccessibilityAuditTests: XCTestCase {
         for title in ["首页", "星火", "记录", "我的"] {
             XCTAssertTrue(
                 tabBar.buttons[title].exists,
-                "标签栏缺少「\(title)」—— 设计交付 v3 §4.1 的三个 + 调试版的星火页"
+                "标签栏缺少「\(title)」—— 设计交付 v3 §4.1 的三个 + 星火页"
             )
         }
 
@@ -1382,150 +1382,100 @@ final class AccessibilityAuditTests: XCTestCase {
         add(attachment)
     }
 
-    /// 陪跑员端星火卡片：读屏第一层先念内容、后念把手。把手的排序优先级两端共用（`XinghuoMapView.cardPanel`），
-    /// 盲人端那条用例只守盲人端 —— iOS 27 上撤掉 -1，这条在陪跑员端同样会红（#384）。
-    @MainActor
-    func testVolunteerXinghuoCardReadsContentBeforeHandle() throws {
-        let app = launchVolunteerHome()
-        let xinghuoTab = app.tabBars.firstMatch.waitForExistence(timeout: 20)
-            ? app.tabBars.firstMatch.buttons["星火"]
-            : app.buttons["星火"].firstMatch
-        XCTAssertTrue(xinghuoTab.waitForExistence(timeout: 5), "「星火」标签不在")
-        xinghuoTab.tap()
+    // MARK: - 星火页 v2（设计稿 `docs/ui/mockups/xinghuo-presence-20261129/`）
 
-        let summary = app.descendants(matching: .any)["xinghuoSummary"].firstMatch
-        XCTAssertTrue(summary.waitForExistence(timeout: 15), "星火页没起来")
-        let cardScroll = app.descendants(matching: .any)["xinghuoCardScroll"].firstMatch
-        XCTAssertTrue(cardScroll.exists, "卡片滚动容器不在")
-        // 只比同一层（记忆 `swiftui-traversal-order-follows-paint-order`）。
-        let topLevel = cardScroll.children(matching: .any).allElementsBoundByIndex
-        let handleIndex = topLevel.firstIndex { $0.identifier == "xinghuoCardHandle" }
-        let contentIndex = topLevel.firstIndex { $0.descendants(matching: .any)["xinghuoSummary"].exists }
-        XCTAssertNotNil(handleIndex, "卡片第一层没有把手")
-        XCTAssertLessThan(
-            contentIndex ?? .max, handleIndex ?? -1,
-            "陪跑员端把手排到了卡片内容前面。第一层：\(topLevel.map { "\($0.elementType.rawValue):\($0.identifier)" })"
-        )
-    }
-
-    /// 星火页（调试版）：摘要句与今日足迹开关在，盲人端摘要不念别的盲人；整页过审计。
+    /// 盲人端星火页：亮 / 暗、默认字号 / 最大字号各一遍，三个范围各审一次、各截一张图。
+    /// 摘要句是第一个读屏元素、念跑者的说法；三个范围按钮能点的高度 ≥ 64pt。
+    /// ⚠️ UI 测试构建没有高德 key，附近那一档的底图是占位图，截图不是生产形态。
     @MainActor
     func testBlindXinghuoPageShowsSummaryAndPassesAudit() throws {
-        guard #available(iOS 17.0, *) else {
-            throw XCTSkip("performAccessibilityAudit 需要 iOS 17+ 运行时")
+        guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit 需要 iOS 17+ 运行时") }
+        let variants: [(name: String, environment: [String: String], arguments: [String])] = [
+            ("light", ["AIDRUN_UI_TEST_COLOR_SCHEME": "light"], []),
+            ("dark", ["AIDRUN_UI_TEST_COLOR_SCHEME": "dark"], []),
+            ("ax5-light", ["AIDRUN_UI_TEST_COLOR_SCHEME": "light"],
+             ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+            ("ax5-dark", ["AIDRUN_UI_TEST_COLOR_SCHEME": "dark"],
+             ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+        ]
+        for variant in variants {
+            let app = launchBlindHome(extraEnvironment: variant.environment, extraArguments: variant.arguments)
+            let summary = openXinghuo(app, variant: variant.name)
+            XCTAssertTrue(summary.label.contains("位陪跑员愿意陪你跑"), "\(variant.name)：摘要该用跑者的说法，实际：\(summary.label)")
+            XCTAssertTrue(summary.label.contains("和你一样的跑者"), "\(variant.name)：跑者端也提别的跑者（负责人 2026-11-29）")
+            try checkXinghuoScopes(app, summary: summary, minimumHitHeight: 64, variant: variant.name)
         }
-        let app = launchBlindHome()
+    }
+
+    /// 陪跑员端星火页：亮 / 暗两遍（陪跑员端不测最大字号，design-direction §3）。范围按钮 ≥ 44pt。
+    @MainActor
+    func testVolunteerXinghuoPageShowsSummaryAndPassesAudit() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit 需要 iOS 17+ 运行时") }
+        for scheme in ["light", "dark"] {
+            let app = launchVolunteerHome(extraEnvironment: ["AIDRUN_UI_TEST_COLOR_SCHEME": scheme])
+            let summary = openXinghuo(app, variant: scheme)
+            XCTAssertTrue(summary.label.contains("位陪跑员，还有"), "\(scheme)：摘要该用陪跑员的说法，实际：\(summary.label)")
+            try checkXinghuoScopes(app, summary: summary, minimumHitHeight: 44, variant: scheme)
+        }
+    }
+
+    /// 接口失败（后端没上线时就是 404）：只显示「加载失败」和「重新加载」，不出任何数字。
+    @MainActor
+    func testXinghuoFailureShowsReloadWithoutNumbers() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit 需要 iOS 17+ 运行时") }
+        let app = launchBlindHome(extraEnvironment: ["AIDRUN_MOCK_XINGHUO": "fail"])
+        let summary = openXinghuo(app, variant: "fail")
+        XCTAssertEqual(summary.label, "暂时看不到身边的情况。网络可能不太好。你的预约和陪跑不受影响。")
+        XCTAssertTrue(app.buttons["xinghuoReloadButton"].firstMatch.exists, "失败时没有「重新加载」")
+        XCTAssertFalse(app.descendants(matching: .any)["xinghuoCard"].exists, "失败时不该出数字卡片")
+        attachScreenshot(app, name: "xinghuo-failed")
+        try audit(app)
+    }
+
+    @MainActor
+    private func openXinghuo(_ app: XCUIApplication, variant: String) -> XCUIElement {
         // iPad（iPadOS 18 起）的 `TabView` 是顶部浮动标签栏，XCUITest 里不是 `TabBar` —— 退回按名字找按钮。
-        let xinghuoTab = app.tabBars.firstMatch.waitForExistence(timeout: 20)
+        let tab = app.tabBars.firstMatch.waitForExistence(timeout: 20)
             ? app.tabBars.firstMatch.buttons["星火"]
             : app.buttons["星火"].firstMatch
-        XCTAssertTrue(xinghuoTab.waitForExistence(timeout: 5), "「星火」标签不在")
-        xinghuoTab.tap()
-
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "\(variant)：「星火」标签不在")
+        tab.tap()
         let summary = app.descendants(matching: .any)["xinghuoSummary"].firstMatch
-        XCTAssertTrue(summary.waitForExistence(timeout: 15), "星火页没起来，后面的审计结果没有意义")
-        // 盲人端摘要念同行的对数，不念在线志愿者数（2026-10-07 方向 A，#369）。
-        XCTAssertTrue(summary.label.contains("跑友正在同行"), "摘要句该念同行的跑友对数，实际：\(summary.label)")
-        XCTAssertFalse(summary.label.contains("陪跑员在线"), "盲人端摘要不该再念在线志愿者数，实际：\(summary.label)")
-        XCTAssertFalse(summary.label.contains("视障跑者在等待"), "盲人端摘要不该念别的盲人")
-        // 足迹一律显示，开关已去掉（负责人 2026-09-24）。
-        XCTAssertFalse(app.switches["xinghuoFootprintToggle"].exists, "今日足迹开关又回来了 —— 负责人要的是默认显示、没有开关")
-
-        // 卡片的滚动容器只能贴底、按内容定高。它一旦铺满全屏，就会吃掉所有拖动手势，
-        // 地图拖不动（负责人 2026-09-23 真机反馈）—— 占位图构建里看不出地图拖没拖动，
-        // 但看得出这个容器占了多大。
-        let cardScroll = app.descendants(matching: .any)["xinghuoCardScroll"].firstMatch
-        XCTAssertTrue(cardScroll.exists, "卡片滚动容器不在")
-
-        // 卡片两档（负责人 2026-09-23）。档位跨启动记在 `@AppStorage` 里，上一次运行可能停在收起档 —— 先复原。
-        let handle = app.buttons["xinghuoCardHandle"]
-        XCTAssertTrue(handle.exists, "卡片把手不在，或者不是按钮 —— 读屏用户拖不了，只能靠它是个按钮来换档")
-        if (handle.value as? String) == "已收起" {
-            handle.tap()
-        }
-        XCTAssertEqual(handle.value as? String, "已展开")
-
-        let screenHeight = app.windows.firstMatch.frame.height
-        let expandedTop = settledMinY(of: cardScroll)
-        // 高度量卡片本体（里面的 ScrollView）：容器的 frame 是子元素的并集，
-        // 会把往卡片上方伸出去的把手命中区也算进去。
-        let cardBody = cardScroll.scrollViews.firstMatch
-        let expandedHeight = cardBody.frame.height
-        XCTAssertGreaterThan(
-            expandedTop, screenHeight * 0.4,
-            "卡片滚动容器从 \(Int(expandedTop)) pt 开始，盖住了上半屏的地图"
-        )
-        // 只比**同一层**：`descendants` 逐层枚举，拿第 1 层的把手和更深的摘要句比下标，比的是深度
-        // （记忆 `swiftui-traversal-order-follows-paint-order`）。
-        let topLevel = cardScroll.children(matching: .any).allElementsBoundByIndex
-        let handleIndex = topLevel.firstIndex { $0.identifier == "xinghuoCardHandle" }
-        let contentIndex = topLevel.firstIndex { $0.descendants(matching: .any)["xinghuoSummary"].exists }
-        XCTAssertLessThan(
-            contentIndex ?? .max, handleIndex ?? -1,
-            "把手排到了卡片内容前面，读屏第一下听到的不再是人数。第一层：\(topLevel.map { "\($0.elementType.rawValue):\($0.identifier)" })"
-        )
-        // 面板要让地图占主导（负责人 2026-09-24「再压缩短一点」）。上限按默认字号定，
-        // 上一版实测展开 377 / 收起 292，两条都会红。
-        XCTAssertLessThanOrEqual(
-            expandedHeight, 280,
-            "展开的卡片有 \(Int(expandedHeight)) pt 高，地图又被压小了"
-        )
-        try audit(app)
-
-        // 收起：面板上沿下移，读屏要用的一个不少。
-        let summaryLabel = summary.label
-        handle.tap()
-        XCTAssertEqual(handle.value as? String, "已收起", "点把手没换档")
-        let collapsedTop = settledMinY(of: cardScroll)
-        print("[xinghuo] card top expanded=\(expandedTop) collapsed=\(collapsedTop) collapsedHeight=\(cardBody.frame.height) screen=\(screenHeight)")
-        XCTAssertGreaterThan(
-            collapsedTop, expandedTop + 60,
-            "收起后面板上沿只从 \(Int(expandedTop)) 移到 \(Int(collapsedTop))，地图没多出来"
-        )
-        XCTAssertTrue(summary.isHittable, "收起后摘要句不在了")
-        XCTAssertEqual(summary.label, summaryLabel, "收起后读屏念的摘要句变了 —— 收起只该换视觉")
-        // `.firstMatch` 不能省：`FlowActionButton` 在 XCUITest 的树里是 `Button > Button` 两层同名同框
-        // （外层是 `accessibilityElement(children: .ignore)` 合成的），不带它 `isHittable` 撞上多重匹配恒为 false。
-        XCTAssertTrue(app.buttons["听见星光"].firstMatch.isHittable, "收起后「听见星光」不在了")
-        XCTAssertLessThanOrEqual(
-            cardBody.frame.height, 120,
-            "收起的卡片还有 \(Int(cardBody.frame.height)) pt 高 —— 收起该是一行"
-        )
-        try audit(app)
-
-        // 复原，不给下一次运行留下收起档。
-        handle.tap()
-        XCTAssertEqual(handle.value as? String, "已展开")
-
-        // 真拖（前面都是轻点）。2026-09-24 负责人报「拖的时候上下抽搐」：把手随卡片移动、位移按自身坐标算，
-        // 位移在拖动中反复被减回 0，松手时的惯性预测甚至会反向 —— 拖了不换档。慢拖再停住，预测≈实际位移。
-        dragHandle(handle, by: 150)
-        XCTAssertEqual(handle.value as? String, "已收起", "往下拖 150pt 没收起")
-        dragHandle(handle, by: -150)
-        XCTAssertEqual(handle.value as? String, "已展开", "往上拖 150pt 没展开")
+        XCTAssertTrue(summary.waitForExistence(timeout: 15), "\(variant)：星火页没起来，后面的审计结果没有意义")
+        // 等 Mock 的 0.3 秒网络延迟过去、摘要从「正在看看身边」换成数字。
+        let loaded = NSPredicate(format: "NOT (label BEGINSWITH %@)", "正在看看身边")
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: loaded, object: summary)], timeout: 10)
+        return summary
     }
 
-    private func dragHandle(_ handle: XCUIElement, by dy: CGFloat) {
-        let start = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(
-            forDuration: 0.1,
-            thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)),
-            withVelocity: .slow,
-            thenHoldForDuration: 0.3
-        )
-    }
-
-    /// 等弹簧动画停下再量（连续两次读数相同才算停）。
-    private func settledMinY(of element: XCUIElement, timeout: TimeInterval = 3) -> CGFloat {
-        var last = element.frame.minY
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.25)
-            let current = element.frame.minY
-            if abs(current - last) < 0.5 { return current }
-            last = current
+    /// 三个范围逐个点：摘要句跟着换、排在范围按钮前面，按钮够高；每个范围审计一次、截一张图。
+    @available(iOS 17.0, *)
+    @MainActor
+    private func checkXinghuoScopes(_ app: XCUIApplication, summary: XCUIElement, minimumHitHeight: CGFloat,
+                                    variant: String) throws {
+        let expectations: [(index: Int, name: String, summaryPrefix: String?)] = [
+            (0, "nearby", nil), (1, "city", "深圳一共"), (2, "nation", "全国一共"),
+        ]
+        for scope in expectations {
+            let button = app.buttons["xinghuoScope\(scope.index)"].firstMatch
+            XCTAssertTrue(button.exists, "\(variant)：范围按钮 \(scope.name) 不在")
+            XCTAssertGreaterThanOrEqual(button.frame.height, minimumHitHeight - 0.5,
+                                        "\(variant)：\(scope.name) 能点的高度只有 \(button.frame.height) pt")
+            if scope.index > 0 { button.tap() }
+            if let prefix = scope.summaryPrefix {
+                let changed = NSPredicate(format: "label BEGINSWITH %@", prefix)
+                XCTAssertEqual(
+                    XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: summary)], timeout: 5), .completed,
+                    "\(variant)：切到 \(scope.name) 后摘要没换，实际：\(summary.label)"
+                )
+            }
+            XCTAssertTrue(button.isSelected, "\(variant)：\(scope.name) 选中后没有「已选定」")
+            XCTAssertLessThan(summary.frame.minY, button.frame.minY, "\(variant)：摘要句该排在范围按钮前面")
+            XCTAssertTrue(app.descendants(matching: .any)["xinghuoCard"].firstMatch.exists, "\(variant)：\(scope.name) 没有卡片")
+            Thread.sleep(forTimeInterval: 1) // 等 0.7 秒的范围过渡与数字滚动停下再截图
+            attachScreenshot(app, name: "xinghuo-\(scope.name)-\(variant)")
+            try audit(app)
         }
-        return last
     }
 
     // MARK: - 首次使用引导

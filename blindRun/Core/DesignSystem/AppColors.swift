@@ -291,34 +291,39 @@ enum AppColors {
         })
     }
 
-    /// 星火页的夜空色板 —— **只给星火页用**，不进 `tones`、不当全局语义色。
+    /// 星火页（设计稿 v2，负责人 2026-11-29 批准）—— **只给星火页用**，不进 `tones`、不当全局语义色。
+    /// 2026-09-23 的「固定夜空」例外已撤销：这一页跟随系统明暗，卡片、选中态、字体都和陪跑员首页 v3 同一套。
     ///
-    /// 两条例外（`docs/ui/design-direction.md` §2，项目负责人 2026-09-23 拍板）：
-    /// 星火页**固定夜空**，不跟随系统明暗；颜色取自负责人给的 HTML 原型
-    /// （`--ember` / `--moon` / `--glass` …），不从 5 个语义色里凑 —— `warning` 暗色档
-    /// `#FF9F0A` 是橙，原型的星是暖金。所以这里只有一套取值，没有亮色档。
-    ///
-    /// 对比度由 `LowVisionChannelTests.testXinghuoPaletteKeepsTextReadableOnGlass` 钉住：
-    /// 文字色压在「玻璃叠在**白底**上」的最坏合成色上也要 ≥ 4.5:1 ——
-    /// 玻璃是半透明的，底下偶尔会是一颗亮星。`glassAlpha` 比原型的 0.74 高，就是为了这一条。
+    /// 两类取值：
+    /// - **字**（卡片里彩色的数字，压在 `Flow.surfaceSubtle` 小格上）：陪跑员橙、跑者蓝各取加深的一档，
+    ///   亮暗都要 4.5:1。设计稿原值：亮 `#B45309` 4.64 / `#1D4ED8` 6.20（压 `#F5F6F8`），
+    ///   暗 `#FFB25C` 7.81 / `#8CB0FF` 6.48（压 `#2C2C2E`）。「正在同行」那一行的青色复用
+    ///   `VolunteerHome.durationTeal`（同值 `#0A6B72` / `#4FC3CC`）。
+    ///   检查在 `XinghuoColorContrastTests`。
+    /// - **地图图形**（柔光、绳两端的点、光柱）：陪跑员橙、跑者蓝的饱和一档。地图对读屏隐藏、
+    ///   同样的数字全在卡片和摘要句里，所以图形不设文字门槛；橙蓝之外还靠形状区分（光团 / 光柱 vs 底座外圈）。
     enum Xinghuo {
-        static let emberRGB: UInt32 = 0xFFC45C
-        static let moonRGB: UInt32 = 0x8EC5FF
-        static let nightRGB: UInt32 = 0x0B1430
-        static let glassRGB: UInt32 = 0x0D1630
-        static let inkRGB: UInt32 = 0xF2F4FA
-        static let mutedRGB: UInt32 = 0xA3ADC8
-        static let starCoreRGB: UInt32 = 0xFFF1CF
-        static let runnerCoreRGB: UInt32 = 0xE3F0FF
-        static let glassAlpha: CGFloat = 0.86
+        static let volunteerNumberTone = Tone(light: 0xB45309, dark: 0xFFB25C)
+        static let runnerNumberTone = Tone(light: 0x1D4ED8, dark: 0x8CB0FF)
+        static let ropeTextTone = VolunteerHome.durationTealTone
 
-        static let ember = Color(uiColor: UIColor(rgb: emberRGB))
-        static let moon = Color(uiColor: UIColor(rgb: moonRGB))
-        static let night = Color(uiColor: UIColor(rgb: nightRGB))
-        static let glass = Color(uiColor: UIColor(rgb: glassRGB)).opacity(glassAlpha)
-        static let ink = Color(uiColor: UIColor(rgb: inkRGB))
-        static let muted = Color(uiColor: UIColor(rgb: mutedRGB))
-        static let hairline = Color.white.opacity(0.09)
+        static let numberTones: [(name: String, tone: Tone)] = [
+            ("volunteerNumber", volunteerNumberTone),
+            ("runnerNumber", runnerNumberTone),
+            ("ropeText", ropeTextTone),
+        ]
+
+        static let volunteerNumber = dynamic(volunteerNumberTone.light, volunteerNumberTone.dark)
+        static let runnerNumber = dynamic(runnerNumberTone.light, runnerNumberTone.dark)
+        static let ropeText = VolunteerHome.durationTeal
+
+        /// 地图图形色（设计稿 `TH().vol` / `TH().run`）。
+        static let volunteerGlowTone = Tone(light: 0xF08A24, dark: 0xFFAA50)
+        static let runnerGlowTone = Tone(light: 0x2F6BFF, dark: 0x6EA0FF)
+        /// 地图上绳子那根线：亮色藏青、暗色浅灰蓝（设计稿 `#1B2A5C` / `#DDE3F5`）。
+        static let ropeLineTone = Tone(light: 0x1B2A5C, dark: 0xDDE3F5)
+        /// 本市 / 全国那块底板，和没人的区留下的底座（设计稿 `plate` / `base`）。
+        static let plateTone = Tone(light: 0xE3E7EF, dark: 0x161C30)
     }
 }
 
