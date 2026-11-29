@@ -87,9 +87,10 @@ enum XinghuoCopy {
                 : "\(radius) 公里内还没有陪跑员",
             detail: detailParts.isEmpty ? nil : detailParts.joined(separator: " · "),
             rope: activityLine(snapshot.activity, separator: " · "),
-            tiles: snapshot.city.map {
-                [XinghuoCard.Tile(label: "本市陪跑员", value: $0.volunteers, tone: .volunteer),
-                 XinghuoCard.Tile(label: "本市跑者", value: $0.runners, tone: .runner)]
+            tiles: snapshot.city.map { city in
+                // 本市跑者是 0 时不出这一格：后端把不到 3 位压成 0，「0」会说错（见 `tally`）。
+                [XinghuoCard.Tile(label: "本市陪跑员", value: city.volunteers, tone: .volunteer)]
+                    + (city.runners > 0 ? [XinghuoCard.Tile(label: "本市跑者", value: city.runners, tone: .runner)] : [])
             } ?? []
         )
     }
@@ -258,13 +259,16 @@ enum XinghuoCopy {
         return "\(city.name)排第 \(rank)"
     }
 
-    /// 「深圳一共 86 位陪跑员、23 位跑者」。哪一方是 0 就改说「还没有」，不念「0 位」。
+    /// 「深圳一共 86 位陪跑员、23 位跑者」。陪跑员是 0 时说「还没有陪跑员」，不念「0 位」。
+    ///
+    /// 跑者是 0 时**不提跑者**，不说「还没有跑者」：后端在本市和区县一级把不到 3 个实名跑者的数压成 0
+    /// （backend#378 口径，防止反推出具体某个人），0 可能是「有一两位」。全国的跑者数是精确的，但同一个函数不区分。
     private static func tally(_ place: String, volunteers: Int, runners: Int) -> String {
         switch (volunteers > 0, runners > 0) {
         case (true, true): return "\(place)一共 \(volunteers) 位陪跑员、\(runners) 位跑者"
-        case (true, false): return "\(place)一共 \(volunteers) 位陪跑员，还没有跑者"
+        case (true, false): return "\(place)一共 \(volunteers) 位陪跑员"
         case (false, true): return "\(place)还没有陪跑员，已有 \(runners) 位跑者"
-        case (false, false): return "\(place)还没有陪跑员，也还没有跑者"
+        case (false, false): return "\(place)还没有陪跑员"
         }
     }
 
