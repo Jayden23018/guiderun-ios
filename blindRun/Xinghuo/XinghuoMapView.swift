@@ -188,9 +188,9 @@ struct XinghuoMapView: View {
         CGRect(x: 28, y: size.height * 0.33, width: size.width - 92, height: size.height * 0.3)
     }
 
-    /// 柱子最高多高：设计稿里最高的柱子约占屏幕高度的 13%（本市）/ 12%（全国），矮于标题到卡片之间的空当。
+    /// 柱子最高多高：本市占屏幕高度的 17%（比设计稿的 13% 高一点，填满标题和卡片之间的空当），全国 12%。
     private func maxPillarHeight(_ size: CGSize, scope: XinghuoScope) -> CGFloat {
-        size.height * (scope == .city ? 0.13 : 0.12)
+        size.height * (scope == .city ? 0.17 : 0.12)
     }
 
     private func tilted(_ pillars: [XinghuoPillar], in rect: CGRect) -> [XinghuoPillar] {

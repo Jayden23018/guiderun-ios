@@ -225,18 +225,10 @@ struct XinghuoScene {
         let runner = Self.color(pick(AppColors.Xinghuo.runnerGlowTone))
         let navy = Self.color(pick(AppColors.Xinghuo.pillarSelectedTone))
         let label = Self.color(pick(AppColors.Xinghuo.pillarLabelTone))
-        // 名字互相压住时后画的那个不写（近处的先占位：柱子按远到近画，这里倒着排名字）。
-        var labelRects: [CGRect] = []
-        var labelPlan: [String: Bool] = [:]
-        for pillar in pillars.reversed() where labelled.contains(pillar.region.adcode) || selected == pillar.region {
-            let height = pillar.height
-            let rect = CGRect(x: pillar.base.x + 8, y: pillar.base.y - height - 6, width: CGFloat(pillar.region.name.count + 2) * 13, height: 18)
-            let free = selected == pillar.region || !labelRects.contains { $0.intersects(rect) }
-            if free { labelRects.append(rect) }
-            labelPlan[pillar.region.adcode + pillar.region.name] = free
+        let grown = pillars.enumerated().map { index, pillar -> CGFloat in
+            let float = loops ? 1 + 0.025 * sin(time / 0.9 + Double(index)) : 1
+            return pillar.height * CGFloat(grow(pillar) * float)
         }
-        // 名字最后统一画：近处的柱子后画，会盖住先画的远处柱子的名字。
-        var labels: [(text: Text, at: CGPoint)] = []
         for (index, pillar) in pillars.enumerated() {
             let base = pillar.base
             let footprint = CGRect(x: base.x - 10, y: base.y - 4.5, width: 20, height: 9)
@@ -244,27 +236,72 @@ struct XinghuoScene {
             if pillar.region.runners > 0 {
                 context.stroke(Path(ellipseIn: footprint), with: .color(runner.opacity(0.8)), lineWidth: 1.8)
             }
-            let float = loops ? 1 + 0.025 * sin(time / 0.9 + Double(index)) : 1
-            let height = pillar.height * CGFloat(grow(pillar) * float)
+            let height = grown[index]
             guard height > 1 else { continue }
-            let isSelected = selected == pillar.region
-            let isMine = selected == nil && pillar.region.adcode == mine
-            let color = isSelected || isMine ? navy : Self.color(pick(AppColors.Xinghuo.volunteerGlowTone))
+            let isEmphasized = selected == pillar.region || (selected == nil && pillar.region.adcode == mine)
+            let color = isEmphasized ? navy : Self.color(pick(AppColors.Xinghuo.volunteerGlowTone))
             let bar = Path(roundedRect: CGRect(x: base.x - 4, y: base.y - height, width: 8, height: height), cornerRadius: 4)
             context.fill(bar, with: .linearGradient(
                 Gradient(colors: [color.opacity(0.95), color.opacity(0.25)]),
                 startPoint: base, endPoint: CGPoint(x: base.x, y: base.y - height)
             ))
             context.fill(Self.circle(CGPoint(x: base.x, y: base.y - height), 4.4), with: .color(color))
-            guard labelPlan[pillar.region.adcode + pillar.region.name] == true else { continue }
-            let name = isMine ? "你在\(pillar.region.name)" : pillar.region.name
-            let text = Text(name).font(.caption.weight(isSelected || isMine ? .bold : .medium))
-                .foregroundColor(isSelected || isMine ? navy : label)
-            labels.append((text, CGPoint(x: base.x + 9, y: base.y - height + 4)))
         }
-        for label in labels {
-            context.draw(context.resolve(label.text), at: label.at, anchor: .leading)
+        drawLabels(pillars, heights: grown, labelled: labelled, mine: mine, navy: navy, ink: label, in: context)
+    }
+
+    /// 柱顶的名字。全部在柱子之后画；点中的、「你在 X」那一个最先占位、最后画，浮在最上层。
+    /// 每个名字先放柱子右边，压到别的名字就换到左边，两边都压住就不写（点中的和「你在 X」照写）。
+    /// 字外面描一圈底色（亮色白、暗色页面底），叠在橙色柱子上也读得出 —— 低视力用户靠「你在 X」认出自己的城市。
+    private func drawLabels(_ pillars: [XinghuoPillar], heights: [CGFloat], labelled: Set<String>, mine: String?,
+                            navy: Color, ink: Color, in context: GraphicsContext) {
+        struct Label {
+            let name: String
+            let top: CGPoint
+            let isEmphasized: Bool
         }
+        let candidates = pillars.indices.compactMap { index -> Label? in
+            let pillar = pillars[index]
+            let isSelected = selected == pillar.region
+            let isMine = selected == nil && pillar.region.adcode == mine
+            guard heights[index] > 1, labelled.contains(pillar.region.adcode) || isSelected else { return nil }
+            return Label(name: isMine ? "你在\(pillar.region.name)" : pillar.region.name,
+                         top: CGPoint(x: pillar.base.x, y: pillar.base.y - heights[index]),
+                         isEmphasized: isSelected || isMine)
+        }
+        // 占位顺序：强调的先，其余近处（屏幕靠下）的先。
+        let ordered = candidates.filter(\.isEmphasized) + candidates.filter { !$0.isEmphasized }.sorted { $0.top.y > $1.top.y }
+        var taken: [CGRect] = []
+        var placed: [(label: Label, at: CGPoint, anchor: UnitPoint)] = []
+        for label in ordered {
+            let size = context.resolve(Self.labelText(label.name, emphasized: label.isEmphasized, color: ink)).measure(in: CGSize(width: 400, height: 100))
+            let right = CGRect(x: label.top.x + 9, y: label.top.y + 4 - size.height / 2, width: size.width, height: size.height)
+            let left = right.offsetBy(dx: -size.width - 18, dy: 0)
+            if label.isEmphasized || !taken.contains(where: { $0.intersects(right) }) {
+                taken.append(right)
+                placed.append((label, CGPoint(x: right.minX, y: right.midY), .leading))
+            } else if !taken.contains(where: { $0.intersects(left) }) {
+                taken.append(left)
+                placed.append((label, CGPoint(x: left.maxX, y: left.midY), .trailing))
+            }
+        }
+        let halo = Self.color(isDark ? AppColors.Flow.pageTone.dark : AppColors.Flow.surfaceTone.light)
+        // 先画普通的，强调的最后画。
+        for item in placed.filter({ !$0.label.isEmphasized }) + placed.filter(\.label.isEmphasized) {
+            let color = item.label.isEmphasized ? navy : ink
+            let haloText = context.resolve(Self.labelText(item.label.name, emphasized: item.label.isEmphasized, color: halo))
+            for dx in [-1.5, 0, 1.5] {
+                for dy in [-1.5, 0, 1.5] where dx != 0 || dy != 0 {
+                    context.draw(haloText, at: CGPoint(x: item.at.x + dx, y: item.at.y + dy), anchor: item.anchor)
+                }
+            }
+            context.draw(context.resolve(Self.labelText(item.label.name, emphasized: item.label.isEmphasized, color: color)),
+                         at: item.at, anchor: item.anchor)
+        }
+    }
+
+    private static func labelText(_ name: String, emphasized: Bool, color: Color) -> Text {
+        Text(name).font(.caption.weight(emphasized ? .bold : .medium)).foregroundColor(color)
     }
 
     // MARK: - 共用
