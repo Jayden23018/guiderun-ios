@@ -223,8 +223,8 @@ struct XinghuoScene {
                              mine: String?, in context: GraphicsContext) {
         let baseInk = isDark ? Color.white.opacity(0.1) : Self.color(AppColors.Flow.navyTone.light).opacity(0.1)
         let runner = Self.color(pick(AppColors.Xinghuo.runnerGlowTone))
-        let navy = Self.color(isDark ? 0x8CA5FF : AppColors.Flow.navyTone.light)
-        let label = Self.color(isDark ? 0xE6EAF5 : 0x333B4A)
+        let navy = Self.color(pick(AppColors.Xinghuo.pillarSelectedTone))
+        let label = Self.color(pick(AppColors.Xinghuo.pillarLabelTone))
         // 名字互相压住时后画的那个不写（近处的先占位：柱子按远到近画，这里倒着排名字）。
         var labelRects: [CGRect] = []
         var labelPlan: [String: Bool] = [:]

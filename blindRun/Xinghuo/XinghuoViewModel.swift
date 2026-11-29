@@ -43,6 +43,9 @@ final class XinghuoViewModel: ObservableObject {
     @Published private(set) var selected: XinghuoSnapshot.Region?
 
     private var loadedAt: Date?
+    /// 每次请求加一。回来的响应不是最新那次就丢掉：进页面时先发了不带坐标的一次，定位到了又发一次，
+    /// 先发的可能后到，不能让它把带坐标的结果盖掉。
+    private var latestRequest = 0
 
     /// 回到这一页时，上一份快照超过这么久就重新拉（秒）。数字按天变、人数按注册与审核变，一分钟足够新。
     static let refreshInterval: TimeInterval = 60
@@ -67,14 +70,17 @@ final class XinghuoViewModel: ObservableObject {
     func load(using service: any XinghuoServing, origin: CLLocationCoordinate2D?, now: Date = Date()) async {
         // 已有数据时刷新不把屏幕切回「加载中」：数字原地换，地图不闪。
         if snapshot == nil { phase = .loading }
+        latestRequest += 1
+        let request = latestRequest
         do {
             let snapshot = try await service.snapshot(latitude: origin?.latitude, longitude: origin?.longitude)
+            guard request == latestRequest else { return }
             phase = .loaded(snapshot, origin: origin)
             loadedAt = now
             if let selected, !regions(in: scope).contains(selected) { self.selected = nil }
         } catch {
             // 切走 tab 时 `.task` 被取消 —— 那不是加载失败，别把「加载失败」留在屏幕上。
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, request == latestRequest else { return }
             // 已经有一份数据时，刷新失败就留着旧的：比整页换成「加载失败」有用。
             guard snapshot == nil else { return }
             phase = Self.isOffline(error) ? .offline : .failed

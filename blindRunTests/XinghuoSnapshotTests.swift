@@ -249,6 +249,18 @@ final class XinghuoSnapshotTests: XCTestCase {
         XCTAssertTrue(viewModel.needsLoad(origin: nil, now: start.addingTimeInterval(XinghuoViewModel.refreshInterval)))
     }
 
+    /// 先发的不带坐标的请求后到：不能把带坐标的结果盖掉（附近那一档会退回「还不知道你在哪」）。
+    func testAnOlderResponseArrivingLateDoesNotOverwriteTheNewerOne() async {
+        let viewModel = XinghuoViewModel()
+        let service = SlowWithoutLocationService()
+        let first = Task { await viewModel.load(using: service, origin: nil) }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        await viewModel.load(using: service, origin: shenzhenBay)
+        await first.value
+        XCTAssertNotNil(viewModel.snapshot?.nearby, "后到的旧响应把带坐标的结果盖掉了")
+        XCTAssertEqual(viewModel.origin?.latitude, shenzhenBay.latitude)
+    }
+
     func testSelectingAPillarIsIgnoredInNearbyAndClearedOnScopeChange() async throws {
         let viewModel = XinghuoViewModel()
         let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
@@ -304,5 +316,16 @@ private struct FakeXinghuoService: XinghuoServing {
 
     func snapshot(latitude: Double?, longitude: Double?) async throws -> XinghuoSnapshot {
         try result.get()
+    }
+}
+
+/// 不带坐标的请求慢 0.3 秒，带坐标的立刻回。
+private struct SlowWithoutLocationService: XinghuoServing {
+    func snapshot(latitude: Double?, longitude: Double?) async throws -> XinghuoSnapshot {
+        guard let latitude, let longitude else {
+            try await Task.sleep(nanoseconds: 300_000_000)
+            return .sample(around: nil)
+        }
+        return .sample(around: CLLocationCoordinate2D(latitude: latitude, longitude: longitude))
     }
 }

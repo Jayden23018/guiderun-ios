@@ -219,7 +219,8 @@ struct XinghuoMapView: View {
                     selected: viewModel.selected,
                     isDark: isDark,
                     time: now.timeIntervalSinceReferenceDate,
-                    sinceEntry: reduceMotion ? nil : entryStart.map { now.timeIntervalSince($0) },
+                    // 数据刚到、`entryStart` 还没记下的那一帧按 0 算（全不显示），不按 nil（全显示），否则光团先闪一下再浮现。
+                    sinceEntry: reduceMotion ? nil : entryStart.map { now.timeIntervalSince($0) } ?? 0,
                     loops: !reduceMotion && isAnimating
                 )
                 .draw(in: &context, size: canvasSize)
