@@ -10026,4 +10026,91 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// 星火页快照：附近、本市、全国的陪跑员和跑者数量
+    ///
+    /// 登录即可（`BLIND`、`VOLUNTEER` 返回同一形状）。`lat` / `lng` 要么都传、要么都不传；不传时 `nearby` 和 `city` 为 null。
+    /// 坐标与 `POST /api/orders` 的起跑点同一坐标系（GCJ-02）。
+    ///
+    /// 只有聚合数，不含任何人的坐标或 id，不下发进行中订单的位置。数字最多约 5 分钟延迟，页面打开时调一次即可，不要轮询。
+    ///
+    /// 限流：按账号每小时 60 次（`rate-limit.xinghuo`），超了 429。拿到 429 或其他错误时保留上一次的画面。
+    ///
+    /// - Remark: HTTP `GET /api/xinghuo/snapshot`.
+    /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)`.
+    public func snapshot(_ input: Operations.snapshot.Input) async throws -> Operations.snapshot.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.snapshot.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/xinghuo/snapshot",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "lat",
+                    value: input.query.lat
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "lng",
+                    value: input.query.lng
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.snapshot.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiResponseXinghuoSnapshotResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 400:
+                    return .badRequest(.init())
+                case 401:
+                    return .unauthorized(.init())
+                case 429:
+                    return .tooManyRequests(.init())
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
 }

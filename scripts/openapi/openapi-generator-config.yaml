@@ -123,3 +123,4 @@ filter:
     - /api/volunteer/training/courses/{courseId}/quiz
     - /api/volunteer/verification
     - /api/volunteer/verification/status
+    - /api/xinghuo/snapshot
