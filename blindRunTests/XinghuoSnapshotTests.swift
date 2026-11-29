@@ -107,17 +107,22 @@ final class XinghuoSnapshotTests: XCTestCase {
         )
     }
 
-    /// 不带坐标时 `city` 是 null：本市那档说清楚为什么看不到，而不是空着。带了坐标仍是 null = 这座城还没点亮。
+    /// 不带坐标时 `city` 是 null：本市那档说清楚为什么看不到，而不是空着。
+    /// 带了坐标仍是 null = 后端暂时归不到城市（高德失败等），不是没有人：不能说「还没有陪跑员」「还没有点亮」。
     func testCitySummaryExplainsAMissingCity() {
         let snapshot = XinghuoSnapshot.sample(.medium, around: nil)
         XCTAssertEqual(
             XinghuoCopy.citySummary(snapshot, hasLocation: false),
             "还不知道你在哪座城市。打开定位后，才能看到本市各区的人数。全国不需要定位。"
         )
-        XCTAssertEqual(
-            XinghuoCopy.citySummary(snapshot, hasLocation: true),
-            "你所在的城市还没有点亮。这里还没有陪跑员。可以先看看全国。"
-        )
+        let located = XinghuoCopy.citySummary(snapshot, hasLocation: true)
+        XCTAssertEqual(located, "暂时查不到你在哪座城市。过一会儿再来看看。全国的人数照常能看。")
+        let card = XinghuoCopy.cityCard(snapshot, selected: nil, hasLocation: true)
+        XCTAssertEqual(card.headline, "暂时查不到你在哪座城市")
+        for text in [located, card.spokenLabel] {
+            XCTAssertFalse(text.contains("还没有陪跑员"), "查不到城市不等于没有人：\(text)")
+            XCTAssertFalse(text.contains("还没有点亮"), "查不到城市不等于没点亮：\(text)")
+        }
     }
 
     /// 后端把本市不到 3 位实名跑者压成 0（backend#378 口径）：0 可能是「有一两位」，所以不说「还没有跑者」，也不出「本市跑者 0」那一格。
@@ -134,10 +139,32 @@ final class XinghuoSnapshotTests: XCTestCase {
         XCTAssertEqual(card.tiles.map(\.label), ["本市陪跑员"])
     }
 
+    /// 所在城市没有人时后端给的是人数为 0 的城市（不是 null）：这时才说「某某还没有陪跑员」。
     func testCityWithNobodySaysNotYet() {
         let snapshot = Self.emptySnapshot(withCity: true)
         XCTAssertEqual(XinghuoCopy.citySummary(snapshot, hasLocation: true), "深圳还没有陪跑员。")
-        XCTAssertNil(XinghuoCopy.cityCard(snapshot, selected: nil, hasLocation: true).number)
+        let card = XinghuoCopy.cityCard(snapshot, selected: nil, hasLocation: true)
+        XCTAssertNil(card.number)
+        XCTAssertEqual(card.headline, "深圳还没有陪跑员")
+    }
+
+    // MARK: - 读屏逐个听区和城市
+
+    /// 卡片上每一项「操作」念名字和人数，口径同摘要句：陪跑员为 0 说「还没有陪跑员」，跑者为 0 不提跑者。
+    func testRegionActionsSayNameAndCountsInTheSummaryWording() {
+        func region(_ name: String, volunteers: Int, runners: Int) -> XinghuoSnapshot.Region {
+            XinghuoSnapshot.Region(name: name, adcode: "0", lat: 0, lng: 0, volunteers: volunteers, runners: runners)
+        }
+        XCTAssertEqual(XinghuoCopy.regionAction(region("南山区", volunteers: 22, runners: 6)), "南山区一共 22 位陪跑员、6 位跑者")
+        XCTAssertEqual(XinghuoCopy.regionAction(region("盐田区", volunteers: 9, runners: 0)), "盐田区一共 9 位陪跑员",
+                       "跑者 0 可能是后端压掉的一两位，不提")
+        XCTAssertEqual(XinghuoCopy.regionAction(region("坪山区", volunteers: 0, runners: 4)), "坪山区还没有陪跑员，已有 4 位跑者")
+        XCTAssertEqual(XinghuoCopy.regionAction(region("大鹏新区", volunteers: 0, runners: 0)), "大鹏新区还没有陪跑员")
+        XCTAssertEqual(XinghuoCopy.backToWholeAction(.city), "回到全市")
+        XCTAssertEqual(XinghuoCopy.backToWholeAction(.nation), "回到全国")
+        XCTAssertNil(XinghuoCopy.regionActionsHint(.nearby), "附近没有柱子，卡片上不提示操作")
+        XCTAssertNotNil(XinghuoCopy.regionActionsHint(.city))
+        XCTAssertNotNil(XinghuoCopy.regionActionsHint(.nation))
     }
 
     func testNationSummaryCountsLitCitiesAndRank() {
@@ -173,6 +200,18 @@ final class XinghuoSnapshotTests: XCTestCase {
         XCTAssertEqual(XinghuoCopy.densestDirection(areas, from: shenzhenBay), "在你正东方向")
         XCTAssertEqual(XinghuoCopy.densestDirection([area(east: 100, north: 100, level: 2)], from: shenzhenBay), "就在你身边")
         XCTAssertNil(XinghuoCopy.densestDirection([area(east: 0, north: 2000, kind: .runner, level: 3)], from: shenzhenBay))
+    }
+
+    /// 后端格子约 1 公里：站在最密那一格里的人离格子中心最远约 707 米（半个对角线）。
+    /// 500 米：旧的 300 米阈值会说「在你正东方向」，其实人就在那一格里。800 米已经出了半个对角线，照说方向。
+    func testDensestAreaWithinHalfAGridDiagonalIsBesideYou() {
+        func east(_ meters: Double) -> [XinghuoSnapshot.Area] {
+            let lng = shenzhenBay.longitude + meters / (XinghuoCopy.metersPerDegreeLatitude * cos(shenzhenBay.latitude * .pi / 180))
+            return [XinghuoSnapshot.Area(lat: shenzhenBay.latitude, lng: lng, kind: .volunteer, level: 3)]
+        }
+        XCTAssertEqual(XinghuoCopy.nearbyMeters, 707, accuracy: 1)
+        XCTAssertEqual(XinghuoCopy.densestDirection(east(500), from: shenzhenBay), "就在你身边")
+        XCTAssertEqual(XinghuoCopy.densestDirection(east(800), from: shenzhenBay), "在你正东方向")
     }
 
     // MARK: - 工具

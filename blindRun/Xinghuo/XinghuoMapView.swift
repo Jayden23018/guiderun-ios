@@ -12,7 +12,7 @@ import UIKit
 /// 本市和全国是 Canvas 自绘，不画任何行政边界。取舍理由见 OpenSpec `redesign-xinghuo-presence-map`。
 ///
 /// 读屏：地图整层隐藏。第一个元素是标题那一行，念的是一句完整的摘要（`XinghuoViewModel.summary`）；
-/// 之后是三个范围按钮，再之后是卡片。
+/// 之后是三个范围按钮，再之后是卡片。本市和全国的每个区 / 每座城市挂在卡片的「操作」上（`regionActions`）。
 struct XinghuoMapView: View {
     let role: UserRole
 
@@ -269,9 +269,14 @@ struct XinghuoMapView: View {
                 hit = pillar
             }
         }
-        guard hit?.region != viewModel.selected else { return }
+        select(region: hit?.region)
+    }
+
+    /// 点柱子和读屏卡片上的「操作」都走这里，两条路径做的事一样。
+    private func select(region: XinghuoSnapshot.Region?) {
+        guard region != viewModel.selected else { return }
         HapticFeedback.play(.tick)
-        viewModel.select(region: hit?.region)
+        viewModel.select(region: region)
     }
 
     // MARK: - 范围切换的时间线
@@ -350,6 +355,8 @@ struct XinghuoMapView: View {
                 HugContentHeight {
                     ScrollView {
                         XinghuoCardView(card: card)
+                            .accessibilityHint(XinghuoCopy.regionActionsHint(viewModel.scope) ?? "")
+                            .accessibilityActions { regionActions }
                     }
                 }
                 .accessibilityIdentifier("xinghuoCardScroll")
@@ -358,6 +365,23 @@ struct XinghuoMapView: View {
         .padding(.horizontal, 12)
         .padding(.top, 4)
         .padding(.bottom, 12)
+    }
+
+    /// 读屏用户点不到柱子（地图整层隐藏）：本市和全国范围里，每个区 / 每座城市是卡片上的一项「操作」，
+    /// 上下轻扫逐项听名字和人数，轻点两下等同点那根柱子。顺序就是后端给的顺序（按人数从多到少）。
+    ///
+    /// 用 `accessibilityActions` 挂在已有的卡片上，不另加只给读屏的元素：看得见的版面不变，摘要句仍是第一个元素，
+    /// 附近范围列表为空时卡片上什么也不多。不用可调整（`accessibilityAdjustableAction`）：那个修饰符一挂就带
+    /// 「可调整」特征，附近范围没有柱子也会这么念；条件挂上去又要换一棵子树，卡片上的滚动数字会从 0 重滚。
+    @ViewBuilder
+    private var regionActions: some View {
+        let regions = viewModel.regions(in: viewModel.scope)
+        ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
+            Button(XinghuoCopy.regionAction(region)) { select(region: region) }
+        }
+        if viewModel.selected != nil {
+            Button(XinghuoCopy.backToWholeAction(viewModel.scope)) { select(region: nil) }
+        }
     }
 
     /// 标题「身边」+ 三个范围。标题这一行念的是整句摘要 —— 它是页面第一个读屏元素。

@@ -185,10 +185,32 @@ enum XinghuoCopy {
         return joined([first])
     }
 
+    // MARK: - 读屏逐个听区和城市
+
+    /// 地图对读屏隐藏。看得见的人点柱子看每个区 / 每座城市；读屏用户在卡片的「操作」里逐项听，轻点两下等同点那根柱子。
+    /// 每一项念名字和人数，口径和摘要句一样（`tally`）：陪跑员为 0 说「还没有陪跑员」，跑者为 0 不提跑者。
+    static func regionAction(_ region: XinghuoSnapshot.Region) -> String {
+        tally(region.name, volunteers: region.volunteers, runners: region.runners)
+    }
+
+    /// 点中了一个区 / 一座城市之后多一项，等同点空白处。
+    static func backToWholeAction(_ scope: XinghuoScope) -> String {
+        scope == .nation ? "回到全国" : "回到全市"
+    }
+
+    /// 卡片上有这些操作时的提示。附近范围没有柱子，返回 `nil`。
+    static func regionActionsHint(_ scope: XinghuoScope) -> String? {
+        switch scope {
+        case .nearby: return nil
+        case .city: return "上下轻扫，逐个听各区的人数。轻点两下，看那个区"
+        case .nation: return "上下轻扫，逐个听各城市的人数。轻点两下，看那座城市"
+        }
+    }
+
     // MARK: - 方向
 
     /// 「最密的一片在你西北方向」：取最深一档的陪跑员片区，多个同档时取它们的平均位置。
-    /// 没有陪跑员片区时不说方向。离「你」不到 300 米时说「就在你身边」—— 这时说方向没有意义。
+    /// 没有陪跑员片区时不说方向。离「你」不超过 `nearbyMeters` 时说「就在你身边」—— 这时说方向没有意义。
     static func densestDirection(_ areas: [XinghuoSnapshot.Area], from origin: CLLocationCoordinate2D) -> String? {
         let volunteers = areas.filter { $0.kind == .volunteer }
         guard let top = volunteers.map(\.clampedLevel).max() else { return nil }
@@ -197,7 +219,7 @@ enum XinghuoCopy {
         let lng = densest.map(\.lng).reduce(0, +) / Double(densest.count)
         let north = (lat - origin.latitude) * metersPerDegreeLatitude
         let east = (lng - origin.longitude) * metersPerDegreeLatitude * cos(origin.latitude * .pi / 180)
-        guard (north * north + east * east).squareRoot() >= nearbyMeters else { return "就在你身边" }
+        guard (north * north + east * east).squareRoot() > nearbyMeters else { return "就在你身边" }
         // 方位角：正北 0°，顺时针。每 45° 一个方向，正北落在 [-22.5°, 22.5°)。
         let bearing = (atan2(east, north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
         // 正方向加「正」字：「在你东方向」不顺口。
@@ -206,8 +228,12 @@ enum XinghuoCopy {
     }
 
     static let metersPerDegreeLatitude = 111_320.0
-    /// 「就在你身边」的距离（米）。比后端网格（约 500 米）小，网格中心落在这个范围内就是「你」所在的那一格。
-    static let nearbyMeters = 300.0
+    /// 后端附近一层的格子边长（米）：0.01°，约 1 公里（契约）。
+    static let nearbyGridMeters = 1000.0
+    /// 「就在你身边」的距离（米）：半个格子对角线，1000 × √2 / 2 ≈ 707 米。
+    /// 你站在一格里的任何位置，离这一格的中心都不超过它。所以最密那一格的中心在这个范围内时，
+    /// 你很可能就在那一格里，说「在你东北方向」会说错。
+    static let nearbyMeters = nearbyGridMeters * 2.0.squareRoot() / 2
 
     // MARK: - 共用
 
@@ -235,9 +261,11 @@ enum XinghuoCopy {
         )
     }
 
+    /// `city` 为 null 时的说法。带了坐标仍是 null，是后端暂时归不到城市（高德调用失败、额度用完、坐标在国外等），
+    /// 不是这座城市没有人 —— 没有人时后端给的是人数为 0 的城市，走 `cityCard` / `citySummary` 的「某某还没有陪跑员」。
     private static func cityMissing(hasLocation: Bool) -> (String, String) {
         hasLocation
-            ? ("你所在的城市还没有点亮", "这里还没有陪跑员。可以先看看全国。")
+            ? ("暂时查不到你在哪座城市", "过一会儿再来看看。全国的人数照常能看。")
             : ("还不知道你在哪座城市", "打开定位后，才能看到本市各区的人数。全国不需要定位。")
     }
 

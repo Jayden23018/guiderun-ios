@@ -57,7 +57,7 @@ extension XinghuoSnapshot {
         )
     }
 
-    /// 网格中心按固定偏移（米）摆在 `origin` 周围，像后端那样对齐到约 500 米的格子。
+    /// 网格中心按固定偏移（米）摆在 `origin` 周围。偏移按 500 米取整，只是样例；后端真实格子约 1 公里。
     private static func sampleAreas(around origin: CLLocationCoordinate2D, count: Int) -> [Area] {
         let offsets: [(east: Double, north: Double, kind: Kind, level: Int)] = [
             (-1000, 1000, .volunteer, 3), (-1500, 500, .volunteer, 2), (500, 0, .volunteer, 2),

@@ -15,7 +15,9 @@ struct XinghuoSnapshot: Codable, Equatable, Sendable {
     /// 请求不带坐标时为 `null`。
     let nearby: Nearby?
     let activity: Activity
-    /// 请求不带坐标、或这座城市还没点亮时为 `null`（两种情况页面说法不同，见 `XinghuoCopy`）。
+    /// 只在两种情况下为 `null`：请求没带坐标；或带了坐标但后端归不到城市（高德调用失败、额度用完、Redis 不可用、坐标在国外）。
+    /// 两种情况页面说法不同，见 `XinghuoCopy.cityMissing`。所在城市没有人时**不是** `null`，
+    /// 而是人数为 0、`rankInNation` 为 `null`、`districts` 为空的一座城市。
     let city: City?
     let nation: Nation
 
@@ -74,7 +76,8 @@ struct XinghuoSnapshot: Codable, Equatable, Sendable {
         let adcode: String
         let volunteers: Int
         let runners: Int
-        /// 本市陪跑员数在全国排第几。可能缺。
+        /// 本市在全国城市里排第几，按「陪跑员数 + 跑者数」排，跑者不到 3 位时按 0 算（不是只按陪跑员）。
+        /// 本市没有人时为 `null`，也可能缺。
         let rankInNation: Int?
         let districts: [Region]
 
