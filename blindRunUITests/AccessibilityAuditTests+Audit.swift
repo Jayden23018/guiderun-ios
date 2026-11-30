@@ -15,7 +15,8 @@ extension AccessibilityAuditTests {
         /// 只放行某一页上有书面依据的设计例外（要在调用处写明依据）。不是白名单：只作用于这一次调用，只作用于第二遍的六项。
         allowing designException: ((XCUIAccessibilityAuditIssue) -> Bool)? = nil,
         /// 页面已经上推、内容滚到了导航栏下面时传 `true`（#700）。默认关：有的页面故意把头图画进导航栏区域
-        /// （`ignoresSafeArea(edges: .top)`），那里的字看得见，必须照常审；弹层上 `navigationBars.firstMatch` 也可能取到底下那一页的栏。
+        /// （`ignoresSafeArea(edges: .top)`），那里的字看得见，必须照常审；弹层上 `navigationBars.firstMatch` 也可能取到底下那一页的栏，
+        /// 订单页自绘顶栏 `orderStageTopBar` 同理（弹层压在订单页上时取到的是底下那页的顶栏）。
         contentScrolledUnderNavigationBar: Bool = false
     ) throws {
         // iOS 侧七个审计类型**全部**启用。少一项就少一类缺陷，而少了哪一项从测试结果上
@@ -197,7 +198,7 @@ extension AccessibilityAuditTests {
     private static func navigationBarOcclusion(in app: XCUIApplication) -> OccludingBar? {
         // 订单页 v7 藏了系统导航栏，顶栏是页面自绘的（`BlindOrderStageScaffold`，#931）。
         var bar = app.navigationBars.firstMatch
-        if !bar.exists { bar = app.descendants(matching: .any)["orderStageTopBar"].firstMatch }
+        if !bar.exists || bar.frame.isEmpty { bar = app.descendants(matching: .any)["orderStageTopBar"].firstMatch }
         guard bar.exists, !bar.frame.isEmpty else { return nil }
         return OccludingBar(top: bar.frame.maxY, ownFrames: bar.descendants(matching: .any).allElementsBoundByIndex.map(\.frame))
     }
