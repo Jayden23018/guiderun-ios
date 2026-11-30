@@ -13,11 +13,10 @@ extension RunOrderStatus {
     /// 「实时位置**不推**（后端 `sharesLiveLocation()` 判 false）：距开跑还有几天，
     /// 推位置既无意义又是持续的位置泄露」。
     ///
-    /// ⚠️ `.unknown` 判 false 是**沿用改动前的行为**，不是重新决策过的结论。
-    /// 后端加了个我们还不认识的状态时，这条会让陪跑途中的位置上报静默停掉 ——
-    /// 而实时位置是走散告警与求助定位的唯一来源。要不要像 `isActiveForBlindRunner`
-    /// 那样对 `.unknown` 判 true（宁可多推也不要静默停），是一个待拍板的产品决定（#609）。
-    /// **在那之前不要顺手改这一行**：多推位置本身也是泄露面。
+    /// `.unknown` 在这里判 false，意思是「单看这一个状态，不足以**开始**一段会话」。
+    /// 协调器**不直接读这一条**，读的是 `LiveEscortStatusMemory`（#609，架构师 2026-11-30 经负责人授权代定）：
+    /// 会话已经在跑时遇到 `.unknown` 就沿用上一个已知态继续跑（有时间上限），没在跑时不启动。
+    /// 别把这一行改成 true：那会让一张从没开跑过的单从 `.unknown` 起会话。
     var runsLiveEscortSession: Bool {
         switch self {
         case .driverEnRoute, .driverArrived, .inProgress:
@@ -38,6 +37,8 @@ extension RunOrderStatus {
     /// `.rematching` 在内而它并不是终态：AGENTS.md 第 5 节逐字「`REMATCHING` 是已接单
     /// 志愿者取消后进入的状态……那个志愿者已不是订单参与者」。所以这条**不能**写成
     /// `isTerminal`，那条不含 `.rematching`，会把一个已经退出的人的会话留在原地继续推位置。
+    ///
+    /// `.unknown` 判 false：不认识的状态不拆会话，要不要继续跑由 `LiveEscortStatusMemory` 定（#609）。
     var endsLiveEscortSession: Bool {
         switch self {
         case .completed, .cancelled, .rematching, .noVolunteer:

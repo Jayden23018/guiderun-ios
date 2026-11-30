@@ -202,6 +202,7 @@ extension AccessibilityAuditTests {
         walkthroughAssertBarClearsTopButtons(app, bar, page: "首页")
 
         walkthroughTapTab(app, "记录")
+        app.showRunRecordMonthWithRecords() // 月初那张单在上个月（#639）
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "月", "公里")).firstMatch
         if row.waitForExistence(timeout: 10) { row.tap() }
         sleep(2)

@@ -31,8 +31,8 @@ extension AccessibilityAuditTests {
         XCTAssertTrue(swipeUntilHittable(contactRow, in: app), "列表没有张三这一行")
         assertBlindTouchTarget(contactRow, name: "联系人行")
         attachScreenshot(app, name: "blind-emergency-contacts")
-        // 已知红灯 #756：列表分「主联系人 / 其他联系人」两组后，默认字号下「其他联系人」「手动输入」被误报改不了字号
-        // （AX5 那条用例同一页不报、字确实放大）。按负责人口径不加白名单；判回归比点名的元素，别比条数。
+        // #756：列表分「主联系人 / 其他联系人」两组后「其他联系人」「手动输入」曾被判改不了字号（`List` 懒加载），
+        // 页面已换常驻滚动容器。不加白名单；再红就比点名的元素，别比条数。
         try audit(app)
 
         // 添加区两行（#746）也是盲人端入口，同样 64pt。
@@ -88,9 +88,8 @@ extension AccessibilityAuditTests {
         manual.tap()
         XCTAssertTrue(app.navigationBars["新增紧急联系人"].waitForExistence(timeout: 8), "没进新增表单")
         attachScreenshot(app, name: "blind-emergency-contact-form-ax5")
-        // 新增表单里原有的「设为主联系人」开关等控件是 #676 记下的已知红灯，同 `testManualEmergencyContactFormHasOnlyNameAndPhoneAndPassesAudit`。
-        // #807 去掉了那个开关；没真机跑过前沿用原口径。
-        try auditKnownRedPage(app)
+        // #676 点名的「设为主联系人」开关 #807 已从新增表单删掉，改回严格审计。
+        try audit(app)
 
         // #807：关系只在编辑页。退回列表，进张三的编辑页再点「关系」。
         app.navigationBars["新增紧急联系人"].buttons.element(boundBy: 0).tap()

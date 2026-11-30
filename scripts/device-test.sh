@@ -34,9 +34,8 @@ set -uo pipefail
 #                         AIDRUN_TEAM=YSSGRV9Z96 AIDRUN_BUNDLE_ID_PREFIX=com.tigerwang.aidrun scripts/device-test.sh ...
 #                       设了它脚本还会清空 CODE_SIGN_ENTITLEMENTS：免费团队不支持推送能力（aps-environment），
 #                       带着它签名直接失败。单测与 UI 测试不依赖推送。
-#                       设了它编译产物还会放进独立的 DerivedData，不与编译门禁共用（#452，见下面 DERIVED_DATA 那段）。
 #   AIDRUN_ALLOW_WIDE_RUN=1   放行一次超过 100 条用例的宽跑（#616）。先说明为什么要跑这么多
-#   AIDRUN_DERIVED_DATA_PATH  设了前缀时覆盖那份独立 DerivedData 的位置（不设前缀时不生效）。
+#   AIDRUN_DERIVED_DATA_PATH  覆盖那份独立 DerivedData 的位置。无论设没设前缀，跑测都不与编译门禁共用 DerivedData（#452，见下面 DERIVED_DATA 那段）。
 
 DEVICE_ID="${AIDRUN_DEVICE_ID:-00008140-000161D62112801C}"
 SCHEME="${AIDRUN_SCHEME:-blindRun}"
@@ -45,29 +44,28 @@ LOCAL_SIGNING_ARGS=()
 if [ -n "${AIDRUN_BUNDLE_ID_PREFIX:-}" ]; then
   LOCAL_SIGNING_ARGS=("AIDRUN_BUNDLE_ID_PREFIX=${AIDRUN_BUNDLE_ID_PREFIX}" "CODE_SIGN_ENTITLEMENTS=")
 fi
-# 设了个人前缀就用一份**只属于这个工作区 + 这个前缀**的 DerivedData（#452）。
+# 跑测**永远**用一份只属于「这个工作区 + 这个前缀（没设就是默认）」的 DerivedData（#452）。
 #
-# 不分开的后果：AGENTS.md §11 的编译门禁（`build-for-testing`，不带前缀）和这里共用同一个
+# 不分开的后果：AGENTS.md §11 的编译门禁（`build-for-testing CODE_SIGNING_ALLOWED=NO`，不带前缀）和这里共用同一个
 # DerivedData（`blindRun-<hash>/Build/Products/Debug-iphoneos`），门禁会把 `blindRunUITests-Runner.app`
-# 改写成默认 bundle id。下一次带前缀跑测会重编重签 runner，而启动那一步
-# （`XCTHRuntimeProfileGenerationCoordinator`）仍按默认 id `com.culiu-tech.aidrun1.uitests.xctrunner`
-# 去设备上找数据容器，报 `Failed to create directory on device … to hold runtime profiles`，一条用例都没跑。
+# 改写成默认 bundle id（且没签名）。下一次跑测要重编重签 runner，而启动那一步
+# （`XCTHRuntimeProfileGenerationCoordinator`）仍按旧的 bundle id 去设备上找数据容器，
+# 报 `Failed to create directory on device … to hold runtime profiles`，一条用例都没跑。
 # 2026-10-16 #434 现场四次跑测「这次重签了 runner ⇔ 失败」全部对上；Xcode 内部在哪里留着旧 id 没查到，
-# 所以不去清它，而是让带前缀的跑测永远碰不到门禁写的那份产物。
-# 代价：每个工作区换前缀后第一次跑要完整编译一遍。不设前缀时不传，和以前一样用默认目录
-# （那时门禁与跑测的 bundle id 一致，不存在这个问题）。`AIDRUN_DERIVED_DATA_PATH` 可覆盖。
+# 所以不去清它，而是让跑测永远碰不到门禁写的那份产物。
+# #544 只给「设了前缀」的跑测分开了；「先带前缀、再不带前缀」仍在同一份默认目录里互相改写，
+# 同样撞上这个错（#452 二次复现）。根因是「门禁和跑测共用目录」，不是「有没有前缀」，所以不带前缀的也分开。
+# 代价：每个工作区第一次跑、以及换前缀后第一次跑要完整编译一遍。`AIDRUN_DERIVED_DATA_PATH` 可覆盖位置。
 # 先清空：外部环境里恰好有同名变量时，下面打印与自测报出的会是别人的值。
 DERIVED_DATA=""
-DERIVED_DATA_ARGS=()
-if [ -n "${AIDRUN_BUNDLE_ID_PREFIX:-}" ]; then
-  # 按工作区路径分：同一前缀在两个 worktree 里各编各的，不互相覆盖（默认 DerivedData 也是按路径分的）。
-  # `cksum` 是 POSIX 自带的（macOS / Linux / Rust coreutils 都有）；`shasum` 来自 perl，缺了会静默算出空串，
-  # 所有工作区退回共用一份目录。
-  DERIVED_DATA_KEY="$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)"
-  DERIVED_DATA_PREFIX_SLUG="$(printf '%s' "$AIDRUN_BUNDLE_ID_PREFIX" | tr -c 'A-Za-z0-9.-' '_')"
-  DERIVED_DATA="${AIDRUN_DERIVED_DATA_PATH:-$HOME/Library/Developer/Xcode/DerivedData/aidrun-device-${DERIVED_DATA_PREFIX_SLUG}-${DERIVED_DATA_KEY}}"
-  DERIVED_DATA_ARGS=(-derivedDataPath "$DERIVED_DATA")
-fi
+# 按工作区路径分：同一前缀在两个 worktree 里各编各的，不互相覆盖（默认 DerivedData 也是按路径分的）。
+# `cksum` 是 POSIX 自带的（macOS / Linux / Rust coreutils 都有）；`shasum` 来自 perl，缺了会静默算出空串，
+# 所有工作区退回共用一份目录。
+DERIVED_DATA_KEY="$(printf '%s' "$PWD" | cksum | cut -d' ' -f1)"
+# 没设前缀用 `_default`：前缀只允许字母数字 . -，其它字符都被换成 `_`，真实前缀不会以 `_` 开头，两者不会撞名。
+DERIVED_DATA_PREFIX_SLUG="$(printf '%s' "${AIDRUN_BUNDLE_ID_PREFIX:-_default}" | tr -c 'A-Za-z0-9.-' '_')"
+DERIVED_DATA="${AIDRUN_DERIVED_DATA_PATH:-$HOME/Library/Developer/Xcode/DerivedData/aidrun-device-${DERIVED_DATA_PREFIX_SLUG}-${DERIVED_DATA_KEY}}"
+DERIVED_DATA_ARGS=(-derivedDataPath "$DERIVED_DATA")
 WORKSPACE="blindRun.xcworkspace"
 LOG="$(mktemp -t aidrun-device-test)"
 # xcodebuild 要求 -resultBundlePath 指向一个**还不存在**的路径，所以只建父目录。
@@ -112,29 +110,34 @@ esac
 #
 # 锁按设备分，所以两台设备可以并行跑。
 LOCK_DIR="${TMPDIR:-/tmp}/aidrun-device-test.lock.${DEVICE_ID}"
-if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-  LOCK_OWNER="$(cat "$LOCK_DIR/pid" 2>/dev/null || true)"
-  # 上次被 Ctrl-C / kill -9 掐掉会留下死锁。死锁比并发更坏 —— 它让所有人都跑不了，
-  # 所以持有者进程不在了就直接回收，不要求人工清理。
-  if [ -z "$LOCK_OWNER" ] || ! kill -0 "$LOCK_OWNER" 2>/dev/null; then
-    say "回收上次异常退出留下的设备锁（持有者 pid ${LOCK_OWNER:-未知} 已不存在）"
-    rm -rf "$LOCK_DIR"
-    mkdir "$LOCK_DIR" 2>/dev/null || die "设备锁 $LOCK_DIR 回收失败，手动删掉它再重试。"
-  else
-    die "设备 $DEVICE_ID 正被另一次 device-test 占用（pid ${LOCK_OWNER}）。
+# 上次被 Ctrl-C / kill -9 掐掉会留下死锁。死锁比并发更坏 —— 它让所有人都跑不了，
+# 所以持有者进程不在了就直接回收，不要求人工清理。
+# 判定在 scripts/lib/dir-lock.sh（与 preview-build.sh 共用）：空 pid 不立刻当死锁，
+# 因为对方可能刚 mkdir、还没写 pid（#794）。
+# shellcheck source=lib/dir-lock.sh
+. "$(dirname "$0")/lib/dir-lock.sh"
+dir_lock_try "$LOCK_DIR"
+case $? in
+  0) [ -z "$DIR_LOCK_RECLAIMED" ] || say "回收上次异常退出留下的设备锁（持有者 pid ${DIR_LOCK_RECLAIMED} 已不存在）" ;;
+  2) die "建不了设备锁 ${LOCK_DIR}（所在目录不可写）。" ;;
+  *)
+    if [ -z "$DIR_LOCK_OWNER" ]; then
+      die "设备 $DEVICE_ID 的锁刚被另一次 device-test 建出、还没写入 pid（正被另一次 device-test 占用，它在启动）。
+     等几秒重试；若一直如此（超过 ${DIR_LOCK_STALE_EMPTY_SECONDS}s 会自动回收），手动删：rm -rf $LOCK_DIR"
+    fi
+    die "设备 $DEVICE_ID 正被另一次 device-test 占用（pid ${DIR_LOCK_OWNER}）。
      并发跑同一台真机会互相把 runner 装掉，两边都会报 signal kill 且看着像代码回归。
      等它跑完，或先确认那次是不是跑飞了：
-       ps -p $LOCK_OWNER -o pid,etime,args"
-  fi
-fi
-printf '%s\n' "$$" >"$LOCK_DIR/pid"
+       ps -p $DIR_LOCK_OWNER -o pid,etime,args"
+    ;;
+esac
 trap 'rm -rf "$LOCK_DIR"' EXIT
 
 # 自测钩子：拿到锁后原地待命，让 validate-device-lock.sh 能验并发/死锁回收两条分支
 # 而不用真去跑 xcodebuild。生产路径上这个变量永远是空的。
 if [ -n "${AIDRUN_LOCK_SELFTEST:-}" ]; then
   # 顺带报出这一次会用哪份 DerivedData（#452），让 validate-device-lock.sh 不跑 xcodebuild 也能验。
-  say "derivedDataPath=${DERIVED_DATA:-（默认）}"
+  say "derivedDataPath=${DERIVED_DATA}"
   say "已持有设备锁（pid $$），selftest 模式待命 ${AIDRUN_LOCK_SELFTEST}s"
   sleep "$AIDRUN_LOCK_SELFTEST"
   exit 0
@@ -239,9 +242,7 @@ say "    锁屏会让 xcodebuild 静默挂起，本脚本在日志停滞 ${PREFL
 
 # ---------- 2. 跑测试，同时盯着锁屏挂起 ----------
 say "开始 xcodebuild test（日志：${LOG}）"
-if [ -n "$DERIVED_DATA" ]; then
-  say "设了 AIDRUN_BUNDLE_ID_PREFIX：编译产物放在独立的 ${DERIVED_DATA}，不与编译门禁共用（#452）"
-fi
+say "编译产物放在独立的 ${DERIVED_DATA}，不与编译门禁共用（#452）"
 xcodebuild test \
   -workspace "$WORKSPACE" \
   -scheme "$SCHEME" \

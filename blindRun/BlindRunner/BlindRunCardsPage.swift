@@ -1,3 +1,5 @@
+// Combine 只为 `ObservableObject` / `@Published`（工程开了 MemberImportVisibility）。不做订阅。
+import Combine
 import CoreLocation
 import SwiftUI
 
@@ -104,6 +106,8 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
     var onTapBlank: (() -> Void)?
     /// 陪跑员请求结束、在等跑者确认安全时的确认卡（#902）。排在彩色卡前面，读屏从标题往下第一个就是它。
     var finishSafetyCard: BlindFinishSafetyCard?
+    /// ⑧ 副标题后半句「今天 7:02 – 7:44」（#970）。`nil` = 还没拿到或拿不到，副标题只写「和陈*一起」。
+    var finishedTimeRange: (display: String, spoken: String)?
     /// 彩色卡下面的卡片（已完成：路线、陪跑员、评价、本月累计）。
     @ViewBuilder let cards: () -> Cards
     /// 「刚才那一下的结果」、Mock 调试区。
@@ -140,14 +144,15 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
             meetSpot: nil
         ) ?? (isFinished ? BlindRunCardsCopy.finishedTitle : BlindRunCardsCopy.runningTitle)
         let freshness = isLocationFresh ? BlindRunCopy.locationFresh : BlindRunCopy.locationStale
-        // 定稿图：「和陈*一起 · ● 定位正常」一行。定位状态只在陪跑中有。
+        let times = isFinished ? finishedTimeRange : nil
+        // 定稿图：陪跑中「和陈*一起 · ● 定位正常」，已完成「和陈*一起 · 今天 7:02 – 7:44」。
         return RunCardsHeader(
             title: isFinished ? BlindRunCardsCopy.finishedTitle : BlindRunCardsCopy.runningTitle,
-            companion: BlindRunCardsCopy.companion(name: partnerName),
+            companion: BlindRunCardsCopy.companion(name: partnerName) + (times.map { " · \($0.display)" } ?? ""),
             isLocationFresh: isFinished ? nil : isLocationFresh
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isFinished ? spokenTitle : "\(spokenTitle)。\(freshness)")
+        .accessibilityLabel(isFinished ? spokenTitle + (times.map { "，\($0.spoken)" } ?? "") : "\(spokenTitle)。\(freshness)")
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("blindOrderFlowStatusCard")
     }
@@ -170,6 +175,29 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("blindOrderTrackingShareStatus")
+    }
+}
+
+// MARK: - ⑧ 副标题的时段
+
+/// ⑧ 副标题「今天 7:02 – 7:44」那一段（#970）。订单详情没有开跑 / 结束时刻，取跑后记录（`RunRecordServing.record(orderId:)`）。
+///
+/// 刚跑完那一刻跑后记录多半还在 `GENERATING`，清洗后的 `runStartedAt` / `runEndedAt` 这时是 null，
+/// 而 `service.startedAt`（进入 `IN_PROGRESS`）与 `service.completedAt` 照给 —— 所以各退一步用它们，
+/// 一次拉取就够，不轮询。开始一端与跑后详情页同一个取法（`RunnerRunRecordContent`）。
+/// 拉取失败静默：副标题退回「和陈*一起」，页面其余部分不受影响。
+@MainActor
+final class BlindRunFinishTimesModel: ObservableObject {
+    @Published private(set) var range: (display: String, spoken: String)?
+    private var loadedOrderId: Int64?
+
+    func load(orderId: Int64, runRecord: any RunRecordServing) async {
+        guard loadedOrderId != orderId, let record = try? await runRecord.record(orderId: orderId) else { return }
+        loadedOrderId = orderId
+        range = NotificationHistoryTime.range(
+            start: record.runStartedAt ?? record.service.startedAt,
+            end: record.runEndedAt ?? record.service.completedAt
+        )
     }
 }
 
@@ -252,46 +280,56 @@ struct BlindCloseReasonNote: View {
 /// 整条路线的缩略图。装饰、不可交互：里程和用时卡片里都有文字版；要细看进跑步详情。
 /// 轨迹不足两个点、或所有点重合时不占位置。
 ///
-/// 🔴 配置照跑步记录列表小图（`RunRecordListMap`），不用 `TrackRouteMap`：`mutedBasemap` 那条路径会在地图
-/// 摆到真实尺寸后重新取景（`AMapContainer.configureRunRecordMap`）。不开的话第一次取景按 0×0 算，
-/// 84pt 高的扁图上只看得到一段路线（负责人 2026-11-12 装机第三轮）。
+/// 🔴 配置照跑步记录列表小图（`RunRecordListMap`）：缩放级别按路线外框和地图实际尺寸算好再传进去
+/// （`RouteMapFraming`，#1004），折线不标 `isPrimary`，不走 `AMapContainer` 的自动取景。
+/// 自动取景在小图上不生效：84pt 高的扁图上只看得到一段路线（负责人 2026-11-12 装机第三轮）。
+/// 宽度要等排版才知道，所以包一层 `GeometryReader`，拿到宽度再建地图。
 struct BlindRunCardsRouteMap: View {
     let track: OrderTrackResponse?
 
-    /// 起终点圆点以坐标为中心画，四边让出整个圆点再留几点空（同 `RunRecordListMap.routeInsets`）。
-    static let routeInsets = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+    /// 起终点圆点以坐标为中心画，四边让出整个圆点再留几点空（同 `RunRecordListMap.routePadding`）。
+    static let routePadding: CGFloat = 16
 
     var body: some View {
         if let coordinates = track?.primaryRouteCoordinates, coordinates.count >= 2,
-           let first = coordinates.first, let last = coordinates.last,
            RunRouteShape.hasExtent(coordinates.map { RunLatLng(lat: $0.latitude, lng: $0.longitude) }) {
-            MapViewWrapper(
-                centerCoordinate: RunRecordListMap.center(of: coordinates),
-                showsUserLocation: false,
-                annotations: [
-                    MapAnnotationItem(
-                        id: "cards-route-start", coordinate: first, title: nil, subtitle: nil,
-                        kind: .runEndpoint(isStart: true, compact: true)
-                    ),
-                    MapAnnotationItem(
-                        id: "cards-route-end", coordinate: last, title: nil, subtitle: nil,
-                        kind: .runEndpoint(isStart: false, compact: true)
-                    )
-                ],
-                polylines: [
-                    MapPolylineItem(id: "cards-route-outline", coordinates: coordinates, isPrimary: true, routeStyle: .outline),
-                    MapPolylineItem(id: "cards-route", coordinates: coordinates, routeStyle: .pace(indexes: [], fractions: [0]))
-                ],
-                tracksUserLocation: false,
-                animatesCenterChanges: false,
-                fitEdgePadding: Self.routeInsets,
-                isDecorative: true,
-                mutedBasemap: true
-            )
+            GeometryReader { proxy in
+                if proxy.size.width > 0 {
+                    Self.map(coordinates, size: proxy.size)
+                }
+            }
             .frame(height: BlindRunCardsMetrics.routeHeight)
             .clipShape(RoundedRectangle(cornerRadius: BlindRunCardsMetrics.routeCornerRadius, style: .continuous))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    /// 地图本身，抽成静态函数好让单测直接读缩放级别（同 `RunRecordListMap.map`）。
+    static func map(_ coordinates: [CLLocationCoordinate2D], size: CGSize) -> MapViewWrapper {
+        let center = RouteMapFraming.center(of: coordinates)
+        return MapViewWrapper(
+            centerCoordinate: center,
+            showsUserLocation: false,
+            annotations: [
+                MapAnnotationItem(
+                    id: "cards-route-start", coordinate: coordinates.first ?? center, title: nil, subtitle: nil,
+                    kind: .runEndpoint(isStart: true, compact: true)
+                ),
+                MapAnnotationItem(
+                    id: "cards-route-end", coordinate: coordinates.last ?? center, title: nil, subtitle: nil,
+                    kind: .runEndpoint(isStart: false, compact: true)
+                )
+            ],
+            polylines: [
+                MapPolylineItem(id: "cards-route-outline", coordinates: coordinates, routeStyle: .outline),
+                MapPolylineItem(id: "cards-route", coordinates: coordinates, routeStyle: .pace(indexes: [], fractions: [0]))
+            ],
+            zoomLevel: RouteMapFraming.zoomLevel(fitting: coordinates, in: size, padding: routePadding),
+            tracksUserLocation: false,
+            animatesCenterChanges: false,
+            isDecorative: true,
+            mutedBasemap: true
+        )
     }
 }

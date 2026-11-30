@@ -29,9 +29,9 @@ final class VoiceOrderWizardGoldenCorpusTests: XCTestCase, VoiceOrderWizardTestS
 
     /// 时长文案按精确分钟数生成，不套枚举档位名。
     func testDurationTextReadsTheExactMinutes() {
-        XCTAssertEqual(BlindBookingViewModel.durationText(forMinutes: 180), "3 小时")
-        XCTAssertEqual(BlindBookingViewModel.durationText(forMinutes: 150), "2 小时 30 分钟")
-        XCTAssertEqual(BlindBookingViewModel.durationText(forMinutes: 40), "40 分钟")
+        XCTAssertEqual(RunRecordHistoryViewModel.serviceDuration(180), "3 小时")
+        XCTAssertEqual(RunRecordHistoryViewModel.serviceDuration(150), "2 小时 30 分钟")
+        XCTAssertEqual(RunRecordHistoryViewModel.serviceDuration(40), "40 分钟")
     }
 
     // MARK: - 与后端黄金语料对齐

@@ -39,6 +39,20 @@ struct GroupedCardDivider: View {
     }
 }
 
+/// 分组卡上面的灰色组标题，代替 `List` 的 `Section` 标题。读屏当标题念。
+struct GroupedCardHeader: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundColor(AppColors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, GroupedCardMetrics.rowHorizontalPadding)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// 分组卡下面的灰色说明（稿子 `.foot`）。
 struct GroupedCardFootnote: View {
     let text: String

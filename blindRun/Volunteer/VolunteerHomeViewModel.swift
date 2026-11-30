@@ -33,7 +33,10 @@ final class VolunteerHomeViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var dispatchSummaryErrorMessage: String?
     @Published var dispatchLoadState: AsyncLoadState<VolunteerDispatchSummaryResponse> = .idle
-    @Published var refreshPhase: HomeRefreshPhase = .idle
+    /// 整页刷新与派单摘要刷新**各记一份**（#862），页面的刷新状态由两份合成（`refreshPhase`）。
+    /// 共用一份时后写的覆盖先写的：摘要刷新先结束，会把整页刷新的「刷新中」提前清掉。
+    @Published private(set) var pageRefreshPhase: HomeRefreshPhase = .idle
+    @Published private(set) var summaryRefreshPhase: HomeRefreshPhase = .idle
     @Published var isUpdatingAvailability = false
     @Published var activeOrder: OrderDetailResponse?
 
@@ -176,12 +179,12 @@ final class VolunteerHomeViewModel: ObservableObject {
     let dispatchPropagationDelay: TimeInterval
     let loadTimeout: TimeInterval
     /// 整页刷新（主请求）与派单摘要刷新各一个，同一时间各只跑一个（#859）。
-    /// 两者都经回调写同一个 `refreshPhase`。
+    /// 各自写各自的那一份状态（#862）。
     lazy var pageRefresh = SingleFlightRefresh { [weak self] phase in
-        self?.refreshPhase = phase
+        self?.pageRefreshPhase = phase
     }
     lazy var summaryRefresh = SingleFlightRefresh { [weak self] phase in
-        self?.refreshPhase = phase
+        self?.summaryRefreshPhase = phase
     }
     var auxiliaryLoadTask: Task<Void, Never>?
     var auxiliaryRequestID: UUID?
@@ -206,6 +209,12 @@ final class VolunteerHomeViewModel: ObservableObject {
         self.loadTimeout = max(0.05, loadTimeout)
         self.declineUndoWindow = max(0, declineUndoWindow)
         self.reportVolunteerLocation = reportVolunteerLocation
+    }
+
+    /// 两路里有一路在刷新就算「刷新中」。都在刷新时报整页那一次（它覆盖的内容更多）。
+    /// 与盲人端首页同名同义：那边只有整页一路，所以直接存一份。
+    var refreshPhase: HomeRefreshPhase {
+        pageRefreshPhase.isRefreshing ? pageRefreshPhase : summaryRefreshPhase
     }
 
     var isLoading: Bool { refreshPhase.isRefreshing }

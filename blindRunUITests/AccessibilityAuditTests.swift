@@ -913,19 +913,19 @@ final class AccessibilityAuditTests: XCTestCase {
 
     // MARK: - 记录 tab（OpenSpec `add-run-record-history-tab`）
 
-    /// 记录页要拍的数据：Mock 的已完成单 #2（本月）+ 一张已取消单（`AIDRUN_UI_TEST_SEED_HISTORY`）。
+    /// 记录页要拍的数据：Mock 的已完成单 #2（约 25 小时前，月初在上个月，`openRecordsTab` 会翻过去，#639）+ 一张已取消单。
     static let recordsSeed = ["AIDRUN_UI_TEST_SEED_HISTORY": "1"]
 
-    @MainActor
-    func openRecordsTab(_ app: XCUIApplication, title: String) {
+    /// 返回往前翻了几个月（0 = 那张单在本月）。
+    @MainActor @discardableResult
+    func openRecordsTab(_ app: XCUIApplication, title: String) -> Int {
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 20), "底部标签栏不在")
         tabBar.buttons["记录"].tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 15), "「记录」tab 没到\(title)")
-        XCTAssertTrue(
-            app.descendants(matching: .any)["runRecordHistorySummary"].firstMatch.waitForExistence(timeout: 15),
-            "月度汇总没出来 —— monthlyRecords 没接上，或本月没有数据"
-        )
+        let summary = app.descendants(matching: .any)["runRecordHistorySummary"].firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 15), "月度汇总没出来 —— monthlyRecords 没接上")
+        return app.showRunRecordMonthWithRecords()
     }
 
     @MainActor
@@ -934,12 +934,12 @@ final class AccessibilityAuditTests: XCTestCase {
             throw XCTSkip("performAccessibilityAudit 需要 iOS 17+ 运行时")
         }
         let app = launchBlindHome(emptyOrders: false, extraEnvironment: Self.recordsSeed)
-        openRecordsTab(app, title: "跑步记录")
+        let stepsBack = openRecordsTab(app, title: "跑步记录")
 
         let summary = app.descendants(matching: .any)["runRecordHistorySummary"].firstMatch
         XCTAssertTrue(summary.label.contains("跑了 1 次"), "跑者汇总句：\(summary.label)")
         XCTAssertTrue(app.buttons["runRecordHistoryPreviousMonth"].exists, "上个月入口不在")
-        XCTAssertFalse(app.buttons["runRecordHistoryNextMonth"].exists, "当月不该有下个月")
+        XCTAssertEqual(app.buttons["runRecordHistoryNextMonth"].exists, stepsBack > 0, "只有本月不给下个月")
         // `List` 不渲染屏幕外的行（AGENTS.md：断言前先滚动）。
         let unfinished = app.staticTexts["未完成的预约"]
         for _ in 0..<3 where !unfinished.exists { app.swipeUp() }
@@ -972,7 +972,7 @@ final class AccessibilityAuditTests: XCTestCase {
         openRecordsTab(app, title: "陪跑记录")
         // 行不再写陪的是谁（#823）：读屏句是「日期，地点，X 公里」。
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "月", "公里")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "本月没有可点的陪跑记录")
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "没有可点的陪跑记录")
         row.tap()
         XCTAssertTrue(
             app.descendants(matching: .any)["runRecordDistance"].firstMatch.waitForExistence(timeout: 15),
@@ -1119,7 +1119,7 @@ final class AccessibilityAuditTests: XCTestCase {
         openRecordsTab(app, title: "跑步记录")
         // 行不再写和谁一起跑（#823）：读屏句是「日期，地点，X 公里」。
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "月", "公里")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "本月没有可点的跑步记录")
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "没有可点的跑步记录")
         row.tap()
         let header = app.descendants(matching: .any)["runnerRunRecordHeader"].firstMatch
         XCTAssertTrue(header.waitForExistence(timeout: 15), "跑者跑后详情没加载出来 —— 记录 tab 的行没接到新页")

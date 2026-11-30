@@ -106,7 +106,7 @@ Rules:
 | `userId` | UUID/String | Yes | 关联 User，一对一 |
 | `nickname` | String | Yes | 盲人昵称 |
 | `runningExperience` | String | No | 跑步经验 |
-| `verifyStatus` | BlindVerifyStatus | Yes | 实名认证状态，仅 `NOT_VERIFIED` / `VERIFIED` / `FAILED` 三态，**没有 PENDING/审核中** |
+| `verifyStatus` | String | No | 实名状态。2026-11-05 起视障跑者不再实名（#767，后端 blind-run-backend#924 同时去掉 403 `IDENTITY_NOT_VERIFIED`），App 不读；客户端只为照契约解码（`ProfileModels.swift` 的 `BlindProfileResponse.verifyStatus`） |
 | `createdAt` | Instant | Yes | 创建时间 |
 | `updatedAt` | Instant | Yes | 更新时间 |
 
@@ -114,8 +114,7 @@ Rules:
 
 - 盲人创建预约前必须有完整资料。
 - 紧急联系人是 1..N 关系（1～5 个），不再是资料上的单个 `emergencyContactId` 外键；见下方 EmergencyContact。
-- `verifyStatus` 由 `POST /api/blind/verify-identity` 的身份证二要素同步核验产生，客户端读取 `GET /api/blind/profile` 上的该字段为准。**本版本它只是引导性提示，不作为下单门槛**（外部后端 `OrderCreationService` 从不读该字段）；升级为硬门槛需先拿到 `demo/docs/handoff.md` Q1（2026-07-29）的答复和对应错误码。
-- 身份证号只在提交时短暂存在于认证 ViewModel 内存中，不进入资料模型、持久化、日志、TTS 或提交后的 accessibility 值。
+- `verifyStatus` 只是后端档案上遗留的字段，视障跑者不再实名，客户端不读、不据此拦截下单。
 - 年龄、性别、健康注意事项或头像属于后续资料扩展项，接入前需明确隐私规则。
 
 ### EmergencyContact
@@ -349,9 +348,9 @@ Rules:
 
 `MockAPIClient` 应提供：
 
-- 至少 1 个盲人用户，资料完整、`verifyStatus == VERIFIED` 且已有 1～5 个紧急联系人（恰好 1 个 `isPrimary`），可直接下单。
+- 至少 1 个盲人用户，资料完整且已有 1～5 个紧急联系人（恰好 1 个 `isPrimary`），可直接下单。
 - 至少 1 个盲人用户没有任何紧急联系人，用于验证下单被阻断的引导路径。
-- 覆盖 `verifyStatus` 的 `NOT_VERIFIED` / `VERIFIED` / `FAILED` 三态。**只有 `VERIFIED` 能下单**，其余两态在 `POST /api/orders` 上必须返回 403 `IDENTITY_NOT_VERIFIED`，且这一档要排在 403 `EMERGENCY_CONTACT_REQUIRED` 之前，与后端 `OrderCreationService` 同序。
+- Mock 的下单不校验实名。2026-11-05 起视障跑者不再实名（#767，后端 blind-run-backend#924 同时去掉 403 `IDENTITY_NOT_VERIFIED`）。
 - 至少 1 个志愿者用户，认证已通过、可服务开关开启。
 - 若干 `PENDING_MATCH` 订单，坐标使用可演示的默认测试点。
 - 若干已完成订单，用于服务记录与积分页面展示。

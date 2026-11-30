@@ -133,7 +133,7 @@ private struct VolunteerRatingAverageCard: View {
                 VolunteerSecondaryCardHeader(
                     title: VolunteerSecondaryPagesCopy.averageTitle,
                     symbol: .system("star.fill"),
-                    tint: VolunteerSecondaryTint.rating,
+                    tint: AppColors.VolunteerHome.ratingAmber,
                     meta: average == nil ? nil : VolunteerSecondaryPagesCopy.ratingCaption(average: average, total: total)
                 )
                 // 大字号下分数和五颗星上下排：并排时星星宽度不变，会把分数挤没（AX5 实测）。
@@ -175,7 +175,7 @@ private struct VolunteerRatingAverageCard: View {
             ForEach(0..<5, id: \.self) { index in
                 Image(systemName: index < lit ? "star.fill" : "star")
                     .font(.title3)
-                    .foregroundColor(VolunteerSecondaryTint.rating)
+                    .foregroundColor(AppColors.VolunteerHome.ratingAmber)
             }
         }
         .accessibilityHidden(true)

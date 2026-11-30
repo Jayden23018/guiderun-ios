@@ -4,7 +4,7 @@
 
 - `AGENTS.md` 与根 `README.md`
 - `docs/01-10`、OpenAPI、WebSocket 和 UI 交接文档
-- `openspec/changes/remove-local-backend-use-cloud-only/`
+- `openspec/changes/archive/2026-07-09-remove-local-backend-use-cloud-only/`
 - iOS 环境配置、APIClient、WebSocket、单元测试和 UI 测试
 
 ## 当前结论

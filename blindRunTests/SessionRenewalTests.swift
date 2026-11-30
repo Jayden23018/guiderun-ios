@@ -477,7 +477,7 @@ extension SessionRenewalOutcome {
 
 // MARK: - HTTP 桩
 
-private final class RenewalStubURLProtocol: URLProtocol, @unchecked Sendable {
+final class RenewalStubURLProtocol: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var _responder: ((URLRequest) -> (Int, String))?
     nonisolated(unsafe) private static var _requests: [URLRequest] = []

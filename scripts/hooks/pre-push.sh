@@ -100,7 +100,7 @@ else
   echo "[pre-push] 跳过钩子/脚本自测：本次未改 scripts/ .claude/ .github/（CI specs job 会跑）"
   TIERED_OUT=1
 fi
-if [ "$FULL" = "1" ] || touches '^(Packages/AidRunAPI/|scripts/(generate|sync)-api-client|\.claude/openapi/)'; then
+if [ "$FULL" = "1" ] || touches '^(Packages/AidRunAPI/|scripts/(generate|sync)-api-client|scripts/openapi/)'; then
   run "swift test AidRunAPI（本机唯一不用真机的测试）" swift test --package-path Packages/AidRunAPI
   RUN_CLIENT_CHECK=1
 else

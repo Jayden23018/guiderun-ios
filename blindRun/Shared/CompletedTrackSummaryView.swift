@@ -67,7 +67,8 @@ struct CompletedTrackSummaryView: View {
             Button(action: repeatSummary) {
                 Text("重复当前状态")
             }
-            .buttonStyle(PrimaryButtonStyle())
+            // 次按钮（#758），与下单页的「重复当前状态」一致：它不是这一屏的主动作。
+            .buttonStyle(OutlineSecondaryButtonStyle())
             .accessibilityIdentifier("completedTrackRepeatSummary")
             .accessibilityHint("朗读本次路线的里程、时长和平均配速")
         }

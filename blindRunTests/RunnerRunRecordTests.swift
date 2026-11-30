@@ -17,7 +17,7 @@ final class RunnerRunRecordTests: XCTestCase {
         XCTAssertEqual(content.dateLine, "9月20日 周日早上")
         XCTAssertEqual(content.title, "户外跑步")
         XCTAssertEqual(content.place, "深圳湾公园")
-        XCTAssertEqual(content.dateRange, "2026年9月20日 06:42–07:16")
+        XCTAssertEqual(content.dateRange, "2026年9月20日 6:42–7:16")
         XCTAssertEqual(content.smallStats.map(\.value), ["0.4 公里", "1 次"])
         XCTAssertEqual(content.smallStats.map(\.label), ["比上次多跑", "中途休息"])
     }

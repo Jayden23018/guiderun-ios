@@ -205,3 +205,9 @@
   6. 「未完成的预约」保留，放在已加载月份之后（仍不按月过滤）
   7. 「已完成的跑步」转子的条目 = 列表里已加载的全部记录；读屏焦点只在第一条记录换了时（首次加载、切月份）落到第一条，往下接更早月份不抢焦点
   - **验证**：负责人 11-05 起只编译不跑真机测试 —— 只跑了 `build-for-testing`；新单测 `RunRecordHistorySectionsTests` 没有执行
+
+- 2026-11-30：**#1004 列表小图取景改成自己算级别，推翻 11-07 第二轮第 4 条那句根因**。那次写的「首次取景时地图还是零尺寸，尺寸变了就重新取景」，2026-11-22 真机证明无效：88pt 小图停在默认 15 级，一圈 1.3 公里的环湖路线只露出一段。落实：
+  1. 列表小图（`RunRecordListMap`）和跑者完成页路线小图（`BlindRunCardsRouteMap`）按路线外框算缩放级别和中心，建地图时一次传进去；算法和陪跑员首页最近陪跑卡、跑者订单页地图共用一份（`blindRun/Map/RouteMapFraming.swift`，此前在 `VolunteerProfileFirstScreen.fittingZoomLevel`）。四边留 16pt 不变
+  2. 这两张小图的折线不再标 `isPrimary`，不走 `AMapContainer` 的自动取景。自动取景（含「尺寸变了就重新取景」）只留给详情页的通栏大图，那里实测正常，没动
+  3. 详情页的时刻统一成不补零的「8:00」（`aidRunDisplayClock`，#849，架构师 11-30 经负责人授权定），时间轴、志愿服务时段、头部日期一起变；读屏同步
+  - **验证**：只跑了 `build-for-testing`；新单测 `RunRecordListMapFramingTests` 没有执行。比例尺要用真 key 地图截图验（`testTour_B31_Records` 传 `AIDRUN_UI_TEST_DISABLE_MAP=0`）

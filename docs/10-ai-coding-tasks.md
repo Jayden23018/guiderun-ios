@@ -35,8 +35,7 @@ Acceptance:
 
 - 实现盲人资料、紧急联系人管理（1～5 个，恰好 1 个主联系人）、预约、订单状态、取消和评分流程；一键求助只在 `IN_PROGRESS` 开放，~~志愿者端全状态隐藏~~ —— 自后端 `a5ba523`（SOS-1，2026-07-31）按订单参与方归属事件起，志愿者端同样在 `IN_PROGRESS` 开放（形态见 `docs/05-page-specs.md` 页面 13）。
 - 一键求助：二次确认文案逐字固定，取消不发送任何请求；无新鲜真实 GCJ-02 样本不发请求并如实播报「求助未发出」；提交 `POST /api/emergency/trigger`（`orderId` + `gpsLat` + `gpsLng` 三个字段一律上送）；求助不改变 `RunOrderStatus`；文案不得声称短信已送达或联系人已被联系上。
-- 下单硬前置条件为「实名认证已通过」+「至少 1 个紧急联系人且恰好 1 个主联系人」，与后端 `OrderCreationService` 的校验一致（403 `IDENTITY_NOT_VERIFIED` / 403 `EMERGENCY_CONTACT_REQUIRED`）；缺失时阻断 `POST /api/orders` 并播报第一个可执行的缺失项。
-- 实名认证（`verifyStatus`：`NOT_VERIFIED` / `VERIFIED` / `FAILED`，无审核中态）自 2026-07-30 起是**下单硬门槛**（`demo/docs/handoff.md` Q1 按方案 ① 答复），客户端门槛必须与后端同序：实名在紧急联系人**之前**。
+- 下单硬前置条件为「至少 1 个紧急联系人且恰好 1 个主联系人」，与后端 `OrderCreationService` 的校验一致（403 `EMERGENCY_CONTACT_REQUIRED`）；视障跑者不再实名（2026-11-05，#767）；缺失时阻断 `POST /api/orders` 并播报第一个可执行的缺失项。
 - 盲人首页和创建预约为语音优先流程：状态/主操作/重复当前状态先于辅助地图；创建预约按出发地点、预约时间、选填需求、确认提交分步引导。
 - DemoRelease/Release 的盲人首页默认使用不可交互位置占位，不创建 `MAMapView`；权威活跃订单尚未确认时禁止进入新建预约，但保留设置、记录、状态播报和重试。
 - 盲人订单状态按 PENDING_MATCH / PENDING_ACCEPT / DRIVER_EN_ROUTE / DRIVER_ARRIVED、IN_PROGRESS、COMPLETED、终态分别路由到等待、服务中、完成/评分或结束视图。
@@ -48,7 +47,6 @@ Acceptance:
 - 从预约到服务完成和可选评价的前端流程可演示。
 - 无紧急联系人或主联系人不唯一时阻止预约，并提供跳转紧急联系人管理页的引导。
 - 紧急联系人管理覆盖 1～5 上限、最后 1 个不可删除、设为主联系人后主联系人唯一。
-- 实名认证三态可展示；非 `VERIFIED`（含字段缺失）时阻止预约，并给出能走通的实名入口，且在紧急联系人也缺失时只播报实名这一档。
 - 定位拒绝时阻止预约并提示前往设置。
 - 真机验收需覆盖 VoiceOver 顺序、重复当前状态文案、首页位置占位不拦截触摸、订单详情/服务页高德地图仍可渲染，以及 `111` / `iPad Pro (2)` 双设备流程。
 

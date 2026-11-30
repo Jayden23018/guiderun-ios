@@ -137,7 +137,7 @@ final class VolunteerInServiceViewModel: ObservableObject {
         }
         seededOrderPendingSideEffects = false
         if let order {
-            appState.liveEscortCoordinator.updateOwnedOrder(orderID: order.orderId, status: order.status)
+            appState.liveEscortCoordinator.updateOwnedOrder(orderID: order.orderId, status: order.status, plannedEnd: order.plannedEnd)
             // 换单时 `updateOwnedOrder` 会清掉姓氏，所以这里再补一次（`didSet` 那次排在它前面）。
             appState.liveEscortCoordinator.updateLiveActivityPartnerName(order.blindSurname?.nilIfBlank)
         }

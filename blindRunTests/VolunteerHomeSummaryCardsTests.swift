@@ -37,7 +37,6 @@ final class VolunteerHomeSummaryCardsTests: XCTestCase {
         XCTAssertEqual(card.value, "3")
         XCTAssertEqual(card.unit, "周")
         XCTAssertEqual(card.caption, "最好 7 周")
-        XCTAssertTrue(card.hasDestination)
         XCTAssertTrue(card.spoken.contains("王"), card.spoken)
         XCTAssertFalse(card.spoken.contains("*"), "掩码星号被念出来了：\(card.spoken)")
     }
@@ -49,7 +48,6 @@ final class VolunteerHomeSummaryCardsTests: XCTestCase {
         XCTAssertEqual(withPartners.kind, .partners)
         XCTAssertEqual(withPartners.title, VolunteerProfileCopy.partnersCaption)
         XCTAssertEqual(withPartners.value, "2")
-        XCTAssertTrue(withPartners.hasDestination, "固定搭档有现成页面，要有箭头")
 
         let none = VolunteerHomeHalfCard.left(streak: nil, streakPartnerName: nil, favoritedByCount: 0)
         XCTAssertEqual(none.value, "--")
@@ -57,10 +55,9 @@ final class VolunteerHomeSummaryCardsTests: XCTestCase {
         XCTAssertFalse(none.spoken.contains("-"), none.spoken)
     }
 
-    /// 评分卡**没有去处**（仓库里没有评价列表页），所以不画箭头、不可点。
-    func testRatingCardHasNoDestinationAndNeverInventsANumber() {
+    /// 没有评价时评分卡写 `--` 与「还没有评价」，不编一个数。
+    func testRatingCardNeverInventsANumber() {
         let empty = VolunteerHomeHalfCard.rating(average: nil, total: nil)
-        XCTAssertFalse(empty.hasDestination)
         XCTAssertEqual(empty.value, "--")
         XCTAssertEqual(empty.caption, VolunteerProfileCopy.ratingCardEmptyCaption)
         XCTAssertFalse(empty.spoken.contains("-"), empty.spoken)

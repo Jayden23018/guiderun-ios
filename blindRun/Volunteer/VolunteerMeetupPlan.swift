@@ -395,9 +395,6 @@ enum VolunteerMeetupPlanCopy {
     static let notesPlaceholder = "电话里聊到的要求"
     static let keepProfileValue = "按跑者资料"
     static let notesTooLong = "备注不能超过 200 个字。"
-    static func durationText(_ minutes: Int) -> String {
-        minutes % 60 == 0 ? "\(minutes / 60) 小时" : (minutes > 60 ? "\(minutes / 60) 小时 \(minutes % 60) 分钟" : "\(minutes) 分钟")
-    }
     /// 不写死「7 天」以外的理由同 `ErrorCode.appointmentTooFar`：选择器已按 7 天挡，这句只在竞态里出现。
     static let tooFarAhead = "这个日期太远了，请改到近一些的日子。"
 

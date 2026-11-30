@@ -74,9 +74,10 @@ enum AppColors {
     /// `Color` 要解析成 RGB 得先过 `UITraitCollection`，那在单测里是个不稳定的依赖。
     static let voiceStageSurfaceTone = Tone(light: 0x0058C7, dark: 0x0B4DA2)
 
-    /// 主色实心面，上面压白色**正文**（服务成就页的主数字卡）。取值同 `voiceStageSurface`，
-    /// 对比度由 `LowVisionChannelTests.testVoiceStageSurfaceKeepsWhiteTextReadable` 守着。
+    /// 主色实心面，上面压白色**正文**（接单页三张说明卡的圆底图标、注册身份页的序号圈与按钮底）。取值同 `voiceStageSurface`。
     /// 不能直接用 `primary`：暗色 `#0A84FF` 白字 3.65:1，只够 `PrimaryButton` 那种 20pt 粗体大字。
+    /// 自己的检查在 `PrimaryButtonContrastTests.testPrimarySolidSurfaceKeepsWhiteTextReadable`（#618）：
+    /// 解析的是这个 `Color` 本身，改回 `primary` 会红。
     static let primarySolidSurface = voiceStageSurface
 
     /// 志愿者「可服务」已开启时那条状态条的绿底（`VolunteerAvailabilitySlider`）。
@@ -144,6 +145,12 @@ enum AppColors {
         static let streakOrange = dynamic(streakOrangeTone.light, streakOrangeTone.dark)
         static let ratingAmber = dynamic(ratingAmberTone.light, ratingAmberTone.dark)
         static let distanceIndigo = dynamic(distanceIndigoTone.light, distanceIndigoTone.dark)
+
+        /// 写在天青实心横条里的字（服务成就页「本月」那一格）：亮色天青压白字 6.25:1，
+        /// 暗色天青 `#4FC3CC` 偏浅、白字只有 2.10:1，所以压黑字 10.01:1。
+        /// 背景是 `durationTeal`，检查在 `VolunteerSecondaryPagesTests.testDurationBarInkIsReadableOnTheTealBar`。
+        static let onDurationTealTone = Tone(light: 0xFFFFFF, dark: 0x000000)
+        static let onDurationTeal = dynamic(onDurationTealTone.light, onDurationTealTone.dark)
 
         /// 陪跑日历五档：第 0 档是「没跑」，1–4 档按当天公里由浅到深（亮色取定稿原值）。
         ///

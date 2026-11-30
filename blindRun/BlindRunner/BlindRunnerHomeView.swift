@@ -172,8 +172,8 @@ final class BlindRunnerHomeViewModel: ObservableObject {
         if updated.status.isActiveForBlindRunner {
             activeOrder = updated
             appState?.liveEscortCoordinator.updateOwnedOrder(
-                orderID: updated.orderId,
-                status: updated.status
+                orderID: updated.orderId, status: updated.status,
+                plannedEnd: updated.plannedEnd
             )
         } else {
             activeOrder = nil
@@ -302,8 +302,8 @@ final class BlindRunnerHomeViewModel: ObservableObject {
             }
             if let activeOrder {
                 appState.liveEscortCoordinator.updateOwnedOrder(
-                    orderID: activeOrder.orderId,
-                    status: activeOrder.status
+                    orderID: activeOrder.orderId, status: activeOrder.status,
+                    plannedEnd: activeOrder.plannedEnd
                 )
             } else {
                 appState.liveEscortCoordinator.clearOwnedOrder()

@@ -313,14 +313,10 @@ final class RunRecordHistoryViewModel: ObservableObject {
         RunPlanFormat.kilometresValue(Double(metres) / 1000)
     }
 
-    static func serviceDuration(_ minutes: Int64) -> String {
-        let hours = minutes / 60
-        let rest = minutes % 60
-        switch (hours, rest) {
-        case (0, _): return "\(rest) 分钟"
-        case (_, 0): return "\(hours) 小时"
-        default: return "\(hours) 小时 \(rest) 分钟"
-        }
+    /// 「45 分钟」「2 小时」「3 小时 40 分钟」。要「X 小时 Y 分钟」写法的时长文字都走这里（#849）；规则在 `VolunteerServiceTrend.durationParts`，
+    /// 那里也列了几处故意用别的写法、不走这里的时长。
+    nonisolated static func serviceDuration(_ minutes: Int64) -> String {
+        VolunteerServiceTrend.durationParts(minutes).map { "\($0.value) \($0.unit)" }.joined(separator: " ")
     }
 }
 

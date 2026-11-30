@@ -27,7 +27,7 @@ struct VolunteerAchievementsResponse: Decodable, Sendable, Equatable {
     /// 会把七枚勋章一律当已解锁渲染，而 `openapi-diff` 只看到「加了两个可选字段」，判绿。
     let badges: [VolunteerBadgeDto]?
 
-    /// 下一枚未解锁的勋章；**七枚全解锁时为 `null`**（后端 `9f8606d` 已上线）。
+    /// 下一枚未解锁的勋章；**全部解锁时为 `null`**（后端 `9f8606d` 已上线）。
     ///
     /// 「下一枚」= 勋章**声明顺序**里第一枚未解锁的，不是「最接近达成的那枚」——
     /// 按达成率重排会让这个字段在两枚勋章之间反复横跳。
@@ -54,31 +54,9 @@ struct VolunteerAchievementsResponse: Decodable, Sendable, Equatable {
     }
 }
 
-/// 勋章 `code` → SF Symbol 的**唯一一张表**。
-///
-/// 抽出来是因为它有**两个**消费者：已解锁的 `VolunteerBadgeDto`，以及「下一枚」
-/// `VolunteerNextBadgeDto`（后者契约里没有 `symbolName`，但 `code` 的取值空间是同一个）。
-/// 各写一份必然漂移，而漂移的表现是「同一枚勋章解锁前后换了个图标」。
-///
-/// 🔴 **未知 `code` 落 `rosette`，不许落空白、更不许在调用点写死一个** ——
-/// 图标是这一栏区分档位的**非颜色手段**（WCAG 1.4.1）。
-enum VolunteerBadgeSymbol {
-    static func name(for code: String?) -> String {
-        switch code {
-        case "FIRST_RUN": return "figure.run"
-        case "RUNS_10": return "star.fill"
-        case "RUNS_50": return "trophy.fill"
-        case "RUNS_100": return "crown.fill"
-        case "HOURS_10": return "clock.fill"
-        case "HOURS_50": return "clock.badge.checkmark.fill"
-        case "HIGH_RATED": return "heart.fill"
-        default: return "rosette"
-        }
-    }
-}
-
 /// 一枚已解锁的勋章。`code` 是**开放枚举** —— 遇到不认识的值照常显示 `name`，
-/// 只是图标退回默认，绝不因此让整条响应解析失败（AGENTS.md「未知枚举值不许整条崩」）。
+/// 只是奖章退回「其他」那一类（`VolunteerBadgeFace(code:)`），绝不因此让整条响应解析失败
+/// （AGENTS.md「未知枚举值不许整条崩」）。
 struct VolunteerBadgeDto: Decodable, Sendable, Equatable, Identifiable {
     let code: String?
     let name: String?
@@ -91,10 +69,6 @@ struct VolunteerBadgeDto: Decodable, Sendable, Equatable, Identifiable {
     var id: String { identity ?? "" }
 
     var displayName: String { name?.nilIfBlank ?? code?.nilIfBlank ?? "未知勋章" }
-
-    /// SF Symbol。未知 `code` 落到通用图标而不是空白 —— 图标是这一栏区分档位的
-    /// 非颜色手段之一（WCAG 1.4.1），缺了它低视力用户只剩一片同色文字。
-    var symbolName: String { VolunteerBadgeSymbol.name(for: code) }
 }
 
 /// 下一枚未解锁的勋章及其进度。
@@ -107,6 +81,9 @@ struct VolunteerBadgeDto: Decodable, Sendable, Equatable, Identifiable {
 /// | `FIRST_RUN` / `RUNS_*` | 次 |
 /// | `HOURS_10` / `HOURS_50` | **分钟**（不是小时）—— 展示前要换算 |
 /// | `HIGH_RATED` | 条评价 |
+/// | `STREAK_*` | 周 |
+/// | `DISTANCE_*` | **米**（不是公里）—— 展示前要换算 |
+/// | `PARTNERS_*` | 位 |
 ///
 /// 🔴 **`HIGH_RATED` 的进度只反映「评价条数」一维。** 它是双条件（均分 ≥ 4.8 **且**
 /// ≥ 10 条评价），进度条跟的是条数，所以会出现**进度条满格但勋章仍未解锁**
@@ -175,21 +152,42 @@ struct VolunteerNextBadgeDto: Decodable, Sendable, Equatable {
         case minutes
         /// 条评价。
         case ratings
+        /// 连续陪跑周数（任一搭档历史最长那一段，#1045）。原值直接用。
+        case weeks
+        /// 后端给的是**米**，展示成公里（#1045）。
+        case meters
+        /// 固定搭档人数（#1045）。原值直接用。
+        case partners
 
         var suffix: String {
             switch self {
             case .runs: return "次"
             case .minutes: return "小时"
             case .ratings: return "条评价"
+            case .weeks: return "周"
+            case .meters: return "公里"
+            case .partners: return "位"
             }
         }
 
-        func display(_ raw: Int64) -> Int64 {
+        /// 原值换成上屏的数字。
+        ///
+        /// 分钟 → 小时向下取整，与 `currentHours` 同口径。
+        /// 米 → 公里一位小数、整数去掉「.0」（负责人 2026-11-08 定的统一写法 `RunPlanFormat.kilometresValue`），
+        /// 但**先向下截到 0.1 公里**：49 960 米四舍五入是「50」，会写出「50 / 50 公里」而勋章没解锁。
+        func display(_ raw: Int64) -> String {
             switch self {
-            case .minutes: return raw / 60
-            case .runs, .ratings: return raw
+            case .minutes:
+                return "\(raw / 60)"
+            case .meters:
+                let tenths = max(0, raw) / Self.metersPerTenthKilometre
+                return RunPlanFormat.kilometresValue(Double(tenths) / 10)
+            case .runs, .ratings, .weeks, .partners:
+                return "\(raw)"
             }
         }
+
+        private static let metersPerTenthKilometre: Int64 = 100
     }
 
     var progressUnit: ProgressUnit? {
@@ -197,6 +195,9 @@ struct VolunteerNextBadgeDto: Decodable, Sendable, Equatable {
         case "FIRST_RUN", "RUNS_10", "RUNS_50", "RUNS_100": return .runs
         case "HOURS_10", "HOURS_50": return .minutes
         case "HIGH_RATED": return .ratings
+        case "STREAK_4W", "STREAK_12W", "STREAK_26W": return .weeks
+        case "DISTANCE_50K", "DISTANCE_200K", "DISTANCE_500K": return .meters
+        case "PARTNERS_1", "PARTNERS_3", "PARTNERS_5": return .partners
         default: return nil
         }
     }
@@ -283,7 +284,7 @@ enum VolunteerAchievementsCopy {
 
     static let badgeSectionEmpty = "还没有解锁的勋章。完成第一次陪跑服务就会解锁「首次陪跑」。"
 
-    /// 平台勋章的进度来自后端 `nextBadge`；七枚全解锁时该字段为 null，这一段整条不显示。
+    /// 平台勋章的进度来自后端 `nextBadge`；全部解锁时该字段为 null，这一段整条不显示。
     ///
     /// 🔴 标题**不带「还差…就解锁」**：`HIGH_RATED` 是双条件，进度条满格也可能没解锁，
     /// 那句话会变成一个我们兑现不了的承诺。

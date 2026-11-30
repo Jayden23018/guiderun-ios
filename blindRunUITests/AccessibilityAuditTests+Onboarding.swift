@@ -35,20 +35,6 @@ extension AccessibilityAuditTests {
         app.descendants(matching: .any)[identifier].firstMatch
     }
 
-    /// 联系人表单、资料页这两处的**原有**控件还有审计红灯（#676，2026-11-04 首次整页审计报出）。
-    /// 角色页与验证码区已修好，改回 `try audit(app)`；实名页 2026-11-05 已删（#767）；剩下两处没修完前不能去掉。
-    /// 非严格：修好一处后不会因为「预期的失败没出现」而变红。
-    /// 本轮新加的元素另有显式断言守着，不靠这一遍审计。
-    /// 紧急联系人表单的另外两处审计（`AccessibilityAuditTests+TouchTargets.swift`）也用它，所以不是 private。
-    @available(iOS 17.0, *)
-    func auditKnownRedPage(_ app: XCUIApplication) throws {
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        try XCTExpectFailure("#676：这一页原有控件的审计红灯", options: options) {
-            try audit(app)
-        }
-    }
-
     /// B-8：空验证码按「登录」要上屏（播报由单测钉），焦点要回到输入框（键盘重新弹出）。
     func testLoginEmptyCodeShowsWhyAndReturnsFocusToTheCodeField() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit 需要 iOS 17") }
@@ -170,8 +156,8 @@ extension AccessibilityAuditTests {
         XCTAssertTrue(addButton.waitForExistence(timeout: 5), "手动新增页底部没有「添加」")
         XCTAssertGreaterThanOrEqual(addButton.frame.height + 0.5, 64, "「添加」只有 \(addButton.frame.height)pt")
         keepOnboardingScreenshot("onboarding-contact-form")
-        // 沿用原来的已知红灯口径（#676）：去掉主联系人开关后是否全绿，要真机跑过才知道，没跑前不改成严格审计。
-        try auditKnownRedPage(app)
+        // #676 点名的「设为主联系人」开关 #807 已从这一页删掉，改回严格审计。
+        try audit(app)
 
         let nameField = app.textFields["联系人姓名，必填"].firstMatch
         nameField.tap()

@@ -125,7 +125,7 @@ struct BlindOrderHero: Equatable {
     }
 }
 
-/// 盲人订单页头卡的底色档。模型不引入 SwiftUI，颜色映射在视图里（`BlindOrderFlowView`）。
+/// 盲人订单页头卡的底色档。模型不引入 SwiftUI。颜色映射原在改版前的骨架视图里（`BlindHeroPalette`），#948 随骨架删除。
 ///
 /// 跑步中 / 已完成也在这里：那两幕的头卡由跑步卡承担，但用同一套色。
 enum BlindHeroTone: Equatable {

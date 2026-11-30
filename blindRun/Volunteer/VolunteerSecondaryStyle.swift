@@ -8,49 +8,9 @@ import SwiftUI
 
 // MARK: - 卡名色
 
-/// 卡名色的角色 → **现有**色值。不新增颜色（`docs/ui/design-direction.md` §2）。
-///
-/// 首页 v3 的天青 / 橙 / 琥珀在 #696 的 `AppColors.VolunteerHome` 里，main 上还没有。
-/// 这里只拼已有的值：
-/// - 陪伴时长（天青）：亮色 `Flow.stateRunning`（`#0A6B72`，跑步中头卡那一色），
-///   暗色 `paceMid`（`#19B3A6`）—— `stateRunning` 暗色档压 `#1C1C1E` 不到 4.5:1，不能当字。
-/// - 连续陪跑（橙）：`warning`。
-/// - 评分（琥珀）：`Flow.replyUrgentText`。
-/// - 里程、星级、陪跑次数（蓝）：`primary`。
-///
-/// 卡名是字，压白卡与 `#1C1C1E` 卡都要 4.5:1，`VolunteerSecondaryStyleTests` 逐色算。
-/// ponytail: #696 合并后改指 `AppColors.VolunteerHome.*`，与首页同一组色。
-enum VolunteerSecondaryTint {
-    static let durationTone = AppColors.Tone(
-        light: AppColors.Flow.stateRunningTone.light,
-        dark: AppColors.paceMidTone.dark
-    )
-    static let streakTone = AppColors.tones.first { $0.name == "warning" }!.tone
-    static let ratingTone = AppColors.Flow.replyUrgentTextTone
-    static let blueTone = AppColors.tones.first { $0.name == "primary" }!.tone
-
-    static let duration = color(durationTone)
-    /// 写在天青横条里的字：亮色天青压白字、暗色天青（`paceMid`，浅）压黑字，两档都过 4.5:1。
-    static let onDurationTone = AppColors.Tone(light: 0xFFFFFF, dark: 0x000000)
-    static let onDuration = color(onDurationTone)
-    static let streak = AppColors.warning
-    static let rating = AppColors.Flow.replyUrgentText
-    static let blue = AppColors.primary
-
-    /// 压在卡上的字色要对照的两种卡底（亮 `Flow.surface` 白、暗 `#1C1C1E`）。
-    static let all: [(name: String, tone: AppColors.Tone)] = [
-        ("duration", durationTone),
-        ("streak", streakTone),
-        ("rating", ratingTone),
-        ("blue", blueTone)
-    ]
-
-    private static func color(_ tone: AppColors.Tone) -> Color {
-        Color(uiColor: UIColor { traits in
-            UIColor(rgb: traits.userInterfaceStyle == .dark ? tone.dark : tone.light)
-        })
-    }
-}
+// 卡名色用首页那一组 `AppColors.VolunteerHome.*`（#701；对比度由 `VolunteerHomeColorContrastTests` 守着）：
+// 陪伴时长天青 `durationTeal`、连续陪跑橙 `streakOrange`、评分琥珀 `ratingAmber`、里程靛蓝 `distanceIndigo`；
+// 陪跑次数、星级、固定搭档用主色蓝 `AppColors.primary`（稿子的 `--blue`）。不在这里另拼一套。
 
 // MARK: - 尺寸
 

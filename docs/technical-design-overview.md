@@ -78,7 +78,7 @@
 **已实现**：
 
 - 手机号 + 短信验证码登录，双角色（视障跑者 / 志愿者）
-- 视障跑者：实名认证、紧急联系人管理、约跑（选日期 + 时段，#806）、订单跟踪、语音状态查询、评价、
+- 视障跑者：紧急联系人管理、约跑（选日期 + 时段，#806）、订单跟踪、语音状态查询、评价、
   首次使用引导、常用出发地点（纯本地）、预计结束时间与逾期提醒、行程分享给家人（短信 / 实时位置链接）
 - 志愿者：三步注册（身份核验 → 活体认证 → 资质审核）、系统派单响应、五阶段服务流程、服务认可
   （服务次数 / 评分 / 称号）
@@ -166,12 +166,12 @@ WebSocket 消息类型（上行 2 类 / 下行 8 类）：
 | 并发 | 纯 async/await | 见 ADR-01 |
 | 网络 | URLSession，集中在 `APIClient` | 无第三方网络库依赖 |
 | 地图/定位 | 高德 SDK（3DMap / Location / Search，NO-IDFA 版） | 国内 POI 与定位精度；NO-IDFA 版规避审核风险 |
-| 实名认证 | 阿里云实人认证 SDK 2.3.50（本地 Vendor） | 活体检测能力 |
+| 志愿者实名认证 | 阿里云实人认证 SDK 2.3.50（本地 Vendor） | 活体检测能力 |
 | TTS | `AVSpeechSynthesizer` | 系统原生，与 VoiceOver 共存 |
 | STT | iOS `Speech` 框架 | 系统原生，中文识别质量够用，无需联网第三方 |
 | Token 存储 | Keychain | 见 ADR-03 |
 
-**第三方依赖只有两类**：高德（地图定位）和阿里云（实名认证）。网络、并发、语音、存储全部用系统能力。这是刻意的——依赖越少，iOS 大版本升级时的维护面越小。
+**第三方依赖只有两类**：高德（地图定位）和阿里云（志愿者实名认证）。网络、并发、语音、存储全部用系统能力。这是刻意的——依赖越少，iOS 大版本升级时的维护面越小。
 
 ---
 
@@ -303,6 +303,8 @@ Access token **绝不写入 UserDefaults**，由静态守卫强制。
 **决策**：生成代码**不投入运行时**，运行时仍走手写 `APIClient`。生成物只用来探测契约漂移。
 
 **理由**：生成的是**封闭枚举**。投入运行时会把 ADR-02（未知枚举值不许整条崩）这条盲人端红线直接退回去。解除条件是后端改成开放枚举。
+
+**范围**：App 工程不引用这个包（#625）。以前 App target 链接了它，Release 包里就多出生成代码的 server 字符串（含 `http://localhost:8081`）。包由 `swift test --package-path Packages/AidRunAPI` 和生成比对单独检查（pre-push、CI），不经 Xcode 工程。解除条件满足、App 要 `import AidRunAPI` 时，先在 Xcode 里把本地包加回 App target。
 
 ---
 
@@ -463,7 +465,6 @@ confirm（确认轮）
 
 ```swift
 .accessibilityLabel("盲人跑者首页。\(viewModel.currentStatusText)")
-.accessibilityLabel("实名认证，当前状态\(appState.blindIdentityStatus.displayName)")
 .accessibilityLabel("当前订单：\(order.status.displayName)，预约时间 …，出发地点 …")
 ```
 

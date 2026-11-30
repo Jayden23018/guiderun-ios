@@ -14,7 +14,7 @@ struct VolunteerMeetupPlanNeedsCards: View {
             card(title: VolunteerMeetupPlanCopy.durationLabel) {
                 chips(
                     VolunteerMeetupPlanDraft.runDurationChoices.map { minutes in
-                        Choice(label: VolunteerMeetupPlanCopy.durationText(minutes), isSelected: draft.runDurationMinutes == minutes) {
+                        Choice(label: RunRecordHistoryViewModel.serviceDuration(Int64(minutes)), isSelected: draft.runDurationMinutes == minutes) {
                             draft.runDurationMinutes = minutes
                         }
                     }

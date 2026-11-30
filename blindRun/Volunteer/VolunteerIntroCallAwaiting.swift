@@ -20,7 +20,7 @@ enum VolunteerIntroCallAwaitingCopy {
     }
 
     /// 屏上那行：「已等 12 分钟 · 跑者确认后即完成约定」「已等 1 小时 5 分钟 · …」。
-    /// 「X 小时 Y 分钟」与盲人端 ① 同一个格式器（`VolunteerMeetupPlanCopy.durationText`，整小时写「2 小时」）。
+    /// 「X 小时 Y 分钟」与盲人端 ① 同一个格式器（`RunRecordHistoryViewModel.serviceDuration`，整小时写「2 小时」）。
     static func detail(submittedAt: String?, now: Date) -> String {
         guard let minutes = waitedMinutes(submittedAt: submittedAt, now: now) else { return confirmTail }
         return "\(BlindOrderStageCopy.matchingWaited(minutes: minutes)) · \(confirmTail)"

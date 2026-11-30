@@ -1280,7 +1280,7 @@ Jin et al. 2007）**不得单独支撑任何决策**。
 ## 附录 C：落盘与后续动作
 
 1. 本文件原样落到 `docs/research/blind-voice-booking-ia-20260805.md`
-2. **修 spec 漂移**：`openspec/changes/enable-one-utterance-booking/specs/blind-runner-voice-first-experience/spec.md:13-17`
+2. **修 spec 漂移**：`openspec/changes/archive/2026-11-05-enable-one-utterance-booking/specs/blind-runner-voice-first-experience/spec.md:13-17`
    的「Start place is NOT extracted from the full utterance」与实现相反，须改写为「地点从整句抽，单独修改时走 `resolve-address`」
 3. **从项目文档撤下两处失效引用**：`YD/T 4211-2023`、SIA《移动应用（App）无障碍通用设计规范》
 4. 向后端 `demo/docs/handoff.md` 提三个问题（见 §10.3）

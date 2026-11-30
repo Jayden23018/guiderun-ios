@@ -715,4 +715,56 @@ export const cases = [
     swiftPath: 'blindRun/Volunteer/VolunteerPointsView.swift',
     swift: 'func f() { if error.endsSession { return } }'
   }
+  ,
+  // order-tracking-outside-core（#889）。四条各区分一种错误判据：
+  //   页面直接订阅（拦）／Core 里（放行）／白名单里的符号（放行）／白名单文件里**别的**符号（拦）。
+  {
+    name: '订单页直接订阅 statusUpdatePublisher（拦下）',
+    mode: 'post',
+    expect: 2,
+    swiftPath: 'blindRun/BlindRunner/BlindOrderStatusViewModel+Realtime.swift',
+    swift: 'func f() { cancellable = appState.realtimeCoordinator.statusUpdatePublisher.sink { _ in } }'
+  },
+  {
+    name: '订单页直接订阅 $pendingOrderRefreshIDs（拦下）',
+    mode: 'post',
+    expect: 2,
+    swiftPath: 'blindRun/Volunteer/VolunteerInServiceViewModel.swift',
+    swift: 'func f() { c.$pendingOrderRefreshIDs.sink { _ in } }'
+  },
+  {
+    name: 'Core 里订阅协调器的 publisher（放行）',
+    mode: 'post',
+    expect: 0,
+    swiftPath: 'blindRun/Core/AppState.swift',
+    swift: 'func f() { realtimeCoordinator.statusUpdatePublisher.sink { _ in } }'
+  },
+  {
+    name: '白名单里的首页订阅 statusUpdatePublisher（放行）',
+    mode: 'post',
+    expect: 0,
+    swiftPath: 'blindRun/BlindRunner/BlindRunnerHomeView.swift',
+    swift: 'func f() { c = appState.realtimeCoordinator.statusUpdatePublisher.sink { _ in } }'
+  },
+  {
+    name: '白名单文件里订阅没列入白名单的 peerLocationPublisher（拦下）',
+    mode: 'post',
+    expect: 2,
+    swiftPath: 'blindRun/BlindRunner/BlindRunnerHomeView.swift',
+    swift: 'func f() { c = appState.realtimeCoordinator.peerLocationPublisher.sink { _ in } }'
+  },
+  {
+    name: '同一行里白名单符号后面跟着别的符号（拦下）',
+    mode: 'post',
+    expect: 2,
+    swiftPath: 'blindRun/BlindRunner/BlindRunnerHomeView.swift',
+    swift: 'func f() { merge(c.statusUpdatePublisher, c.orderLiveUpdatePublisher) }'
+  },
+  {
+    name: '行尾标注 guard:allow 后放行',
+    mode: 'post',
+    expect: 0,
+    swiftPath: 'blindRun/Shared/SomeView.swift',
+    swift: 'func f() { c.statusUpdatePublisher.sink { _ in } } // guard:allow order-tracking-outside-core'
+  }
 ];

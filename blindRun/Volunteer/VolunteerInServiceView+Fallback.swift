@@ -195,7 +195,8 @@ extension VolunteerInServiceView {
                     } label: {
                         Text("重复当前状态")
                     }
-                    .buttonStyle(PrimaryButtonStyle())
+                    // 次按钮（#758）：同一屏的实心主按钮只留「重试加载本次路线」。
+                    .buttonStyle(OutlineSecondaryButtonStyle())
                     .accessibilityHint("朗读服务完成和本次路线暂时不可用状态")
                     .accessibilityIdentifier("volunteerCompletedTrackRepeatStatus")
                 }

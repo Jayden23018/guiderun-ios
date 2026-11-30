@@ -9,54 +9,24 @@ extension BlindOrderStatusView {
             matchFoundContent(transition)
                 .transition(.opacity)
         } else if let order = viewModel.order, BlindOrderStage.resolve(order.status) != nil {
-            // 订单页 v7 ①–④（#917）：匹配中、商量见面安排、已约好。出发起仍走下面的骨架（#918 另做）。
+            // 订单页 v7 ①–④（#917）：匹配中、商量见面安排、已约好。出发起走下一支（#918）。
             stageContent(order)
                 .environment(\.blindOrderStageArrival, viewModel.matchFound?.revealed == true && !reduceMotion)
                 .transition(.opacity)
-        } else if let presentation = flowPresentation, let order = viewModel.order {
-            // 设计稿的骨架。**六幕共用同一套布局**，只换内容 —— 改版前每态一个
-            // 独立页面，而 iOS 切页时 VoiceOver 会把焦点移回第一个元素，读屏用户每次
-            // 都要从头找。单页原地更新让焦点保持不动，只播报变化。
+        } else if let presentation = flowPresentation, let order = viewModel.order, order.status.usesBlindTrackingMap {
+            // 出发起四态（⑤–⑧）。改版前这里还有第三支：改版前的四步骨架 `BlindOrderFlowView`。
+            // 上一支（①–④）与这一支已经接走 `blindOrderFlowStep` 的全部九态，那一支走不到，2026-11-30 删除（#948）。
+            // 判据写进条件里而不是留一个空的 else：哪天有一态有骨架却两支都不认，它往下落到只读退路，
+            // 不会落成一屏空白（`AGENTS.md` 硬约束：盲人端「点了没反应」就是事故）。
             //
-            // 🔴 `IN_PROGRESS` 2026-09-16 起也走这里（原先是一整屏独立的深底执行屏）。
-            // 那一屏被移出的东西**一件都没删**，只是换了落点：三个数字进
-            // `BlindActiveRunView`（现在是这张卡的内容区）、定位新鲜度进顶行、
-            // 求助失败与撤销进 `flowFooter`、「重复当前状态」由主按钮「播报当前数据」承担。
-            // 🔴 **`debugMockControls` 必须在骨架的 ScrollView 里面（走 footer），
-            // 不能当 `BlindOrderFlowView` 的兄弟节点。**
-            //
-            // 它原先挂在外层 `VStack` 上，于是在**横屏**（可用高度约 390pt）里：
-            // 那三个 mock 按钮按自然高度占掉一大片、底部两个版位再占一片，
-            // 留给状态卡与信息列表的空间被压到几乎为零 —— 真机横屏截图上状态标题、
-            // 副标题、四行信息**一个字都看不到**，而「求助与安全」被拉成一个巨块。
-            // 这是 2026-09-16 第一次真机跑 `testBlindOrderStatusInLandscapePassesAccessibilityAudit`
-            // 时暴露的：那两条 `Contrast failed` 的元素是**没有任何文字的近白色区域**，
-            // 也就是被压扁的卡片本身，不是配色问题。
-            //
-            // 改版前它就在 `trackingContent` 的 ScrollView 里（跟着内容滚），
-            // 阶段 3a 把它提到外面是无意的 —— 放回去即恢复。
-            // `#if DEBUG` + `currentEnvironment == .mock` 两道闸没动，Release 里仍是 `EmptyView`。
-            if order.status.usesBlindTrackingMap, presentation.phase.usesRunCardsPage {
+            // 🔴 `debugMockControls` 在各页的 ScrollView 里（走 footer），不挂在外层：挂外层时横屏
+            // 可用高度约 390pt，mock 按钮会把正文压没（2026-09-16 横屏审计 `Contrast failed` 的真因）。
+            if presentation.phase.usesRunCardsPage {
                 // 订单页 v8（#968）：开跑后不放地图，陪跑中与已完成同一个卡片页。
                 runCardsContent(presentation, order: order)
-            } else if order.status.usesBlindTrackingMap {
+            } else {
                 // 订单页 v7（#918）：出发、已到达上半屏地图常驻，只换下半屏抽屉。两态同一个分支，地图不重建。
                 mapTrackingContent(presentation, order: order)
-            } else {
-                BlindOrderFlowView(
-                    presentation: presentation,
-                    order: order,
-                    stats: viewModel.trackStats,
-                    isLocationFresh: viewModel.isDeviceLocationFresh,
-                    onOpenStartPlace: nil,
-                    onLastRowTapped: { handleFlowLastRow(order) },
-                    onPrimaryAction: { handleFlowPrimaryAction(presentation, order: order) },
-                    onOpenSafetyHub: { showSafetyHub = true },
-                    onCallVolunteer: { dialVolunteer(order) },
-                    onEditRunnerMessage: order.status.acceptsRunnerMessage ? { showRunnerMessage = true } : nil,
-                    onArrivalCancel: { showCancelConfirmation = true },
-                    footer: { flowSkeletonFooter(order) }
-                )
             }
         } else if let order = viewModel.order, order.status.usesBlindTerminalPage {
             // 已取消 / 暂无陪跑员（#946）：v7 外壳，竖线停在中断那一步，见 `BlindOrderStatusView+Terminal.swift`。
@@ -144,6 +114,7 @@ extension BlindOrderStatusView {
             finishSafetyCard: order.isAwaitingBlindSafetyConfirmation
                 ? BlindFinishSafetyCard(isConfirming: viewModel.isPerformingAction) { Task { await viewModel.confirmSafe() } }
                 : nil,
+            finishedTimeRange: finishTimes.range,
             cards: {
                 if isFinished {
                     BlindRunFinishedCards(order: order, track: trackViewModel.track)
@@ -245,18 +216,6 @@ extension BlindOrderStatusView {
                     .accessibilityLabel(errorMessage)
                     .accessibilityIdentifier("blindOrderFlowErrorMessage")
             }
-        }
-    }
-
-    /// 信息列表最后一行。能取消的态弹取消确认，不能取消的态开求助中心。
-    ///
-    /// 「遇到问题」落到求助中心而不是新开一页：联系陪跑员 / 播报位置 / 问一句 /
-    /// 拨紧急联系人与 120、110 全都已经在那一层里，是这一刻用户可能要做的事的完整集合。
-    private func handleFlowLastRow(_ order: OrderDetailResponse) {
-        if order.status.canBlindRunnerCancel {
-            showCancelConfirmation = true
-        } else {
-            showSafetyHub = true
         }
     }
 

@@ -78,7 +78,8 @@ struct VolunteerHomeIncentiveSummary: Equatable {
     /// 「首次陪跑」，天然就是「下一步差多少」）。
     enum Hero: Equatable {
         case partners(count: Int)
-        case badgeProgress(current: Int64, target: Int64, suffix: String, badgeName: String)
+        /// `current` / `target` 是换算好的上屏数字（分钟已换成小时、米已换成公里，见 `ProgressUnit.display`）。
+        case badgeProgress(current: String, target: String, suffix: String, badgeName: String)
     }
 
     var hero: Hero? {
@@ -172,7 +173,7 @@ enum VolunteerHomeIncentiveCopy {
         "有 \(count) \(partnersCaption)"
     }
 
-    static func badgeProgressSpoken(badgeName: String, current: Int64, target: Int64, suffix: String) -> String {
+    static func badgeProgressSpoken(badgeName: String, current: String, target: String, suffix: String) -> String {
         "\(nextBadgePrefix)，\(badgeName)，已完成 \(current) / \(target) \(suffix)"
     }
 

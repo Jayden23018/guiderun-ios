@@ -37,6 +37,8 @@ extension AccessibilityAuditTests {
             try audit(app, allowing: isHeroNumberCappedByDesign)
             // 下半屏：抽屉最底下是信息块，滚出来再审一遍。v7（#945）起「我去不了」收进顶栏「···」，不在页面里。
             for _ in 0..<3 { app.swipeUp() }
+            // `swipeUp` 带惯性：不等停稳，`.contrast` 会在滚动中取样（#931 报的正是这一块里的「路线备注」）。
+            waitUntilSettled(app.descendants(matching: .any)["volunteerOrderFlowRow-routeNotes"].firstMatch)
             attachScreenshot(app, name: "volunteer-order-scheduled-confirmed-\(variant.name)-bottom")
             try audit(app, allowing: isHeroNumberCappedByDesign)
             app.terminate()

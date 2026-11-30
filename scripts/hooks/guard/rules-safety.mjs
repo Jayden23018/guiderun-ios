@@ -9,6 +9,16 @@ const RETIRED_HOST = '47.114.113.171';
 // RFC 2606 保留域名，永远不可能是真实服务端，不必标注
 const DOC_HOSTNAMES = /^(www\.)?example\.(com|org|net)$/;
 
+const ORDER_TRACKING_PATTERN =
+  /\b(?:statusUpdatePublisher|peerLocationPublisher|orderLiveUpdatePublisher|blindStartConfirmedPublisher|volunteerLostPublisher)\b|\$pendingOrderRefreshIDs\b/;
+
+// `order-tracking-outside-core` 的白名单：符号 → 仍允许直接订阅它的文件。只减不增（#889）。
+const ORDER_TRACKING_PUBLISHER_ALLOWLIST = {
+  statusUpdatePublisher:
+    /\/blindRun\/(?:BlindRunner\/BlindRunnerHomeView|Volunteer\/VolunteerHomeViewModel\+Realtime|Safety\/VolunteerGlobalEmergencyAlert)\.swift$/,
+  volunteerLostPublisher: /\/blindRun\/Volunteer\/VolunteerHomeViewModel\+Realtime\.swift$/,
+};
+
 // `emergency-state-write` 的两半，拆开是为了让 `check` 能分辨命中的是哪一半。
 const EMERGENCY_STATE_WRITE =
   /\bemergencyCoordinator\s*\??\.\s*(state|activeEvent)\b(\s*\??\.\s*\w+)*\s*(=(?!=)|\+=|-=)|\b(emergencyCoordinator|coordinator)\s*\??\.\s*((submittedLocationAccuracyMeters|mergedRetriggerCount|volunteerAlert|countdownTask|countdownAnnouncer|isWithdrawing)\b(\s*\??\.\s*\w+)*\s*(=(?!=)|\+=|-=)|(finish|outcome|locationNote|startServerCountdown)\s*\()/;
@@ -279,5 +289,28 @@ export const safetyRules = {
       '会话失效已由网络层统一处理（`SessionAwareAPIClient`，#872 / #873）：需要登录的请求续期后仍 401 时，会话在那里处理（跑步中暂缓，否则登出），' +
       '调用方仍收到 `.unauthorized`。调用方只需要停下：`if error.endsSession { return }`，不显示一般失败文案，**不要**自己调 `handleAuthenticatedAPIError` / `expireSession`。\n' +
       '自建 transport 的页面用 `appState.apiClient(overriddenBy:)` 包上会话处理。确有正当理由，行尾加 `// guard:allow session-handling-outside-core` 并写明。',
+  },
+  'order-tracking-outside-core': {
+    // 2026-11-30（#889，OpenSpec `unify-order-live-tracking` 任务 4.1）。订单页的实时跟踪（状态、对方位置、实时更新、
+    // 汇合确认、失联、刷新请求）收拢到 `Core/OrderLiveTracker`（第 1–3 批，#886 #887 #888）。页面自己再订阅协调器的 publisher，
+    // 等于把「每个页面各判一次新鲜度、各排一个过期任务、各订 7 个 sink」的老形状复活 —— 收拢之前两个订单页各有 7 个 `AnyCancellable`，
+    // 状态句谁先念、失联与改派谁先到，取决于订阅的投递顺序，真机上偶现。
+    // 白名单是第 3 批合并后**仍直接订阅**的三处，按「符号 × 文件」列，**只减不增**：首页要念通用状态句（等 tracker 把首页也接进去再删），
+    // 全局求助提示要在任何页面上看见订单状态。
+    pattern: ORDER_TRACKING_PATTERN,
+    exceptFiles: /\/blindRun\/Core\//,
+    // 先把「这个文件被允许用的符号」从行里删掉，剩下的还命中就拦（同一行写了两个符号时，没被允许的那个照拦）。
+    check(line, _statement, _src, _before, filePath) {
+      let rest = line;
+      for (const [symbol, files] of Object.entries(ORDER_TRACKING_PUBLISHER_ALLOWLIST)) {
+        if (files.test(filePath)) rest = rest.replace(new RegExp(`\\b${symbol}\\b`, 'g'), '');
+      }
+      return ORDER_TRACKING_PATTERN.test(rest);
+    },
+    why:
+      '订单页的实时跟踪已收拢到 `OrderLiveTracker`（`blindRun/Core/`，#889）：页面用 `appState.realtimeCoordinator.orderLiveTracker.open(...)` 拿一条 track，' +
+      '消费它的事件流，不要直接订阅协调器的 `statusUpdatePublisher` / `peerLocationPublisher` / `orderLiveUpdatePublisher` / `blindStartConfirmedPublisher` / ' +
+      '`volunteerLostPublisher` / `$pendingOrderRefreshIDs`。新鲜度判据在 `PeerLocationFreshness`，轮询策略在 `OrderPollingPolicy`，别在页面里再写一份。\n' +
+      '需要的事件 tracker 里没有，就去 `OrderLiveTracker` 加，不要绕开它。确有正当理由，行尾加 `// guard:allow order-tracking-outside-core` 并写明。',
   },
 };

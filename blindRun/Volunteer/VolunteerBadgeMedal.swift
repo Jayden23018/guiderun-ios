@@ -3,6 +3,11 @@ import SwiftUI
 // 徽章的奖章画法。形状与配色照稿子的 `medals.py`（负责人 2026-11-04 批准）：
 // 陪跑次数 = 银边蓝面六边形，陪伴时长 = 金边深色圆章，评价 = 银边琥珀盾形；
 // 未获得画同形状的灰线框。
+// #1045 新增三类照同一份稿子的「④+ 提议新增的奖章种类」（`secondary-pages-v3.html`）：
+// 连续陪跑 = 银边橙面圆章，累计里程 = 银边绿面六边形，固定搭档 = 银边青面盾形。
+// 稿子那三张面色是新取值，这里换成最接近的已有色值（橙 `VolunteerHome.calendarLevelTones` → `streakOrange`、
+// 绿 `success` 暗 → 亮、青 `durationTeal` 暗 → 亮）。
+// 徽章页和首页那一排都用这一个视图（#701），同一枚徽章两处同形同色。
 //
 // 🎨 渐变只取**已有**色值（`AppColors` / `AppColors.Flow` 的 `Tone`），不新增颜色。
 // 取亮色档、不随明暗变：奖章是金属材质的图，暗色下换一套色就不是同一枚了。
@@ -18,9 +23,9 @@ enum VolunteerMedalOutline {
 
     init(_ category: VolunteerBadgeCategory) {
         switch category {
-        case .runs: self = .hexagon
-        case .hours, .other: self = .circle
-        case .rating: self = .shield
+        case .runs, .distance: self = .hexagon
+        case .hours, .streak, .other: self = .circle
+        case .rating, .partners: self = .shield
         }
     }
 }
@@ -71,6 +76,9 @@ struct VolunteerMedalShape: Shape {
 private enum VolunteerMedalPalette {
     static func color(_ rgb: UInt32) -> Color { Color(uiColor: UIColor(rgb: rgb)) }
 
+    private static let primaryLight = AppColors.tones.first { $0.name == "primary" }!.tone.light
+    private static let successTone = AppColors.tones.first { $0.name == "success" }!.tone
+
     /// 银边：白 → 浅灰 → 描边灰 → 深灰。
     static let silverRim: [Color] = [
         .white,
@@ -94,11 +102,17 @@ private enum VolunteerMedalPalette {
     static func face(_ category: VolunteerBadgeCategory) -> [Color] {
         switch category {
         case .runs, .other:
-            return [color(AppColors.Flow.accentTone.dark), color(VolunteerSecondaryTint.blueTone.light)]
+            return [color(AppColors.Flow.accentTone.dark), color(primaryLight)]
         case .hours:
             return [color(AppColors.Flow.statePausedTone.light), color(AppColors.activeRunSurfaceTone.light)]
         case .rating:
             return [color(AppColors.Flow.ctaTone.light), color(AppColors.Flow.replyProgressUrgentTone.light)]
+        case .streak:
+            return [color(AppColors.VolunteerHome.calendarLevelTones[2].light), color(AppColors.VolunteerHome.streakOrangeTone.light)]
+        case .distance:
+            return [color(successTone.dark), color(successTone.light)]
+        case .partners:
+            return [color(AppColors.VolunteerHome.durationTealTone.dark), color(AppColors.VolunteerHome.durationTealTone.light)]
         }
     }
 
@@ -120,11 +134,15 @@ struct VolunteerBadgeMedal: View {
     let size: CGFloat
 
     init(item: VolunteerBadgeItem, size: CGFloat) {
-        self.category = item.category
-        self.engraving = item.engraving
-        self.engravingUnit = item.engravingUnit
-        self.glyph = item.glyph
-        self.isEarned = item.state.isEarned
+        self.init(face: item.face, isEarned: item.state.isEarned, size: size)
+    }
+
+    init(face: VolunteerBadgeFace, isEarned: Bool, size: CGFloat) {
+        self.category = face.category
+        self.engraving = face.engraving
+        self.engravingUnit = face.engravingUnit
+        self.glyph = face.glyph
+        self.isEarned = isEarned
         self.size = size
     }
 

@@ -419,7 +419,7 @@ final class SpeechInputService: ObservableObject {
 
     static let initialSilenceTimeout: TimeInterval = 8
     static let trailingSilenceTimeout: TimeInterval = 3
-    static let maximumRecognitionDuration: TimeInterval = 60
+    nonisolated static let maximumRecognitionDuration: TimeInterval = 60
     static let speechPowerThreshold: Float = 0.012
     /// 开麦后忽略音量检测的一小段。挡的是自己放出来的起音提示，见 `markSoundDetectedFromInputLevel()`。
     /// 系统音 1113 约 0.2~0.3 秒，取 0.4 秒留一点余量；这段时间里用户真开口了也不会漏 ——
@@ -428,6 +428,8 @@ final class SpeechInputService: ObservableObject {
     static let keyboardFallbackErrorMessage = "语音识别失败，请使用键盘输入。"
     /// 见 `startRecordingWhenApplicationIsActive`（`SpeechInputService+Authorization.swift`）。
     let isApplicationActive: @MainActor () -> Bool
+    /// 录音期间要闭嘴的播报服务（#571），见 `SpeechInputService+PlaybackGate.swift`。
+    weak var playbackGate: VoiceService?
 
     init(audioSession: (any SpeechAudioSessionManaging)? = nil, isApplicationActive: (@MainActor () -> Bool)? = nil) {
         self.audioSession = audioSession ?? SystemSpeechAudioSession()
@@ -449,7 +451,8 @@ final class SpeechInputService: ObservableObject {
     /// 刻意**不放进 `init`**：那会让每一个构造出替身的用例都先记一次会话操作，
     /// 而它们断言的是「录音停下来时依次做了什么」，多一条开头就全错。构造函数做音频 I/O
     /// 本身也是意外行为 —— 启动该做的事就写在启动那一段里。
-    func prepareForPlaybackAtLaunch() {
+    func prepareForPlaybackAtLaunch(playbackGate: VoiceService? = nil) {
+        self.playbackGate = playbackGate
         do {
             try audioSession.configurePlaybackCategory()
         } catch {
@@ -615,10 +618,16 @@ final class SpeechInputService: ObservableObject {
             ))
         }
 
-        if clearHandlers {
+        finishStopping(clearingHandlers: clearHandlers)
+    }
+
+    /// 停录的最后一步：清回调，再放开播报（#571）。放在最后，停录提示和完成回调里同步发出的话就都已排进闸里。
+    private func finishStopping(clearingHandlers: Bool) {
+        if clearingHandlers {
             announcementHandler = nil
             completionHandler = nil
         }
+        releasePlaybackHold()
     }
 
     /// 「起听成功」的状态转换 —— 生产路径与测试替身共用的唯一出口。
@@ -639,6 +648,7 @@ final class SpeechInputService: ObservableObject {
         hasDetectedSound = false
         currentRecognizedText = ""
         RecordingCue.begin()
+        holdPlaybackWhileRecording()
     }
 
     func isCurrentRecognitionSession(_ sessionID: UUID, field: SpeechInputField) -> Bool {
@@ -876,36 +886,9 @@ final class SpeechInputService: ObservableObject {
         markSoundDetected()
     }
 
-    /// 抽成纯函数是为了能不睡 0.4 秒就断言这条规则。
-    /// `startedAt == nil` 表示还没正式起听（`markRecognitionStarted` 未跑），一律不收。
-    static func acceptsInputLevelSound(startedAt: Date?, now: Date) -> Bool {
-        guard let startedAt else { return false }
-        return now.timeIntervalSince(startedAt) >= inputWarmUpWindow
-    }
-
     private func announce(_ message: String?) {
         guard let message, !message.isEmpty else { return }
         announcementHandler?(message)
-    }
-
-    private static func containsAudibleSpeech(in buffer: AVAudioPCMBuffer) -> Bool {
-        guard let channelData = buffer.floatChannelData, buffer.frameLength > 0 else {
-            return false
-        }
-        let frameLength = Int(buffer.frameLength)
-        let channelCount = Int(buffer.format.channelCount)
-        guard channelCount > 0 else { return false }
-
-        var sum: Float = 0
-        for channelIndex in 0..<channelCount {
-            let samples = channelData[channelIndex]
-            for frameIndex in 0..<frameLength {
-                let sample = samples[frameIndex]
-                sum += sample * sample
-            }
-        }
-        let meanSquare = sum / Float(frameLength * channelCount)
-        return sqrt(meanSquare) >= speechPowerThreshold
     }
 
     private func requestMicrophoneAuthorization() async -> Bool {

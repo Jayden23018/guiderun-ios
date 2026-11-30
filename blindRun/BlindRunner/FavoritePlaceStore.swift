@@ -5,7 +5,7 @@ import Foundation
 ///
 /// **为什么值得存**：说地名是这条流程里最容易出错的一步，而且错得没有征兆。真机上出过
 /// 在深圳南山说「阳光棕榈园」被定位到广东其它城市、说「前海万象」被定位到**海南**
-/// （`openspec/changes/disambiguate-same-name-start-place`）。根因在「地名 → 坐标」那一段：
+/// （`openspec/changes/archive/2026-11-05-disambiguate-same-name-start-place`）。根因在「地名 → 坐标」那一段：
 /// 同名 POI 满地都是，而看不见屏幕的人只能靠读回那一句话去判断对不对。
 ///
 /// 收藏保存的是**已经解析好的坐标**，不是地名。再次使用时走 `selectPlace(_:)` 直接落到

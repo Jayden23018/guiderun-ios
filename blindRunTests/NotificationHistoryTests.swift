@@ -127,6 +127,29 @@ final class NotificationHistoryTests: XCTestCase {
         XCTAssertEqual(NotificationHistoryTime.display(sentAt: "2026-11-01T09:05:00", now: now), "11月1日 09:05")
     }
 
+    // MARK: - 一段时间（跑完页副标题，#970）
+
+    func testSameDayRangeNamesTheDayOnce() throws {
+        let range = try XCTUnwrap(NotificationHistoryTime.range(start: "2026-11-25T07:02:00", end: "2026-11-25T07:44:00", now: now))
+        XCTAssertEqual(range.display, "今天 7:02 – 7:44")
+        XCTAssertEqual(range.spoken, "今天上午 7 点 2 分到上午 7 点 44 分")
+    }
+
+    /// 跨零点：结束一端不带日子会读成「昨天 23:40 到 0:20」，听的人会以为跑了将近一整天倒着走。
+    func testRangeAcrossMidnightNamesTheDayOnBothEnds() throws {
+        let range = try XCTUnwrap(NotificationHistoryTime.range(start: "2026-11-24T23:40:00", end: "2026-11-25T00:20:00", now: now))
+        XCTAssertEqual(range.display, "昨天 23:40 – 今天 0:20")
+        XCTAssertEqual(range.spoken, "昨天晚上 11 点 40 分到今天凌晨 12 点 20 分")
+    }
+
+    func testRangeWithoutAUsableEndShowsOnlyTheStart() throws {
+        let missing = try XCTUnwrap(NotificationHistoryTime.range(start: "2026-11-25T07:02:00", end: nil, now: now))
+        XCTAssertEqual(missing.display, "今天 7:02")
+        let backwards = try XCTUnwrap(NotificationHistoryTime.range(start: "2026-11-25T07:02:00", end: "2026-11-25T06:00:00", now: now))
+        XCTAssertEqual(backwards.display, "今天 7:02")
+        XCTAssertNil(NotificationHistoryTime.range(start: nil, end: "2026-11-25T07:44:00", now: now))
+    }
+
     // MARK: - 读屏一行
 
     /// 验收 4：先正文，再时间，高优先级最后一句，且有文字不只靠颜色。
