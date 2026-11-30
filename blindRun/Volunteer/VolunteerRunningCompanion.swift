@@ -374,7 +374,7 @@ struct VolunteerRunHelpPanel: View {
             .frame(minHeight: 72)
             .background(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(AppColors.Flow.helpText.opacity(pressStartedAt == nil ? 1 : 0.8))
+                    .fill(AppColors.ButtonPalette.helpPanelFill.opacity(pressStartedAt == nil ? 1 : 0.8))
             )
         }
         .safetyLongPress(
