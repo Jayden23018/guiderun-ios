@@ -18,10 +18,6 @@ struct XinghuoScene {
         var nation: Double
         /// 0…1：附近层收拢（缩小、压扁）的程度。减弱动态效果时恒为 0。
         var nearbyCollapse: Double
-        /// 0…1：本市各区依次上色的进度。减弱动态效果时恒为 1。
-        var cityFill: Double
-        /// 0…1：全国各省依次上色的进度。
-        var nationFill: Double
     }
 
     /// 一个区或一个省，已经投到屏幕上。
@@ -64,18 +60,14 @@ struct XinghuoScene {
     /// 进页面光团浮现：离「你」最远的那一片在这个时刻开始（秒），每片再用 `appearFade` 淡入。
     static let appearSpread = 0.5
     static let appearFade = 0.3
-    /// 依次上色：最后一个区 / 省在总进度的这个位置开始，各自用剩下的那段淡入。
-    static let fillSpread = 0.6
 
     func draw(in context: inout GraphicsContext, size: CGSize) {
         if layers.nearby > 0.01 { drawNearby(in: context) }
         if layers.city > 0.01 {
-            drawRegions(cityRegions, fill: layers.cityFill, opacity: layers.city, mine: mineDistrict, me: cityMe.map { ($0, nil) },
-                        writesCounts: true, lineWidth: 1.4, in: context)
+            drawRegions(cityRegions, opacity: layers.city, me: cityMe.map { ($0, nil) }, isCity: true, in: context)
         }
         if layers.nation > 0.01 {
-            drawRegions(nationRegions, fill: layers.nationFill, opacity: layers.nation, mine: mineProvince,
-                        me: nationMe.map { ($0.point, "你在\($0.city)") }, writesCounts: false, lineWidth: 0.8, in: context)
+            drawRegions(nationRegions, opacity: layers.nation, me: nationMe.map { ($0.point, "你在\($0.city)") }, isCity: false, in: context)
         }
     }
 
@@ -229,36 +221,18 @@ struct XinghuoScene {
 // MARK: - 本市 / 全国：分档色块
 
 extension XinghuoScene {
-    private func drawRegions(_ regions: [Region], fill: Double, opacity: Double, mine: String?, me: (CGPoint, String?)?,
-                             writesCounts: Bool, lineWidth: Double, in base: GraphicsContext) {
+    /// 色块和描边不在这里画：它们是地图自己的多边形（`XinghuoRegionMap`），和底图同一帧出来，拖动时不会相对底图滑动。
+    /// 这里只画压在上面的字、「你」的点和图例。全国不写省名：底图自己有地名，再写一遍会叠字。
+    private func drawRegions(_ regions: [Region], opacity: Double, me: (CGPoint, String?)?, isCity: Bool, in base: GraphicsContext) {
         var context = base
         context.opacity = opacity
         let tones = metric == .volunteers ? AppColors.Xinghuo.volunteerTierTones : AppColors.Xinghuo.runnerTierTones
-        let empty = Self.color(pick(AppColors.Xinghuo.emptyTierTone))
-        // 区与区之间的白缝：亮色白、暗色页面黑，和设计稿 `stroke="#fff"` 一样把相邻的区分开。
-        let seam = Self.color(isDark ? AppColors.Flow.pageTone.dark : AppColors.Flow.surfaceTone.light)
-        let fillStyle = FillStyle(eoFill: true)
-        for region in regions {
-            // 先铺灰，再按上色进度盖上这一档的颜色：色块够实，底图的街道和字透不出来（轮廓是主体）。
-            context.fill(region.path, with: .color(empty), style: fillStyle)
-            if region.tier > 0 {
-                let start = region.order * Self.fillSpread
-                let shown = Self.ease((fill - start) / max(1 - start, 0.01))
-                context.fill(region.path, with: .color(Self.color(pick(tones[region.tier - 1])).opacity(shown)), style: fillStyle)
-            }
-            context.stroke(region.path, with: .color(seam), style: StrokeStyle(lineWidth: lineWidth, lineJoin: .round))
-        }
         let navy = Self.color(pick(AppColors.Xinghuo.highlightTone))
-        // 你所在的区 / 省描一圈藏青；点中的描得更粗。描边最后画，不被相邻的白缝盖住。
-        for region in regions where region.code == mine || region.code == selected {
-            context.stroke(region.path, with: .color(navy),
-                           style: StrokeStyle(lineWidth: region.code == selected ? 3 : 2, lineJoin: .round))
-        }
         // 「你」那个点（和「你在深圳」）先占位：名字和人数不压在它上面。
         let avoid = me.map { point, name in
             CGRect(x: point.x - 10, y: point.y - 10, width: name == nil ? 20 : 90, height: name == nil ? 20 : 30)
         }
-        drawRegionLabels(regions, writesCounts: writesCounts, avoiding: avoid, in: context)
+        if isCity { drawRegionLabels(regions, avoiding: avoid, in: context) }
         if let (point, name) = me {
             drawSelf(at: point, scale: name == nil ? 0.8 : 0.6, in: context)
             if let name {
@@ -266,12 +240,12 @@ extension XinghuoScene {
                              at: CGPoint(x: point.x + 9, y: point.y + 10), anchor: .leading, in: context)
             }
         }
-        drawLegend(tones: tones, empty: empty, backdrop: writesCounts, in: context)
+        drawLegend(tones: tones, in: context)
     }
 
-    /// 区名（和人数）、省名。摆放规则在 `XinghuoLabelLayout.place`（纯计算，单测覆盖）。
-    /// 只有本市（`writesCounts`）把字限在可见区域里：本市刚打开就放大到你所在的区，邻区会伸到标题底下；全国照旧。
-    private func drawRegionLabels(_ regions: [Region], writesCounts: Bool, avoiding avoid: CGRect?, in context: GraphicsContext) {
+    /// 本市的区名和人数。摆放规则在 `XinghuoLabelLayout.place`（纯计算，单测覆盖）。
+    /// 字限在可见区域里：本市刚打开就放大到你所在的区，邻区会伸到标题底下。
+    private func drawRegionLabels(_ regions: [Region], avoiding avoid: CGRect?, in context: GraphicsContext) {
         let ink = Self.color(pick(AppColors.Xinghuo.regionLabelTone))
         let faint = Self.color(pick(AppColors.Xinghuo.emptyLabelTone))
         let bound = CGSize(width: 300, height: 100)
@@ -286,12 +260,12 @@ extension XinghuoScene {
                 code: region.code, count: region.count, anchor: region.label,
                 isForced: region.code == selected || region.code == mineDistrict || region.code == mineProvince,
                 nameSize: context.resolve(name(region)(ink)).measure(in: bound),
-                countSize: writesCounts && region.count > 0 ? context.resolve(count(region)(ink)).measure(in: bound) : .zero,
+                countSize: region.count > 0 ? context.resolve(count(region)(ink)).measure(in: bound) : .zero,
                 bounds: region.path.boundingRect
             )
         }
         let byCode = Dictionary(regions.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
-        for placed in XinghuoLabelLayout.place(items, avoiding: avoid, within: writesCounts ? mapRect : nil) {
+        for placed in XinghuoLabelLayout.place(items, avoiding: avoid, within: mapRect) {
             guard let region = byCode[placed.code] else { continue }
             if let namePoint = placed.namePoint {
                 drawHaloText(name(region), color: region.tier == 0 ? faint : ink, at: namePoint, anchor: .center, in: context)
@@ -303,8 +277,8 @@ extension XinghuoScene {
     }
 
     /// 图例：「少 ■■■■ 多 · 颜色越深陪跑员越多」，放在地图块左下角下面。
-    /// 本市垫一块页面底色（`backdrop`）：你所在的区放在正中时，邻区的色块会铺到图例这一行，不垫读不出。全国照旧不垫。
-    private func drawLegend(tones: [AppColors.Tone], empty: Color, backdrop showsBackdrop: Bool, in context: GraphicsContext) {
+    /// 垫一块页面底色：地图和色块会铺到图例这一行，不垫读不出。
+    private func drawLegend(tones: [AppColors.Tone], in context: GraphicsContext) {
         let ink = Self.color(pick(AppColors.Flow.secondaryTextTone))
         let y = mapRect.maxY + 14
         let less = context.resolve(Text("少").font(.caption).foregroundColor(ink))
@@ -315,10 +289,8 @@ extension XinghuoScene {
         let swatches = CGFloat(tones.count) * 16
         let width = lessWidth + 4 + swatches + 2 + moreSize.width
         let backdrop = CGRect(x: mapRect.minX - 4, y: y - moreSize.height / 2 - 4, width: width + 16, height: moreSize.height + 8)
-        if showsBackdrop {
-            context.fill(Path(roundedRect: backdrop, cornerRadius: backdrop.height / 2),
-                         with: .color(Self.color(pick(AppColors.Flow.pageTone)).opacity(0.92)))
-        }
+        context.fill(Path(roundedRect: backdrop, cornerRadius: backdrop.height / 2),
+                     with: .color(Self.color(pick(AppColors.Flow.pageTone)).opacity(0.92)))
         var x = mapRect.minX + 4
         context.draw(less, at: CGPoint(x: x, y: y), anchor: .leading)
         x += lessWidth + 4
@@ -345,15 +317,21 @@ extension XinghuoScene {
     /// 上色先后按人数从多到少。`me` 是你的坐标：你所在区的名字写在你站的那一块。
     static func cityRegions(_ boundaries: [XinghuoBoundary], city: XinghuoSnapshot.City, metric: XinghuoMetric,
                             projection: XinghuoMercatorProjection, me: CLLocationCoordinate2D? = nil) -> [Region] {
+        return regions(boundaries, code: { $0.adcode }, totals: cityTotals(boundaries, city: city), metric: metric, projection: projection,
+                       labelNear: me) { region, _ in
+            Double(region.count)
+        }
+    }
+
+    /// 本市各区的人数，按区的编码。地图上色（`XinghuoViewModel.tiers`）和写字用同一份。
+    static func cityTotals(_ boundaries: [XinghuoBoundary], city: XinghuoSnapshot.City) -> [String: XinghuoAreaTotal] {
         var totals = Dictionary(XinghuoChoropleth.districts(city).map { ($0.adcode, $0) }, uniquingKeysWith: { first, _ in first })
         // 不设区的城市整块是一个边界，编码就是城市自己的：按全市的数上色。只在区界里真有这一块时才加，
         // 否则全市总数会被当成一个「区」参与取最大值，各区都被压到最浅几档（2026-11-30 调度会话验收发现）。
         if totals[city.adcode] == nil, boundaries.contains(where: { $0.adcode == city.adcode }) {
             totals[city.adcode] = XinghuoAreaTotal(adcode: city.adcode, name: city.name, volunteers: city.volunteers, runners: city.runners)
         }
-        return regions(boundaries, code: { $0.adcode }, totals: totals, metric: metric, projection: projection, labelNear: me) { region, _ in
-            Double(region.count)
-        }
+        return totals
     }
 
     /// 全国各省：**省界的全集**（`nation.cities` 只列有人的城市，同省相加后分档，没有城市的省画灰色只写简称）。

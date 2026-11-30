@@ -18,6 +18,15 @@ protocol XinghuoBoundaryProviding: AnyObject {
     func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet
     /// 34 个省级行政区的边界。一个个查，每查到一个回调一次，地图上的省份逐个出现。
     func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet
+    /// 中国的轮廓（高德「中国」这一级的边界）。全国一档拿它做蒙版：轮廓以外盖上页面底色，只露出中国。查不到为 nil。
+    func countryOutline() async throws -> XinghuoBoundary?
+    /// 先查这些省（编码前两位）：有人的省先上色，没人的省不上色、晚到不影响画面。
+    func prioritize(provinces: Set<String>)
+}
+
+extension XinghuoBoundaryProviding {
+    func countryOutline() async throws -> XinghuoBoundary? { nil }
+    func prioritize(provinces: Set<String>) {}
 }
 
 /// 一轮查询的结果。`isComplete == false`：有区 / 省没查到边界（单次失败可能是偶发的），结果照用，但不写存档，下次进页面补查。
@@ -56,6 +65,10 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
     private var memory: [String: [XinghuoBoundary]] = [:]
     private var inFlight: [String: Task<XinghuoBoundarySet, Error>] = [:]
     private var lastRequestAt = Date.distantPast
+    private var preferredProvinces: Set<String> = []
+    /// 中国轮廓的抽稀容差（度）。比省界细一倍：它是蒙版的边，放大后海岸线上看得出来。
+    static let outlineTolerance = 0.015
+    static let countryAdcode = "100000"
 
     /// 从高德结果里抄出来的部分。`AMapDistrict` 不是 `Sendable`，在代理回调里就地抄成值类型再回主线程。
     struct DistrictInfo: Sendable {
@@ -94,15 +107,33 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
 
     func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet {
         try await cached("nation", onProgress: onProgress) { [unowned self] progress in
-            // 「中国」这一级带边界查一次，只为在日志里记下它给了多少块、最南到哪（南海诸岛和九段线在不在，backend#378 待负责人拍板）；
-            // 地图不画这一层。只在首次查询时发生，之后读存档。
-            // 带边界的这一次失败（响应大、超时）不能连累省界：退回不带边界再查一次下级列表。
-            let withOutline = try? await query("100000", subdistrict: 1, withBoundary: true).first
-            if let withOutline { Self.logExtent(of: withOutline) }
-            var country = withOutline
-            if country == nil { country = try await query("100000", subdistrict: 1, withBoundary: false).first }
-            return try await boundaries(of: country?.children ?? [], tolerance: Self.nationTolerance, progress: progress)
+            let country = try await query(Self.countryAdcode, subdistrict: 1, withBoundary: false).first
+            // 有人的省先查：它们要上色。原来按高德给的顺序一个个查 34 个省，要上色的省可能排在最后。
+            let preferred = preferredProvinces
+            let children = (country?.children ?? []).enumerated().sorted { lhs, rhs in
+                let l = preferred.contains(XinghuoChoropleth.provinceCode(lhs.element.adcode))
+                let r = preferred.contains(XinghuoChoropleth.provinceCode(rhs.element.adcode))
+                return l != r ? l : lhs.offset < rhs.offset
+            }.map(\.element)
+            return try await boundaries(of: children, tolerance: Self.nationTolerance, progress: progress)
         }
+    }
+
+    func prioritize(provinces: Set<String>) { preferredProvinces = provinces }
+
+    func countryOutline() async throws -> XinghuoBoundary? {
+        try await cached("nation-outline", onProgress: { _ in }, fetch: { [unowned self] _ in
+            guard let country = try await query(Self.countryAdcode, subdistrict: 0, withBoundary: true).first else {
+                return XinghuoBoundarySet(boundaries: [], isComplete: false)
+            }
+            // 真机日志里这一行说明高德给了多少块、最南到哪（南海诸岛在不在，backend#378 待负责人拍板）。
+            Self.logExtent(of: country)
+            let rings = XinghuoBoundary.rings(fromAMap: country.polylines, tolerance: Self.outlineTolerance)
+            guard !rings.isEmpty else { return XinghuoBoundarySet(boundaries: [], isComplete: false) }
+            return XinghuoBoundarySet(boundaries: [XinghuoBoundary(adcode: Self.countryAdcode, name: country.name,
+                                                                   centerLat: country.centerLat, centerLng: country.centerLng, rings: rings)],
+                                      isComplete: true)
+        }).boundaries.first
     }
 
     // MARK: - 存档
@@ -151,7 +182,17 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
         var complete = true
         let started = Date()
         var rawPoints = 0
+        let prefix = tolerance == Self.nationTolerance ? "one-n-" : "one-c-"
         for district in districts {
+            // 每个区 / 省单独存档：以前要整轮 34 个省全部成功才写存档，有一个失败下次进页面就整轮重查（全国每次都要等很久）。
+            if let stored = Self.load(prefix + district.adcode)?.first {
+                // 存的是空边界 = 高德明确没给这一块的边界，不再查。
+                if !stored.rings.isEmpty {
+                    result.append(stored)
+                    progress(result)
+                }
+                continue
+            }
             let found: DistrictInfo
             do {
                 guard let first = try await query(district.adcode, subdistrict: 0, withBoundary: true).first else { continue }
@@ -167,6 +208,9 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
             }
             rawPoints += found.polylines.reduce(0) { $0 + $1.filter { $0 == ";" }.count + 1 }
             let rings = XinghuoBoundary.rings(fromAMap: found.polylines, tolerance: tolerance)
+            let boundary = XinghuoBoundary(adcode: district.adcode, name: district.name,
+                                           centerLat: district.centerLat, centerLng: district.centerLng, rings: rings)
+            Self.save([boundary], key: prefix + district.adcode)
             guard !rings.isEmpty else {
                 // 高德没给这一块的边界（iOS 文档写着边界「仅支持区县级别」）：这是高德的确定答复，不是偶发失败，
                 // 不算「没查齐」—— 否则每次进页面都整轮重查。记下来，真机日志里看得到是哪个。
@@ -174,8 +218,7 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
                 continue
             }
             if tolerance == Self.nationTolerance { Self.logExtent(of: found) }
-            result.append(XinghuoBoundary(adcode: district.adcode, name: district.name,
-                                          centerLat: district.centerLat, centerLng: district.centerLng, rings: rings))
+            result.append(boundary)
             progress(result)
         }
         let kept = result.reduce(0) { $0 + $1.rings.reduce(0) { $0 + $1.count / 2 } }

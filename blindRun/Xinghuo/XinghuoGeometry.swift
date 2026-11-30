@@ -307,10 +307,14 @@ enum XinghuoRegionLayout {
         return XinghuoCamera.Limits(bounds: bounds, zoom: lowest...max(fit + cityZoomInAllowance, initial.zoom))
     }
 
+    /// 高德地图最小的缩放级别。全国一档铺了高德底图：镜头比它还小时底图停在这一级，画在上面的「你」和点选会对不上。
+    static let mapMinimumZoom = 3.0
+
     /// 全国的初始镜头：整个中国在可见区域里居中放满，不以你为中心。
+    /// 窄屏上「刚好放满」略小于高德的最小级别，这时停在最小级别：新疆和黑龙江的边角稍微出画（不到 5%）。
     static func nationCamera(in visible: CGRect) -> XinghuoCamera {
         let fit = XinghuoMercatorProjection.fitting(nationBounds, in: visible)
-        return XinghuoCamera(center: fit.center, zoom: fit.zoomLevel)
+        return XinghuoCamera(center: fit.center, zoom: max(fit.zoomLevel, mapMinimumZoom))
     }
 
     /// 全国的边界：中心不出中国（`nationBounds`，再并上高德省界实际到的范围，省界里有更南的岛也拖得到）。
@@ -321,7 +325,7 @@ enum XinghuoRegionLayout {
                                    minLat: min(nationBounds.minLat, drawn?.minLat ?? .infinity),
                                    maxLat: max(nationBounds.maxLat, drawn?.maxLat ?? -.infinity))
         return XinghuoCamera.Limits(bounds: bounds,
-                                    zoom: (initial.zoom - zoomOutAllowance)...(initial.zoom + nationZoomInAllowance))
+                                    zoom: max(initial.zoom - zoomOutAllowance, mapMinimumZoom)...(initial.zoom + nationZoomInAllowance))
     }
 
     /// 一个边界投到屏幕上：每个环一串点。

@@ -40,10 +40,10 @@ extension XinghuoMapView {
         return movedCameras[scope] ?? initial
     }
 
-    /// 画色块用的投影：本市按地图回报的比例尺校正（地图实际停在哪一级就按哪一级）；全国没有底图，直接用镜头。
+    /// 写字、画「你」和点选用的投影：按地图回报的比例尺校正（地图实际停在哪一级就按哪一级）。
     func projection(_ scope: XinghuoScope, visible: CGRect, at date: Date) -> XinghuoMercatorProjection? {
         guard let request = camera(scope, visible: visible, at: date)?.projection(in: visible) else { return nil }
-        guard scope == .city, let reported = reportedScales[.city], reported.zoom == request.zoomLevel else { return request }
+        guard let reported = reportedScales[scope], reported.zoom == request.zoomLevel else { return request }
         return request.with(zoomLevel: XinghuoMercatorProjection.zoomLevel(metersPerPoint: reported.metersPerPoint,
                                                                           latitude: request.center.latitude))
     }

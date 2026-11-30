@@ -9,9 +9,10 @@ import UIKit
 /// 本市 = 各区真实轮廓按人数分四档上色；全国 = 各省按人数分四档上色（设计稿 v3，负责人 2026-11-30 定稿，不再立光柱）。
 /// 右上角「陪跑员 / 跑者」两个胶囊切换两种人。跟随系统明暗。
 ///
-/// 画法：附近和本市的底图是高德，全国不铺底图（页面底色上只画省界，负责人 2026-11-30 真机反馈「只要中国」）；
-/// 图形都由 `XinghuoScene` 用 Canvas 画。附近不可拖；本市、全国单指拖动、双指缩放（`XinghuoMapGestures`），
-/// 镜头（`XinghuoCamera`）由我们自己算，本市的高德底图跟着它走（`isCameraDriven`），Canvas 用同一个投影，色块贴在底图上。
+/// 画法：三档的底图都是高德。全国在底图上盖一块蒙版，只露出中国（负责人 2026-11-30：全国也要真实地图，只显示中国）。
+/// 本市和全国的色块是地图自己的多边形（`XinghuoRegionMap`），和底图同一帧画出来；附近的光团、各档的名字和「你」的点
+/// 由 `XinghuoScene` 用 Canvas 画。附近不可拖；本市、全国单指拖动、双指缩放（`XinghuoMapGestures`），
+/// 镜头（`XinghuoCamera`）由我们自己算，地图跟着它走，Canvas 用同一个投影。
 /// 取舍理由见 OpenSpec `redesign-xinghuo-presence-map`（backend#378）。
 ///
 /// 读屏：地图整层隐藏。第一个元素是标题那一行，念的是一句完整的摘要（`XinghuoViewModel.summary`）；
@@ -76,7 +77,8 @@ struct XinghuoMapView: View {
                 let visible = visibleRect(proxy)
                 ZStack {
                     nearbyMap(size: proxy.size)
-                    cityMap(size: proxy.size, visible: visible)
+                    regionMap(.city, size: proxy.size, visible: visible)
+                    regionMap(.nation, size: proxy.size, visible: visible)
                     scene(size: proxy.size, visible: visible)
                     if viewModel.scope != .nearby, viewModel.overlay(canOpenSettings: locationService.isDenied) == nil {
                         XinghuoMapGestures(onPan: { pan(by: $0, visible: visible) },
@@ -226,34 +228,42 @@ struct XinghuoMapView: View {
         )
     }
 
-    /// 本市的高德底图。镜头由我们驱动（`isCameraDriven`）：拖动、缩放、飞回原位时每帧对齐中心和缩放。
-    /// 只在这一档正显示、或正从这一档切走时才建。全国不铺底图。
+    /// 本市 / 全国的地图：高德底图加地图自己画的色块（`XinghuoRegionMap`）。镜头由我们驱动：拖动、缩放、飞回原位时每帧对齐。
+    /// 只在这一档正显示、或正从这一档切走时才建。全国要等中国的轮廓查到才建：没有蒙版会把别国露出来。
     @ViewBuilder
-    private func cityMap(size: CGSize, visible: CGRect) -> some View {
-        if let city = viewModel.snapshot?.city, viewModel.scope == .city || transition.from == .city {
-            let isShown = viewModel.scope == .city
+    private func regionMap(_ scope: XinghuoScope, size: CGSize, visible: CGRect) -> some View {
+        if let key = regionMapKey(scope), viewModel.scope == scope || transition.from == scope, XinghuoRegionMap.isAvailable {
+            let isShown = viewModel.scope == scope
+            let isCity = scope == .city
+            let content = XinghuoRegionMap.content(
+                boundaries: isCity ? viewModel.cityBoundaries : viewModel.provinceBoundaries, isCity: isCity, tiers: viewModel.tiers(scope),
+                mine: isCity ? viewModel.mineDistrict?.adcode : viewModel.snapshot?.city.map { XinghuoChoropleth.provinceCode($0.adcode) },
+                selected: viewModel.selected, metric: viewModel.metric, isDark: isDark)
             TimelineView(.animation(paused: flight == nil)) { timeline in
-                if let request = camera(.city, visible: visible, at: timeline.date)?.projection(in: visible) {
-                    MapViewWrapper(
-                        centerCoordinate: request.center,
-                        showsUserLocation: false,
-                        zoomLevel: CGFloat(request.zoomLevel),
-                        showsScale: false,
-                        screenAnchor: CGPoint(x: request.anchor.x / max(size.width, 1), y: request.anchor.y / max(size.height, 1)),
-                        tracksUserLocation: false,
-                        animatesCenterChanges: false,
-                        isDecorative: true,
-                        onMetersPerPoint: { record($0, zoom: request.zoomLevel, for: .city) },
-                        isCameraDriven: true
+                if let request = camera(scope, visible: visible, at: timeline.date)?.projection(in: visible) {
+                    XinghuoRegionMap(
+                        projection: request, size: size, boundaries: content.boundaries, fills: content.fills,
+                        outlines: content.outlines, fillsAboveLabels: scope == .city,
+                        mask: scope == .nation ? viewModel.countryOutline : nil,
+                        maskColor: UIColor(xinghuoRGB: isDark ? AppColors.Flow.pageTone.dark : AppColors.Flow.pageTone.light),
+                        onMetersPerPoint: { record($0, zoom: request.zoomLevel, for: scope) }
                     )
                 }
             }
-            // 换了城市换一张；同一座城市里镜头变了不重建，由 `isCameraDriven` 对齐。
-            .id(city.adcode)
+            // 换了城市换一张；同一座城市里镜头变了不重建。
+            .id(key)
             .allowsHitTesting(false)
             .opacity(isShown ? 1 : 0)
             .animation(.easeInOut(duration: reduceMotion ? Self.reducedTransitionDuration : Self.transitionDuration),
                        value: viewModel.scope)
+        }
+    }
+
+    private func regionMapKey(_ scope: XinghuoScope) -> String? {
+        switch scope {
+        case .nearby: return nil
+        case .city: return viewModel.snapshot?.city?.adcode
+        case .nation: return viewModel.snapshot != nil && viewModel.countryOutline != nil ? "nation" : nil
         }
     }
 
@@ -343,22 +353,17 @@ struct XinghuoMapView: View {
                 if scope == transition.to { return fade }
                 return scope == transition.from ? 1 - fade : 0
             }
-            return XinghuoScene.Layers(nearby: alpha(.nearby), city: alpha(.city), nation: alpha(.nation),
-                                       nearbyCollapse: 0, cityFill: 1, nationFill: 1)
+            return XinghuoScene.Layers(nearby: alpha(.nearby), city: alpha(.city), nation: alpha(.nation), nearbyCollapse: 0)
         }
         let m = progress(at: date)
         // 附近和全国直接互切时进度会经过 1（本市），但这时本市底图没有建（`cityMap`）：
         // 本市层保持不显示，不然本市的色块会在没有底图的画面上闪 0.7 秒。
         let skipsCity = transition.from != .city && transition.to != .city
-        // 依次上色：切到这一档（或在这一档换了陪跑员 / 跑者）那一刻从头来，约 0.7 秒；切走时保持上满。
-        let fill = XinghuoScene.clamp(date.timeIntervalSince(transition.start) / Self.transitionDuration)
         return XinghuoScene.Layers(
             nearby: XinghuoScene.clamp(1 - m),
             city: skipsCity ? 0 : XinghuoScene.clamp(1 - abs(m - 1)),
             nation: XinghuoScene.clamp(m - 1),
-            nearbyCollapse: XinghuoScene.clamp(m),
-            cityFill: transition.to == .city ? fill : 1,
-            nationFill: transition.to == .nation ? fill : 1
+            nearbyCollapse: XinghuoScene.clamp(m)
         )
     }
 

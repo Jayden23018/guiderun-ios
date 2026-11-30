@@ -46,6 +46,9 @@ final class XinghuoViewModel: ObservableObject {
     /// 本市各区、全国各省的边界（高德，`XinghuoBoundaryService`）。查到一个多一个，地图逐个上色。
     @Published private(set) var cityBoundaries: [XinghuoBoundary] = []
     @Published private(set) var provinceBoundaries: [XinghuoBoundary] = []
+    /// 中国的轮廓。全国一档铺高德底图，轮廓以外盖上页面底色（负责人 2026-11-30：全国也要真实地图，只显示中国）。
+    /// 没查到时全国不铺底图：不能把别国露出来。
+    @Published private(set) var countryOutline: XinghuoBoundary?
     /// 区界查齐了（每个区都有）。卡片「9 个区里」的总数只在查齐时说。
     @Published private(set) var cityBoundariesComplete = false
     /// 这座城市的范围（查完一轮后区界的外接框，缺个别区也算）。本市的初始镜头和拖动边界按它算；没查完时为 nil。
@@ -175,7 +178,11 @@ final class XinghuoViewModel: ObservableObject {
     }
 
     private func loadProvinceBoundaries(using provider: any XinghuoBoundaryProviding) async {
-        guard !provincesComplete, snapshot != nil else { return }
+        guard let snapshot else { return }
+        // 先查轮廓（一次查询）：底图和蒙版先出来，各省的颜色随后一个个到。
+        if countryOutline == nil { countryOutline = try? await provider.countryOutline() }
+        guard !provincesComplete else { return }
+        provider.prioritize(provinces: Set(XinghuoChoropleth.provinces(snapshot.nation.cities).map(\.adcode)))
         // 失败时留着已经到的那几个省（比整张图空着有用），`provincesComplete` 不置位，下次进页面重查。
         let found = try? await provider.provinces { [weak self] partial in
             guard let self else { return }
@@ -205,6 +212,21 @@ final class XinghuoViewModel: ObservableObject {
     var mineDistrictBounds: XinghuoBounds? {
         guard cityExtent != nil else { return nil }
         return XinghuoChoropleth.district(containing: origin, in: cityBoundaries)?.blockBounds(containing: origin)
+    }
+
+    /// 各区（6 位编码）/ 各省（编码前两位）在第几档，0…4。地图上色用；不在里面的是 0 档。
+    func tiers(_ scope: XinghuoScope) -> [String: Int] {
+        guard let snapshot else { return [:] }
+        let totals: [XinghuoAreaTotal]
+        switch scope {
+        case .nearby: return [:]
+        case .city:
+            guard let city = snapshot.city else { return [:] }
+            totals = Array(XinghuoScene.cityTotals(cityBoundaries, city: city).values)
+        case .nation: totals = XinghuoChoropleth.provinces(snapshot.nation.cities)
+        }
+        let maximum = totals.map { $0.count(metric) }.max() ?? 0
+        return Dictionary(totals.map { ($0.adcode, XinghuoChoropleth.tier($0.count(metric), max: maximum)) }, uniquingKeysWith: { first, _ in first })
     }
 
     // MARK: - 文案

@@ -77,9 +77,6 @@ struct AMapContainer: UIViewRepresentable {
     var mutedBasemap: Bool = false // 跑步记录的低饱和底图与重新取景（#823），见 `AMapContainer+RunRecord.swift`
     /// 每次缩放停下时回报「每点多少米」。星火页在地图上面叠一层自己画的图形，靠它对齐（只有星火页传）。
     var onMetersPerPoint: ((Double) -> Void)?
-    /// 镜头由外面驱动（只有星火页「本市」传 true）：每次更新都把中心和缩放对齐到传入值（别的用法只在创建时设缩放），
-    /// 渲染帧率也不封 10 帧，手指拖动时底图和叠在上面的区界一起动。
-    var isCameraDriven: Bool = false
 
     func makeUIView(context: Context) -> AMapHostView {
         let mapView = MAMapView(frame: .zero)
@@ -100,7 +97,7 @@ struct AMapContainer: UIViewRepresentable {
         // for panning while preventing an idle home map from driving the main
         // run loop at 60 fps. Default mode also yields rendering while a parent
         // ScrollView is actively tracking a vertical gesture.
-        mapView.maxRenderFrame = isCameraDriven ? 60 : 10
+        mapView.maxRenderFrame = 10
         mapView.isAllowDecreaseFrame = true
         mapView.runLoopMode = .default
         // MAMapView changes its accessibility tree while it renders. SwiftUI supplies one stable summary element instead.
@@ -133,7 +130,6 @@ struct AMapContainer: UIViewRepresentable {
         }
 
         context.coordinator.onMetersPerPoint = onMetersPerPoint
-        if isCameraDriven, abs(mapView.zoomLevel - zoomLevel) > 0.001 { mapView.setZoomLevel(zoomLevel, animated: false) }
 
         let screenAnchorDidChange =
             abs(context.coordinator.lastScreenAnchor.x - screenAnchor.x) > 0.001 ||
@@ -146,7 +142,7 @@ struct AMapContainer: UIViewRepresentable {
         // 更新地图中心（仅在坐标变化超过阈值时移动，避免频繁跳动）。
         // recenterToken 变化时强制回到传入坐标，用于“回到当前位置”。
         let currentCenter = mapView.centerCoordinate
-        let threshold: Double = isCameraDriven ? 1e-7 : 0.0001 // 镜头驱动时拖 1pt 也要跟上（叠在上面的区界不能和底图错开）
+        let threshold: Double = 0.0001
         let drifted =
             abs(currentCenter.latitude - centerCoordinate.latitude) > threshold ||
             abs(currentCenter.longitude - centerCoordinate.longitude) > threshold
@@ -523,7 +519,6 @@ struct MapViewWrapper: View {
     var isDecorative: Bool = false
     var mutedBasemap: Bool = false // 见 `AMapContainer.mutedBasemap`；只有跑步记录的两处地图打开
     var onMetersPerPoint: ((Double) -> Void)? // 见 `AMapContainer.onMetersPerPoint`；只有星火页传
-    var isCameraDriven: Bool = false // 见 `AMapContainer.isCameraDriven`；只有星火页「本市」传
 
     var body: some View {
         #if DEBUG || DEMO
@@ -545,8 +540,7 @@ struct MapViewWrapper: View {
                 animatesCenterChanges: animatesCenterChanges,
                 fitEdgePadding: fitEdgePadding,
                 mutedBasemap: mutedBasemap,
-                onMetersPerPoint: onMetersPerPoint,
-                isCameraDriven: isCameraDriven
+                onMetersPerPoint: onMetersPerPoint
             )
             .mapAccessibility(isDecorative: isDecorative)
         } else {
@@ -569,8 +563,7 @@ struct MapViewWrapper: View {
                 animatesCenterChanges: animatesCenterChanges,
                 fitEdgePadding: fitEdgePadding,
                 mutedBasemap: mutedBasemap,
-                onMetersPerPoint: onMetersPerPoint,
-                isCameraDriven: isCameraDriven
+                onMetersPerPoint: onMetersPerPoint
             )
             .mapAccessibility(isDecorative: isDecorative)
         } else {
