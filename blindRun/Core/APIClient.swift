@@ -328,19 +328,31 @@ final class URLSessionAPIClient: APIClientProtocol, @unchecked Sendable {
             return try await send(token)
         } catch APIError.unauthorized {
             guard let sessionRenewer else { throw APIError.unauthorized }
-            switch await sessionRenewer.renewAfterUnauthorized(rejectedAccessToken: token, requestEpoch: requestEpoch) {
+            let outcome = await sessionRenewer.renewAfterUnauthorized(rejectedAccessToken: token, requestEpoch: requestEpoch)
+            // 续期器只在它自己返回那一刻比过登录代号。从它返回到这里、以及重试在路上的这段时间里
+            // 仍可能换了账号（#875），所以每个会抛 `.unauthorized` 或会发请求的出口都按 `requestEpoch` 再比一次。
+            switch outcome {
             case .renewed(let renewedToken):
-                return try await send(renewedToken)
+                guard sessionRenewer.sessionEpoch == requestEpoch else { throw Self.sessionChangedError }
+                do {
+                    return try await send(renewedToken)
+                } catch APIError.unauthorized where sessionRenewer.sessionEpoch != requestEpoch {
+                    throw Self.sessionChangedError
+                }
             case .invalid:
+                guard sessionRenewer.sessionEpoch == requestEpoch else { throw Self.sessionChangedError }
                 throw APIError.unauthorized
             case .unavailable(let error):
                 throw error
             case .sessionChanged:
-                // 不抛 `.unauthorized`：调用方会据此 `expireSession()`，踢掉的是新登录的那个人。
-                throw APIError.networkError(CancellationError())
+                throw Self.sessionChangedError
             }
         }
     }
+
+    /// 被拒的请求属于上一次登录时抛这个。**不能**抛 `.unauthorized`：`SessionAwareAPIClient` 会据此
+    /// `handleAuthenticatedAPIError`，踢掉的是新登录的那个人。按取消处理，调用方不显示失败文案。
+    private static var sessionChangedError: APIError { .networkError(CancellationError()) }
 
     func request<T: Decodable>(
         method: HTTPMethod,
