@@ -375,7 +375,7 @@ const cases = [
     check: () => {
       const { dir } = scratchRepo();
       // 目录要真的存在（realish 只解析目录，否则 /var 与 /private/var 对不上，路径被当成仓库外）。
-      for (const d of ['blindRun/Feature', 'blindRunTests', 'openspec/changes/x']) {
+      for (const d of ['blindRun/Feature', 'blindRunTests', 'openspec/changes/x', 'openspec/changes/archive/2026-11-05-x', 'openspec/specs/x']) {
         fs.mkdirSync(path.join(dir, d), { recursive: true });
       }
       const edits = (...files) =>
@@ -393,6 +393,9 @@ const cases = [
       if (edits('blindRun/Feature/A.swift')) return '小改动被拦了：只改 App 源码不该再报无变更记录';
       if (edits('blindRun/Feature/A.swift', 'openspec/changes/x/tasks.md')) return '碰了变更记录反而在报';
       if (edits('blindRunTests/ATests.swift')) return '只改测试也被报了';
+      // #772：归档目录与主规格目录的改动是同一类，也不该让「无变更记录」冒出来（那条判据 #811 已整条拿掉）。
+      if (edits('blindRun/Feature/A.swift', 'openspec/changes/archive/2026-11-05-x/tasks.md')) return '碰了已归档变更反而在报';
+      if (edits('blindRun/Feature/A.swift', 'openspec/specs/x/spec.md')) return '改了主规格反而在报';
       return null;
     },
   },
