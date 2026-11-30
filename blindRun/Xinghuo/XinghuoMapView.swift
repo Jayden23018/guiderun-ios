@@ -196,7 +196,9 @@ struct XinghuoMapView: View {
 
     /// 交给地图的中心、锚点和缩放（只由数据、区界和屏幕尺寸决定，不随地图回报变：变了地图会被 `.id` 重建）。
     private func cityRequest(_ size: CGSize) -> XinghuoMercatorProjection? {
-        XinghuoRegionLayout.cityBounds(boundaries: viewModel.cityBoundaries, districts: viewModel.snapshot?.city?.districts ?? [])
+        // 区界查齐了才按区界取景：一个个到的时候外接框在变，按它取景底图会被 `.id` 重建十来次。
+        XinghuoRegionLayout.cityBounds(boundaries: viewModel.cityBoundariesComplete ? viewModel.cityBoundaries : [],
+                                       districts: viewModel.snapshot?.city?.districts ?? [])
             .map { XinghuoMercatorProjection.fitting($0, in: XinghuoRegionLayout.mapRect(in: size)) }
     }
 
@@ -241,7 +243,11 @@ struct XinghuoMapView: View {
     /// 本市各区：区界投到屏幕上，按当前这种人分档。上色先后按人数从多到少。
     private func cityRegions(_ projection: XinghuoMercatorProjection?) -> [XinghuoScene.Region] {
         guard let projection, let city = viewModel.snapshot?.city else { return [] }
-        let totals = Dictionary(XinghuoChoropleth.districts(city).map { ($0.adcode, $0) }, uniquingKeysWith: { first, _ in first })
+        var totals = Dictionary(XinghuoChoropleth.districts(city).map { ($0.adcode, $0) }, uniquingKeysWith: { first, _ in first })
+        // 不设区的城市整块是一个边界，编码就是城市自己的：按全市的数上色。
+        if totals[city.adcode] == nil {
+            totals[city.adcode] = XinghuoAreaTotal(adcode: city.adcode, name: city.name, volunteers: city.volunteers, runners: city.runners)
+        }
         return XinghuoScene.regions(viewModel.cityBoundaries, code: { $0.adcode }, totals: totals, metric: viewModel.metric,
                                     projection: projection) { region, _ in Double(region.count) }
     }
@@ -271,8 +277,11 @@ struct XinghuoMapView: View {
         let nationProjection = drawn(nationRequest(size), scope: .nation)
         let city = cityRegions(cityProjection)
         let myCity = viewModel.snapshot.flatMap { snapshot in snapshot.city.flatMap { mine in snapshot.nation.cities.first { $0.adcode == mine.adcode } } }
-        let nationMe = nationProjection.flatMap { projection in
-            myCity.map { (point: projection.point(for: CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng)), city: $0.name) }
+        // 你所在的城市不在 `nation.cities` 里（那里还没有人，或后端还没查到代表点）时，点落在请求坐标上。
+        let nationMe = nationProjection.flatMap { projection -> (point: CGPoint, city: String)? in
+            guard let city = viewModel.snapshot?.city else { return nil }
+            if let myCity { return (projection.point(for: CLLocationCoordinate2D(latitude: myCity.lat, longitude: myCity.lng)), city.name) }
+            return viewModel.origin.map { (projection.point(for: $0), city.name) }
         }
         let nation = nationRegions(nationProjection, me: nationMe?.point)
         let cityMe = viewModel.origin.flatMap { origin in cityProjection.map { $0.point(for: origin) } }
@@ -321,11 +330,13 @@ struct XinghuoMapView: View {
     private func switchMetric(to metric: XinghuoMetric) {
         guard metric != viewModel.metric else { return }
         HapticFeedback.play(.tick)
-        // 换一种人也按「切过来」重新依次上色。
-        let now = Date()
-        transition = Transition(from: viewModel.scope, to: viewModel.scope, start: now, fromProgress: Double(viewModel.scope.rawValue))
+        // 换一种人也按「切过来」重新依次上色。减弱动态效果时不重放：颜色直接换，时间线不动
+        // （重放会走淡入分支，时间线又已停下，当前这一档会停在透明那一帧）。
+        if !reduceMotion {
+            let now = Date()
+            transition = Transition(from: viewModel.scope, to: viewModel.scope, start: now, fromProgress: Double(viewModel.scope.rawValue))
+        }
         viewModel.select(metric: metric)
-        if reduceMotion { settledTransition = now }
     }
 
     // MARK: - 范围切换的时间线

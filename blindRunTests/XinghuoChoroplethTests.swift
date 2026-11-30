@@ -98,26 +98,34 @@ final class XinghuoChoroplethTests: XCTestCase {
     }
 
     func testRowsKeepTheTopWhenThePinnedAreaIsAlreadyInIt() {
-        let rows = XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: "b")
+        let rows = XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: ["b"])
         XCTAssertEqual(rows.map(\.area.adcode), ["a", "b", "c", "d"], "在前四名里就不动")
     }
 
     func testRowsReplaceTheLastRowWithAPinnedAreaOutsideTheTop() {
-        let rows = XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: "f")
+        let rows = XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: ["f"])
         XCTAssertEqual(rows.map(\.area.adcode), ["a", "b", "c", "f"], "不在前四名时固定替换最后一行")
         XCTAssertEqual(rows.last?.rank, 6, "替上来的行保留它真实的名次")
     }
 
     func testRowsDoNotAddAPinnedAreaWithNobody() {
-        let rows = XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: "zero")
+        let rows = XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: ["zero"])
         XCTAssertEqual(rows.map(\.area.adcode), ["a", "b", "c", "d"], "所在区 0 人不在排行里，不加")
-        XCTAssertEqual(XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: nil).count, 4, "没有 pinned 就只列前几名")
+        XCTAssertEqual(XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: []).count, 4, "没有 pinned 就只列前几名")
+    }
+
+    /// 点中了前几名里的一个区，你所在的区（在前几名之外）也要留着：两个都钉住。
+    func testRowsKeepBothYourAreaAndTheSelectedOne() {
+        let selectedInTop = XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: ["f", "a"])
+        XCTAssertEqual(selectedInTop.map(\.area.adcode), ["a", "b", "c", "f"], "点中的在前几名里时，你那一行仍替换最后一行")
+        let bothOutside = XinghuoChoropleth.rows(sixAreas, limit: 4, pinned: ["f", "e"])
+        XCTAssertEqual(bothOutside.map(\.area.adcode), ["a", "b", "e", "f"], "两个都在前几名之外：顶掉最后两行，按名次排")
     }
 
     func testRowsKeepAShortRankingAsIs() {
         let short = Array(sixAreas.prefix(2))
-        XCTAssertEqual(XinghuoChoropleth.rows(short, limit: 4, pinned: "a").map(\.area.adcode), ["a", "b"], "排行不足 limit 时原样，不补行")
-        XCTAssertEqual(XinghuoChoropleth.rows([], limit: 4, pinned: "a"), [], "空排行没有可替换的行，不崩")
+        XCTAssertEqual(XinghuoChoropleth.rows(short, limit: 4, pinned: ["a"]).map(\.area.adcode), ["a", "b"], "排行不足 limit 时原样，不补行")
+        XCTAssertEqual(XinghuoChoropleth.rows([], limit: 4, pinned: ["a"]), [], "空排行没有可替换的行，不崩")
     }
 
     // MARK: - 点在区内

@@ -201,6 +201,20 @@ final class XinghuoLayoutAndStateTests: XCTestCase {
         XCTAssertEqual(viewModel.card(role: .blind)?.ranking?.metric, .runners)
     }
 
+    /// 省界查到一半断网：已经到的留着，但下次进页面要重查，不能因为「已经有几个省」就再也不查。
+    func testHalfLoadedProvincesAreRetried() async {
+        let viewModel = XinghuoViewModel()
+        await viewModel.load(using: FakeXinghuoService(result: .success(.sample(.medium, around: shenzhenBay))), origin: shenzhenBay)
+        let provider = FlakyProvinceProvider()
+        await viewModel.loadBoundaries(using: provider)
+        XCTAssertEqual(viewModel.provinceBoundaries.count, 1, "失败前到的那个省留着")
+        await viewModel.loadBoundaries(using: provider)
+        XCTAssertEqual(provider.provinceCalls, 2, "半截失败后下次要重查")
+        XCTAssertEqual(viewModel.provinceBoundaries.count, 2)
+        await viewModel.loadBoundaries(using: provider)
+        XCTAssertEqual(provider.provinceCalls, 2, "查齐之后不再查")
+    }
+
     // MARK: - 地图
 
     func testMapTypeFollowsColorScheme() {
@@ -259,5 +273,26 @@ private final class FakeBoundaryProvider: XinghuoBoundaryProviding {
     func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
         [XinghuoBoundary(adcode: "440000", name: "广东省", centerLat: 23.1, centerLng: 113.3,
                          rings: [[109.6, 20.2, 117.3, 20.2, 117.3, 25.5, 109.6, 25.5]])]
+    }
+}
+
+/// 第一次查省界：回报一个省后失败；第二次查齐两个。
+@MainActor
+private final class FlakyProvinceProvider: XinghuoBoundaryProviding {
+    private(set) var provinceCalls = 0
+    private let square = [109.6, 20.2, 117.3, 20.2, 117.3, 25.5, 109.6, 25.5]
+
+    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
+        []
+    }
+
+    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
+        provinceCalls += 1
+        let guangdong = XinghuoBoundary(adcode: "440000", name: "广东省", centerLat: 23, centerLng: 113, rings: [square])
+        if provinceCalls == 1 {
+            onProgress([guangdong])
+            throw XinghuoBoundaryError.failed("断网")
+        }
+        return [guangdong, XinghuoBoundary(adcode: "450000", name: "广西壮族自治区", centerLat: 23, centerLng: 108, rings: [square])]
     }
 }

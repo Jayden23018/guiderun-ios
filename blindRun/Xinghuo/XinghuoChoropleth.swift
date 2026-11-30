@@ -240,15 +240,20 @@ enum XinghuoChoropleth {
         return rows
     }
 
-    /// 卡片上列哪几行：前 `limit` 名；`pinned`（你所在的区 / 省，或点中的那个）不在前几名时固定放最后一行
-    /// （负责人第 4 条：用户所在的省不在前五时固定放第五行）。`pinned` 不在排行里（那里没有人）时不加。
-    static func rows(_ ranking: [XinghuoRankRow], limit: Int, pinned: String?) -> [XinghuoRankRow] {
+    /// 卡片上列哪几行：前 `limit` 名；`pinned`（你所在的区 / 省、点中的那个）不在前几名时固定放在最后几行
+    /// （负责人第 4 条：用户所在的省不在前五时固定放第五行）。点中一个区时你那一行也要留着，所以可以钉几个。
+    /// 顶掉的是排在最后、又没被钉住的行；`pinned` 不在排行里（那里没有人）时不加。结果按名次排。
+    static func rows(_ ranking: [XinghuoRankRow], limit: Int, pinned: [String?]) -> [XinghuoRankRow] {
+        let codes = pinned.compactMap { $0 }
         var rows = Array(ranking.prefix(limit))
-        if let pinned, !rows.contains(where: { $0.area.adcode == pinned }),
-           let row = ranking.first(where: { $0.area.adcode == pinned }), !rows.isEmpty {
-            rows[rows.count - 1] = row
+        let missing = ranking.filter { row in codes.contains(row.area.adcode) && !rows.contains(row) }
+        for row in missing.prefix(limit) {
+            guard let victim = rows.lastIndex(where: { !codes.contains($0.area.adcode) }) else { break }
+            rows.remove(at: victim)
+            rows.append(row)
         }
-        return rows
+        // 按排行里的先后排（`ranking` 已按名次排好，并列时保持原顺序）。
+        return ranking.filter { rows.contains($0) }
     }
 
     /// 你在哪个区：手机坐标对区界做点在多边形内判断（负责人定：不要求后端加字段）。边界还没查到时为 nil。

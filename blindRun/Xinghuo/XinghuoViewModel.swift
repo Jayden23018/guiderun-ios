@@ -46,6 +46,10 @@ final class XinghuoViewModel: ObservableObject {
     /// 本市各区、全国各省的边界（高德，`XinghuoBoundaryService`）。查到一个多一个，地图逐个上色。
     @Published private(set) var cityBoundaries: [XinghuoBoundary] = []
     @Published private(set) var provinceBoundaries: [XinghuoBoundary] = []
+    /// 区界查齐了（不是一个个到的半截）。地图取景只在查齐后按区界算。
+    @Published private(set) var cityBoundariesComplete = false
+    /// 省界查齐了。半截失败（查到一半断网）时为 false，下次进页面重查。
+    private var provincesComplete = false
     /// `cityBoundaries` 属于哪座城市：快照换了城市（人走到别的城市）要重查。
     private var cityBoundaryCode: String?
     private var isLoadingProvinces = false
@@ -129,22 +133,28 @@ final class XinghuoViewModel: ObservableObject {
         if let code = snapshot?.city?.adcode, code != cityBoundaryCode {
             cityBoundaryCode = code
             cityBoundaries = []
+            cityBoundariesComplete = false
             do {
                 let found = try await provider.districts(ofCity: code) { [weak self] partial in
                     guard self?.cityBoundaryCode == code else { return }
                     self?.cityBoundaries = partial
                 }
-                if cityBoundaryCode == code { cityBoundaries = found }
+                if cityBoundaryCode == code {
+                    cityBoundaries = found
+                    cityBoundariesComplete = true
+                }
             } catch {
                 // 下次进页面再试。
                 if cityBoundaryCode == code { cityBoundaryCode = nil }
             }
         }
-        guard provinceBoundaries.isEmpty, !isLoadingProvinces, snapshot != nil else { return }
+        guard !provincesComplete, !isLoadingProvinces, snapshot != nil else { return }
         isLoadingProvinces = true
         defer { isLoadingProvinces = false }
+        // 失败时留着已经到的那几个省（比整张图空着有用），`provincesComplete` 不置位，下次进页面重查。
         if let found = try? await provider.provinces(onProgress: { [weak self] partial in self?.provinceBoundaries = partial }) {
             provinceBoundaries = found
+            provincesComplete = true
         }
     }
 

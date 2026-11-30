@@ -157,13 +157,13 @@ enum XinghuoCopy {
         return XinghuoCard(
             eyebrow: eyebrow,
             number: nil,
-            headline: topText(ranking.first, metric: metric) ?? nobodyText(city.name, metric: metric),
+            headline: topText(ranking.first, metric: metric) ?? nobodyText(city, metric: metric),
             detail: mineText(mine, in: city, metric: metric) ?? (lit == 0 && metric == .runners ? runnerThresholdText : nil),
             rope: nil,
             tiles: [],
             ranking: ranking.isEmpty ? nil : XinghuoCard.Ranking(
                 metric: metric,
-                rows: XinghuoChoropleth.rows(ranking, limit: XinghuoChoropleth.cityRows, pinned: selected ?? mine?.adcode),
+                rows: XinghuoChoropleth.rows(ranking, limit: XinghuoChoropleth.cityRows, pinned: [mine?.adcode, selected]),
                 maxCount: ranking[0].area.count(metric),
                 mine: mine?.adcode,
                 selected: selected
@@ -199,7 +199,7 @@ enum XinghuoCopy {
             tiles: [],
             ranking: provinces.isEmpty ? nil : XinghuoCard.Ranking(
                 metric: metric,
-                rows: XinghuoChoropleth.rows(provinces, limit: XinghuoChoropleth.nationRows, pinned: selected ?? mine),
+                rows: XinghuoChoropleth.rows(provinces, limit: XinghuoChoropleth.nationRows, pinned: [mine, selected]),
                 maxCount: provinces[0].area.count(metric),
                 mine: mine,
                 selected: selected
@@ -235,8 +235,9 @@ enum XinghuoCopy {
     }
 
     /// 右上角两个胶囊（「陪跑员 86」「跑者 23」）。
+    /// 数是 0 时只写「跑者」：本市的跑者不到 3 位时后端给 0（可能是一两位），不写、不念「跑者 0」。
     static func metricChip(_ metric: XinghuoMetric, count: Int) -> String {
-        "\(metric.noun) \(count.formatted(.number))"
+        count > 0 ? "\(metric.noun) \(count.formatted(.number))" : metric.noun
     }
 
     static func metricChipHint(_ metric: XinghuoMetric) -> String {
@@ -308,9 +309,12 @@ enum XinghuoCopy {
         top.map { "\($0.area.name)\(metric.noun)最多，\($0.area.count(metric)) 位" }
     }
 
-    /// 一个区都没有人时的大字。跑者是 0 时不说「还没有跑者」（见 `tally`）。
-    private static func nobodyText(_ city: String, metric: XinghuoMetric) -> String {
-        metric == .volunteers ? "\(city)还没有陪跑员" : "\(city)的跑者人数暂不显示"
+    /// 排行里一个区也没有时的大字。全市有人、只是分不到区（东莞这类不设区的城市，或后端归不到区）时说全市的数，
+    /// 不说「还没有」。跑者是 0 时不说「还没有跑者」（见 `tally`）。
+    private static func nobodyText(_ city: XinghuoSnapshot.City, metric: XinghuoMetric) -> String {
+        let count = metric == .volunteers ? city.volunteers : city.runners
+        if count > 0 { return "\(city.name)一共 \(count) 位\(metric.noun)" }
+        return metric == .volunteers ? "\(city.name)还没有陪跑员" : "\(city.name)的跑者人数暂不显示"
     }
 
     /// 「你在南山区，这里有 22 位陪跑员」。不知道你在哪个区时为 nil。
