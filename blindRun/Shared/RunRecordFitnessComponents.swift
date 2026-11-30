@@ -28,15 +28,15 @@ enum RunRecordFitness {
         apostrophe ? RunRecordText.pace(secondsPerKm) : RunRecordText.spokenDuration(secondsPerKm)
     }
 
-    /// 「2026年9月24日 05:10–05:32」。没有结束时间就只写开始。
+    /// 「2026年9月24日 5:10–5:32」。没有结束时间就只写开始。小时不补零，同全 App 的 `aidRunDisplayClock`（#849）。
     static func dateRange(start: Date?, end: Date?) -> String? {
         guard let start else { return nil }
-        let head = DateFormatter.aidRunDisplayDay.string(from: start) + " " + DateFormatter.aidRunDisplayClockPadded.string(from: start)
+        let head = DateFormatter.aidRunDisplayDay.string(from: start) + " " + DateFormatter.aidRunDisplayClock.string(from: start)
         guard let end, end > start else { return head }
-        return head + "–" + DateFormatter.aidRunDisplayClockPadded.string(from: end)
+        return head + "–" + DateFormatter.aidRunDisplayClock.string(from: end)
     }
 
-    /// 读屏版：「05:10到05:32」。
+    /// 读屏版：「5:10到5:32」。
     static func spokenDateRange(start: Date?, end: Date?) -> String? {
         dateRange(start: start, end: end)?.replacingOccurrences(of: "–", with: "到")
     }

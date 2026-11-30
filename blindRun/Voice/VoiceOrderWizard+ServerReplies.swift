@@ -27,6 +27,6 @@ extension VoiceOrderWizard {
     /// 现在只有真的超出契约区间才会发生，但发生了就必须说。
     static func durationClampNotice(spokenMinutes: Int, accepted: Int) -> String? {
         guard accepted != spokenMinutes else { return nil }
-        return "你说的是\(spokenMinutes)分钟，超出了可预约范围，本次按\(BlindBookingViewModel.durationText(forMinutes: accepted))预约。"
+        return "你说的是\(spokenMinutes)分钟，超出了可预约范围，本次按\(RunRecordHistoryViewModel.serviceDuration(Int64(accepted)))预约。"
     }
 }

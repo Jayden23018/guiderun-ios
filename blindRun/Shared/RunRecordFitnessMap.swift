@@ -244,28 +244,13 @@ struct RunRecordListMap: View {
     let points: [RunLatLng]?
     static let side: CGFloat = 88
     /// 起终点圆点以坐标为中心画，四边让出整个圆点再留几点空，整条路线都在 88pt 里（负责人 11-07 第二轮第 4 条）。
-    static let routeInsets = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+    static let routePadding: CGFloat = 16
 
     var body: some View {
         Group {
             if let points, RunRouteShape.hasExtent(points) {
-                let coordinates = points.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) }
-                MapViewWrapper(
-                    centerCoordinate: Self.center(of: coordinates),
-                    showsUserLocation: false,
-                    annotations: Self.endpoints(coordinates),
-                    polylines: [
-                        MapPolylineItem(id: "list-outline", coordinates: coordinates, isPrimary: true, routeStyle: .outline),
-                        // 单色「快」那一档：`fractions` 只有一个 0（同详情页没有配速采样时）。
-                        MapPolylineItem(id: "list-route", coordinates: coordinates, routeStyle: .pace(indexes: [], fractions: [0]))
-                    ],
-                    tracksUserLocation: false,
-                    animatesCenterChanges: false,
-                    fitEdgePadding: Self.routeInsets,
-                    isDecorative: true,
-                    mutedBasemap: true
-                )
-                .allowsHitTesting(false)
+                Self.map(points.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) })
+                    .allowsHitTesting(false)
             } else {
                 ZStack {
                     AppColors.secondaryBackground
@@ -280,12 +265,26 @@ struct RunRecordListMap: View {
         .accessibilityHidden(true)
     }
 
-    static func center(of coordinates: [CLLocationCoordinate2D]) -> CLLocationCoordinate2D {
-        let lats = coordinates.map(\.latitude)
-        let lngs = coordinates.map(\.longitude)
-        return CLLocationCoordinate2D(
-            latitude: ((lats.min() ?? 0) + (lats.max() ?? 0)) / 2,
-            longitude: ((lngs.min() ?? 0) + (lngs.max() ?? 0)) / 2
+    /// 地图本身。抽成静态函数是为了单测能直接读缩放级别和中心：UI 测试构建默认关地图，截图用例又不断言。
+    ///
+    /// 🔴 缩放级别按路线外框和 88pt 见方算好再传进去（`RouteMapFraming`，#1004）。两条折线都**不标** `isPrimary`，
+    /// 不走 `AMapContainer` 的自动取景：那套在小图上不生效，地图停在默认 15 级，只露出一段路线。
+    /// 地图尺寸是固定的 `side`，所以不用 `GeometryReader` 量。
+    static func map(_ coordinates: [CLLocationCoordinate2D]) -> MapViewWrapper {
+        MapViewWrapper(
+            centerCoordinate: RouteMapFraming.center(of: coordinates),
+            showsUserLocation: false,
+            annotations: endpoints(coordinates),
+            polylines: [
+                MapPolylineItem(id: "list-outline", coordinates: coordinates, routeStyle: .outline),
+                // 单色「快」那一档：`fractions` 只有一个 0（同详情页没有配速采样时）。
+                MapPolylineItem(id: "list-route", coordinates: coordinates, routeStyle: .pace(indexes: [], fractions: [0]))
+            ],
+            zoomLevel: RouteMapFraming.zoomLevel(fitting: coordinates, in: CGSize(width: side, height: side), padding: routePadding),
+            tracksUserLocation: false,
+            animatesCenterChanges: false,
+            isDecorative: true,
+            mutedBasemap: true
         )
     }
 
