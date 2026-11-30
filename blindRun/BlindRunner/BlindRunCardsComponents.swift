@@ -80,7 +80,7 @@ struct BlindRunHeroCard: View {
                 Text(stats?.distanceKilometersText ?? "0.00")
                     .flowFont(BlindRunCardsMetrics.distanceFont, monospacedDigit: true)
                     .tracking(FlowMetrics.runDistanceTracking)
-                    // 裁掉这个数字等于裁掉这一屏，宁可缩也不换行（同 `BlindActiveRunView`）。
+                    // 裁掉这个数字等于裁掉这一屏，宁可缩也不换行。
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 Text(BlindRunCardsCopy.distanceUnit)
@@ -127,7 +127,7 @@ struct BlindRunHeroCard: View {
         }
     }
 
-    /// 拿不到数据时说清是在获取，不念「杠杠」（同 `BlindActiveRunView.spokenLabel`）。
+    /// 拿不到数据时说清是在获取，不念「杠杠」。
     private var spoken: String {
         guard let stats, let distance = stats.distanceText else { return "里程、用时和配速正在获取" }
         return ["\(BlindRunCopy.distanceSpokenLabel) \(distance)",

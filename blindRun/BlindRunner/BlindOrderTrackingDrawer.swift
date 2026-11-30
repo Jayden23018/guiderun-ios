@@ -103,7 +103,7 @@ struct BlindOrderTrackingDrawer: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // 合成一个元素，念法写死（同 `BlindOrderFlowView.heroBody`）；identifier 沿用骨架的，UI 用例照样找得到。
+        // 合成一个元素，念法写死；identifier 沿用改版前骨架的，UI 用例照样找得到。
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(.isHeader)
@@ -224,7 +224,7 @@ struct BlindOrderTrackingDrawer: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // 没到点走 `.disabled()`，读屏念「变暗」；不在 action 里静默 return（同 `BlindOrderFlowView.arrivalCancelRow`）。
+        // 没到点走 `.disabled()`，读屏念「变暗」；不在 action 里静默 return（静默 return 在读屏里是双击后什么都不发生）。
         .disabled(!gate.isEnabled)
         // 不包 `.accessibilityElement(children: .ignore)`：那会合成新元素、丢掉按钮自带的「变暗」。
         .accessibilityLabel(label)

@@ -9,7 +9,7 @@ import SwiftUI
 // `BlindOrderTrackingLayoutTests`。
 
 extension RunOrderStatus {
-    /// 这一态走「上半屏地图 + 下半屏抽屉」（稿 ⑤–⑧）。其余态仍走 `BlindOrderFlowView`。
+    /// 这一态走出发起那几页（⑤ ⑥ 地图 + 抽屉，⑦ ⑧ v8 卡片页）。①–④ 走 `BlindOrderStage`，终态与未知态各有落点。
     ///
     /// 穷举 switch，理由同 `blindOrderFlowStep`：后端加状态时编译器逼一次决策。
     /// 四态必须走**同一个**视图分支 —— 地图实例在四态间不重建，状态切换只换抽屉
@@ -198,7 +198,7 @@ enum BlindOrderTrackingLayout {
 
 // MARK: - 主按钮的读屏提示
 
-/// 订单页两种外壳（`BlindOrderFlowView` 与 v7 的 `BlindOrderTrackingView`）共用，提示只写一份。
+/// 订单页 v7 地图页与 v8 卡片页的底栏共用，提示只写一份。
 extension BlindOrderFlowPresentation.PrimaryAction {
     /// `nil` = 这一档不加提示。`FlowActionButton` 走 `accessibilityHintIfPresent`，
     /// 传空串会**覆盖**掉自动合成的提示，所以不能拿 `""` 当「没有」。

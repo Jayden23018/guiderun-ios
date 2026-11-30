@@ -79,7 +79,9 @@ extension blindRunUITests {
         let home = app.descendants(matching: .any)["rootRoute.blindHome"].firstMatch
         XCTAssertTrue(home.waitForExistence(timeout: 12), "Hydration should commit the blind home route")
         XCTAssertFalse(app.descendants(matching: .any)["rootRoute.unauthenticated"].firstMatch.exists)
-        XCTAssertFalse(app.descendants(matching: .any)["rootRoute.blindProfile"].firstMatch.exists)
+        // 「没有资料页残影」：盲人资料引导路由 `rootRoute.blindProfile` 已随 #781 删除（盲人登录后直接进首页），
+        // 断一个不存在的 identifier 恒真、等于没写（#957）。还在的资料页路由只剩陪跑员那条，断它没被挂上。
+        XCTAssertFalse(app.descendants(matching: .any)["rootRoute.volunteerProfile"].firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any)["rootRoute.restoringAccount"].firstMatch.exists)
         XCTAssertTrue(
             app.descendants(matching: .any)["blindRunnerHomeStartBookingButton"].firstMatch.isHittable,

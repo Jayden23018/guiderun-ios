@@ -1,3 +1,5 @@
+// Combine 只为 `ObservableObject` / `@Published`（工程开了 MemberImportVisibility）。不做订阅。
+import Combine
 import CoreLocation
 import SwiftUI
 
@@ -104,6 +106,8 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
     var onTapBlank: (() -> Void)?
     /// 陪跑员请求结束、在等跑者确认安全时的确认卡（#902）。排在彩色卡前面，读屏从标题往下第一个就是它。
     var finishSafetyCard: BlindFinishSafetyCard?
+    /// ⑧ 副标题后半句「今天 7:02 – 7:44」（#970）。`nil` = 还没拿到或拿不到，副标题只写「和陈*一起」。
+    var finishedTimeRange: (display: String, spoken: String)?
     /// 彩色卡下面的卡片（已完成：路线、陪跑员、评价、本月累计）。
     @ViewBuilder let cards: () -> Cards
     /// 「刚才那一下的结果」、Mock 调试区。
@@ -140,14 +144,15 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
             meetSpot: nil
         ) ?? (isFinished ? BlindRunCardsCopy.finishedTitle : BlindRunCardsCopy.runningTitle)
         let freshness = isLocationFresh ? BlindRunCopy.locationFresh : BlindRunCopy.locationStale
-        // 定稿图：「和陈*一起 · ● 定位正常」一行。定位状态只在陪跑中有。
+        let times = isFinished ? finishedTimeRange : nil
+        // 定稿图：陪跑中「和陈*一起 · ● 定位正常」，已完成「和陈*一起 · 今天 7:02 – 7:44」。
         return RunCardsHeader(
             title: isFinished ? BlindRunCardsCopy.finishedTitle : BlindRunCardsCopy.runningTitle,
-            companion: BlindRunCardsCopy.companion(name: partnerName),
+            companion: BlindRunCardsCopy.companion(name: partnerName) + (times.map { " · \($0.display)" } ?? ""),
             isLocationFresh: isFinished ? nil : isLocationFresh
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isFinished ? spokenTitle : "\(spokenTitle)。\(freshness)")
+        .accessibilityLabel(isFinished ? spokenTitle + (times.map { "，\($0.spoken)" } ?? "") : "\(spokenTitle)。\(freshness)")
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("blindOrderFlowStatusCard")
     }
@@ -170,6 +175,29 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("blindOrderTrackingShareStatus")
+    }
+}
+
+// MARK: - ⑧ 副标题的时段
+
+/// ⑧ 副标题「今天 7:02 – 7:44」那一段（#970）。订单详情没有开跑 / 结束时刻，取跑后记录（`RunRecordServing.record(orderId:)`）。
+///
+/// 刚跑完那一刻跑后记录多半还在 `GENERATING`，清洗后的 `runStartedAt` / `runEndedAt` 这时是 null，
+/// 而 `service.startedAt`（进入 `IN_PROGRESS`）与 `service.completedAt` 照给 —— 所以各退一步用它们，
+/// 一次拉取就够，不轮询。开始一端与跑后详情页同一个取法（`RunnerRunRecordContent`）。
+/// 拉取失败静默：副标题退回「和陈*一起」，页面其余部分不受影响。
+@MainActor
+final class BlindRunFinishTimesModel: ObservableObject {
+    @Published private(set) var range: (display: String, spoken: String)?
+    private var loadedOrderId: Int64?
+
+    func load(orderId: Int64, runRecord: any RunRecordServing) async {
+        guard loadedOrderId != orderId, let record = try? await runRecord.record(orderId: orderId) else { return }
+        loadedOrderId = orderId
+        range = NotificationHistoryTime.range(
+            start: record.runStartedAt ?? record.service.startedAt,
+            end: record.runEndedAt ?? record.service.completedAt
+        )
     }
 }
 

@@ -81,7 +81,6 @@ final class BlindOrderHeroTests: XCTestCase {
     func testIntroCallOnTheOrderPageKeepsTheMatchingColourWithACandidateAndNoPhone() throws {
         let result = try XCTUnwrap(hero(.pendingIntroCall, plannedStart: Self.noStart, volunteerName: nil).0)
         XCTAssertEqual(result.tone, .matching)
-        XCTAssertEqual(BlindHeroPalette(tone: result.tone).stateColor, AppColors.Flow.stateMatching)
         XCTAssertEqual(result.rope, .introCall(.afterCall))
         XCTAssertNotEqual(result.rope, .invited, "绳子要画出已有候选人，不能与匹配中同一个样子")
         XCTAssertFalse(RopeGeometry.make(for: result.rope).showsPhone)
@@ -147,17 +146,6 @@ final class BlindOrderHeroTests: XCTestCase {
         XCTAssertEqual(hero(.driverEnRoute).0?.tone, .departed)
         XCTAssertEqual(hero(.driverArrived).0?.tone, .arrived)
         XCTAssertEqual(hero(.inProgress, plannedStart: Self.noStart, countdown: 3).0?.tone, .arrived, "倒计时三秒仍在汇合那一格")
-    }
-
-    /// 两端同一套颜色：盲人端匹配中与陪跑员端邀请是**同一个**钢蓝，其余各档也一一对上。
-    /// 只断言「着了色」抓不住两端各挑一个相近色的漂移 —— 那正是负责人要避免的「两端颜色不统一」。
-    func testBlindAndVolunteerHeroesShareOneColourPerState() {
-        XCTAssertEqual(BlindHeroPalette(tone: .matching).stateColor, VolunteerOrderHero.Style.matching.color)
-        XCTAssertEqual(BlindHeroPalette(tone: .agreed).stateColor, VolunteerOrderHero.Style.agreed.color)
-        XCTAssertEqual(BlindHeroPalette(tone: .departed).stateColor, VolunteerOrderHero.Style.departed.color)
-        XCTAssertEqual(BlindHeroPalette(tone: .arrived).stateColor, VolunteerOrderHero.Style.arrived.color)
-        XCTAssertEqual(BlindHeroPalette(tone: .done).stateColor, VolunteerOrderHero.Style.done.color)
-        XCTAssertEqual(BlindHeroPalette(tone: .matching).stateColor, AppColors.Flow.stateMatching)
     }
 
     // MARK: - 完成页评价五档

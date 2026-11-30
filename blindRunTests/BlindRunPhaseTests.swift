@@ -107,9 +107,8 @@ final class BlindRunPhaseTests: XCTestCase {
 
     /// 副标题是**空串**，而读屏标签不许因此多出一个句号。
     ///
-    /// 这条盯的是 `BlindOrderFlowView.statusAccessibilityLabel` 里那个 `filter`：
-    /// 漏掉它的写法（直接 `joined(separator: "。")`）会让 VoiceOver 在这一屏的
-    /// 第一个焦点上念出一次多余的停顿，而屏幕上看不出任何异常。
+    /// 这条盯的是合成读屏标签时那个 `filter`（原在改版前的骨架视图里，#948 删除后用例照样钉住拼法）：
+    /// 漏掉它的写法（直接 `joined(separator: "。")`）会让 VoiceOver 念出一次多余的停顿，而屏幕上看不出任何异常。
     func testRunningHasNoSubtitleSoTheSpokenLabelStaysClean() {
         let running = make(.inProgress)
         XCTAssertEqual(running.subtitle, "")

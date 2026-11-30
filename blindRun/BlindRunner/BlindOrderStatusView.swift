@@ -284,6 +284,7 @@ struct BlindOrderStatusView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @StateObject var viewModel = BlindOrderStatusViewModel()
     @StateObject var trackViewModel = CompletedTrackSummaryViewModel()
+    @StateObject var finishTimes = BlindRunFinishTimesModel() // ⑧ 副标题的时段（#970）
     @StateObject var shareViewModel = RunPlanLiveShareViewModel()
     /// 举报 / 不再匹配此人。入口在「···」，弹层挂在页面根上，结果一行在正文 footer（`CounterpartSafetyMenu`）。
     @StateObject var counterpartSafety = CounterpartBlockViewModel()
@@ -364,19 +365,11 @@ struct BlindOrderStatusView: View {
         )
     }
 
-    /// 这一刻是不是跑步中那一幕。底栏、导航栏与求助中心的三处分流都读它。
+    /// 这一刻是不是跑步中那一幕。求助中心的分流读它。
     private var isRunningPhase: Bool {
         flowPresentation?.phase.isRunning == true
     }
 
-    /// 这一刻是不是已完成那一幕（设计稿 ④）。
-    ///
-    /// **与 `isRunningPhase` 分开而不是合成一个「骨架折叠态」**：两者在导航栏上的结论
-    /// 正好相反 —— ④ 要有那枚「重复当前状态」（项目负责人 2026-09-16 决策 2 指明 ①②④），
-    /// ③ 收起。合成一个的直接后果是 ④ 丢掉它。
-    private var isFinishedPhase: Bool {
-        flowPresentation?.phase == .finished
-    }
 
     /// 副标题下方那行警示。**只在异常时非 nil。**
     ///
@@ -418,44 +411,10 @@ struct BlindOrderStatusView: View {
                 standardRepeatStatusArea
             }
         }
-        // 「重复当前状态」在骨架态放**导航栏右侧**。
-        //
-        // 设计稿的导航栏只规定了返回 + 标题，右侧是空的 —— 所以这枚图标零设计冲突，
-        // 且与首页那枚（问候行右侧）是同一个模式，两页位置可类比。
-        //
-        // 🔴 它不是可选项：skill `aidrun-a11y-voice` 要求每个关键盲人页面都有它，
-        // 理由是系统的 Speak Screen 读不到一次性的 `announcement` —— 没有它，
-        // 盲人错过一次状态播报就再也拿不回来。**可以降视觉权重，但不能删。**
-        //
-        // ⚠️ 必须是**可见按钮**，不许做成 accessibility custom action：后者不开读屏的
-        // 低视力用户够不到，且 `XCUIElement.tap()` 注入物理触摸、不经过 accessibility
-        // action，等于这条硬规则没有任何机器守卫（记忆
-        // `xcuitest-cannot-invoke-accessibility-actions`）。
-        //
-        // 🚩 **跑步中那一幕它收起**（项目负责人 2026-09-16 决策 2）：那一屏的主按钮就是
-        // 「播报当前数据」，按下去调的是同一个 `repeatStatus()`。两枚按钮播同一段话，
-        // 对看不见屏幕的人只是多一次误触面 —— 而这一条不违反上面那句「不能删」：
-        // 功能没有消失，只是换了一个**更大、位置固定**的载体。
+        // 「重复当前状态」：v7 各页在自带顶栏里（`BlindOrderTopBar.repeatButton`），只读退路在底栏
+        // （`standardRepeatStatusArea`）。改版前四步骨架在系统导航栏右侧另有一枚，骨架删掉后它走不到，
+        // 2026-11-30 一并删除（#948 / #957）。
         .toolbar {
-            if usesFlowSkeleton && !isRunningPhase && !usesV7Chrome {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        viewModel.repeatStatus()
-                    } label: {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundColor(AppColors.Flow.accent)
-                            // 工具栏按钮的系统触达区约 44pt，低于盲人端 64pt 下限。
-                            // `contentShape` 把命中区撑到 64 而不改变视觉尺寸 ——
-                            // 直接 `.frame(width:64)` 会把图标顶出导航栏。
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle().size(width: 64, height: 64))
-                    }
-                    .accessibilityLabel("重复当前状态")
-                    .accessibilityHint("点击后重新播报当前订单状态")
-                    .accessibilityIdentifier("blindOrderFlowRepeatStatusButton")
-                }
-            }
             // 用系统导航栏的那几态（只读退路）：举报 / 不再匹配收在这里的「···」。
             if !usesV7Chrome && counterpartSafetyTarget != nil {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -729,6 +688,7 @@ struct BlindOrderStatusView: View {
             // 这一次是不限时的（它只喂屏幕，不挡播报）。终值那次限时到点时，
             // ④ 那张卡的三个数字由它兜底 —— 否则卡片顶着 `--`。
             viewModel.adoptCompletedTrackStats(trackViewModel.track?.blindStats)
+            await finishTimes.load(orderId: orderId, runRecord: appState.runRecord)
             // 🔴 **这里刻意不再播轨迹总结。** 它曾经是完成那一刻的**第二句**，而两句同档 ⇒
             // 后到的把先到的从半句切断（记忆 `later-speak-silently-cuts-the-earlier-one`），
             // 用户听到的是「服务已完」+「本次路线 5.20 公里…」。

@@ -67,6 +67,21 @@ enum NotificationHistoryTime {
         return "\(parts.dayWord)\(separator)\(period(hour: parts.hour)) \(hour12(parts.hour)) 点\(minuteWord(parts.minute))"
     }
 
+    /// 一段时间的写法（跑完页副标题，#970）：屏幕「今天 7:02 – 7:44」，读屏「今天上午 7 点 2 分到上午 7 点 44 分」。
+    /// 日子与钟点同 `display` / `spoken`（北京时间日历），只是钟点不补零（定稿图 `blind-run-finish-v8-20261112/c-revised.png`）。
+    /// `end` 解析不出、或不晚于 `start` 时只写开始那一刻；`start` 解析不出 ⇒ `nil`。
+    static func range(start: String?, end: String?, now: Date = Date()) -> (display: String, spoken: String)? {
+        guard let head = Parts(sentAt: start, now: now), let spokenHead = spoken(sentAt: start, now: now) else { return nil }
+        let headText = "\(head.dayWord) \(head.hour):\(String(format: "%02d", head.minute))"
+        guard let startDate = start?.backendTimestamp, let endDate = end?.backendTimestamp, endDate > startDate,
+              let tail = Parts(sentAt: end, now: now) else {
+            return (headText, spokenHead)
+        }
+        let tailText = "\(tail.hour):\(String(format: "%02d", tail.minute))"
+        let tailSpoken = "\(period(hour: tail.hour)) \(hour12(tail.hour)) 点\(minuteWord(tail.minute))"
+        return ("\(headText) – \(tailText)", "\(spokenHead)到\(tailSpoken)")
+    }
+
     // MARK: 内部
 
     private struct Parts {
