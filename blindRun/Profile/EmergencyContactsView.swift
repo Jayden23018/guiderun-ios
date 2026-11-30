@@ -339,81 +339,104 @@ struct EmergencyContactsView: View {
     @State private var editingTarget: EmergencyContactEditTarget?
     @State private var showContactPicker = false
 
+    /// 🔴 **常驻 `ScrollView` + `VStack` + `GroupedCard`，不是 `List`**（#756）。`List` 是懒加载的：
+    /// 分成「主联系人 / 其他联系人」两组后，真机整页审计 `.dynamicType` 放大字号重排，挤出屏幕的
+    /// 「其他联系人」组标题和「手动输入」行不渲染，被判「改不了字号」，而最大字号那条用例里字明明放大了。
+    /// 空闲时间页（#466）同一种换法真机转绿。别换回 `List`。
     var body: some View {
-        List {
-            Section {
-                Text(viewModel.listSummary)
-                    .font(AppFonts.body())
-                    .foregroundColor(AppColors.textPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, AppSpacing.xSmall)
-                    .accessibilityLabel(viewModel.listSummary)
-
-                // 成功提示跟着概览走：它俩说的是同一件事（当前状态），排在页首才有机会被看见。
-                if let statusMessage = viewModel.statusMessage {
-                    Label(statusMessage, systemImage: "checkmark.circle.fill")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                GroupedCard {
+                    Text(viewModel.listSummary)
                         .font(AppFonts.body())
-                        .foregroundColor(AppColors.success)
+                        .foregroundColor(AppColors.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityLabel(statusMessage)
+                        .padding(.vertical, AppSpacing.medium)
+                        .padding(.horizontal, GroupedCardMetrics.rowHorizontalPadding)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel(viewModel.listSummary)
+
+                    // 成功提示跟着概览走：它俩说的是同一件事（当前状态），排在页首才有机会被看见。
+                    if let statusMessage = viewModel.statusMessage {
+                        Label(statusMessage, systemImage: "checkmark.circle.fill")
+                            .font(AppFonts.body())
+                            .foregroundColor(AppColors.success)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, GroupedCardMetrics.rowHorizontalPadding)
+                            .padding(.bottom, AppSpacing.medium)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityLabel(statusMessage)
+                    }
+
+                    GroupedCardDivider()
+                    Button {
+                        viewModel.repeatStatus()
+                    } label: {
+                        cardRowLabel(EmergencyContactActionRowLabel(
+                            title: "重复当前状态",
+                            systemImage: "speaker.wave.2.fill",
+                            tint: AppColors.primary,
+                            isEnabled: true
+                        ))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("重复当前状态")
+                    .accessibilityHint("再次朗读紧急联系人数量和主联系人")
                 }
 
-                Button {
-                    viewModel.repeatStatus()
-                } label: {
-                    EmergencyContactActionRowLabel(
-                        title: "重复当前状态",
-                        systemImage: "speaker.wave.2.fill",
-                        tint: AppColors.primary,
-                        isEnabled: true
-                    )
-                }
-                .accessibilityLabel("重复当前状态")
-                .accessibilityHint("再次朗读紧急联系人数量和主联系人")
-            }
-
-            if let primary = viewModel.primaryContact {
-                // 主联系人单独一组 + 实心头像（负责人 2026-11-05 选的折中，#746）。组标题已经说了它是谁，行里不再写字。
-                // 没有唯一主联系人（加载中、空列表、后端数据异常）时走下面的单组写法，联系人一个不漏。
-                Section {
-                    contactRow(primary)
-                } header: {
-                    groupHeader("主联系人")
-                }
-                Section {
-                    ForEach(viewModel.contacts.filter { $0.id != primary.id }) { contact in
-                        contactRow(contact)
+                if let primary = viewModel.primaryContact {
+                    // 主联系人单独一组 + 实心头像（负责人 2026-11-05 选的折中，#746）。组标题已经说了它是谁，行里不再写字。
+                    // 没有唯一主联系人（加载中、空列表、后端数据异常）时走下面的单组写法，联系人一个不漏。
+                    VStack(alignment: .leading, spacing: 8) {
+                        GroupedCardHeader(text: "主联系人")
+                        GroupedCard { contactRow(primary) }
                     }
-                    addRows
-                } header: {
-                    groupHeader("其他联系人")
-                } footer: {
-                    addLimitFooter
-                }
-            } else {
-                Section {
-                    if viewModel.contacts.isEmpty {
-                        RemoteContent(viewModel.listState, loadingLabel: "正在加载紧急联系人",
-                                      failureIdentifier: "emergencyContactsRetryButton",
-                                      retry: { Task { await viewModel.load() } }) { _ in
-                            Text("还没有紧急联系人，请至少添加一位。")
-                                .accessibilityLabel("还没有紧急联系人，请至少添加一位")
+                    VStack(alignment: .leading, spacing: 8) {
+                        GroupedCardHeader(text: "其他联系人")
+                        GroupedCard {
+                            ForEach(viewModel.contacts.filter { $0.id != primary.id }) { contact in
+                                contactRow(contact)
+                                GroupedCardDivider()
+                            }
+                            addRows
                         }
-                    } else {
-                        ForEach(viewModel.contacts) { contact in
-                            contactRow(contact)
-                        }
+                        addLimitFooter
                     }
-                    // 照医疗急救卡：添加行是联系人这一组的最后几行，不另起一组（也就少一个组标题要念）。
-                    addRows
-                } header: {
-                    groupHeader("紧急联系人（\(viewModel.contactCount) / \(EmergencyContactRules.maxCount)）\u{202F}") // 全角「）」后补窄空格防判截断
-                } footer: {
-                    addLimitFooter
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        GroupedCardHeader(text: "紧急联系人（\(viewModel.contactCount) / \(EmergencyContactRules.maxCount)）\u{202F}") // 全角「）」后补窄空格防判截断
+                        GroupedCard {
+                            if viewModel.contacts.isEmpty {
+                                RemoteContent(viewModel.listState, loadingLabel: "正在加载紧急联系人",
+                                              failureIdentifier: "emergencyContactsRetryButton",
+                                              retry: { Task { await viewModel.load() } }) { _ in
+                                    Text("还没有紧急联系人，请至少添加一位。")
+                                        .accessibilityLabel("还没有紧急联系人，请至少添加一位")
+                                }
+                                .padding(.horizontal, GroupedCardMetrics.rowHorizontalPadding)
+                                .padding(.vertical, AppSpacing.medium)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                GroupedCardDivider()
+                            } else {
+                                ForEach(viewModel.contacts) { contact in
+                                    contactRow(contact)
+                                    GroupedCardDivider()
+                                }
+                            }
+                            // 照医疗急救卡：添加行是联系人这一组的最后几行，不另起一组（也就少一个组标题要念）。
+                            addRows
+                        }
+                        addLimitFooter
+                    }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .readableContentColumn()
         }
-        .listStyle(.insetGrouped)
+        .background(AppColors.Flow.page.ignoresSafeArea())
         .navigationTitle("紧急联系人")
         .refreshable {
             await viewModel.load()
@@ -443,13 +466,14 @@ struct EmergencyContactsView: View {
         Button {
             showContactPicker = true
         } label: {
-            EmergencyContactActionRowLabel(
+            cardRowLabel(EmergencyContactActionRowLabel(
                 title: "从通讯录添加",
                 systemImage: "plus.circle.fill",
                 tint: AppColors.success,
                 isEnabled: canStartAdding
-            )
+            ))
         }
+        .buttonStyle(.plain)
         .disabled(!canStartAdding)
         .accessibilityLabel("从通讯录添加紧急联系人")
         .accessibilityHint(
@@ -466,25 +490,30 @@ struct EmergencyContactsView: View {
             .accessibilityHidden(true)
         )
 
+        GroupedCardDivider()
         Button {
             editingTarget = .new
         } label: {
-            EmergencyContactActionRowLabel(
+            cardRowLabel(EmergencyContactActionRowLabel(
                 title: "手动输入",
                 systemImage: "keyboard",
                 tint: AppColors.primary,
                 isEnabled: canStartAdding
-            )
+            ))
         }
+        .buttonStyle(.plain)
         .disabled(!canStartAdding)
         .accessibilityLabel("手动输入新增紧急联系人")
         .accessibilityHint(viewModel.addBlockedReason ?? "填写姓名和手机号后添加")
         .accessibilityIdentifier("emergencyContactAddManually")
     }
 
-    /// 默认灰只有约 3.3:1，组标题统一压成 `textSecondary`。
-    private func groupHeader(_ title: String) -> some View {
-        Text(title).foregroundColor(AppColors.textSecondary)
+    /// 卡片里一行的左右留白放进按钮标签里：放在按钮外面，两侧各 16pt 点不到
+    /// （记忆 `button-frame-outside-label-does-not-grow-hit-area`）。
+    private func cardRowLabel<Content: View>(_ content: Content) -> some View {
+        content
+            .padding(.horizontal, GroupedCardMetrics.rowHorizontalPadding)
+            .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -494,6 +523,7 @@ struct EmergencyContactsView: View {
                 .font(AppFonts.body())
                 .foregroundColor(AppColors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, GroupedCardMetrics.rowHorizontalPadding)
                 .accessibilityLabel(addBlockedReason)
         }
     }
@@ -547,8 +577,9 @@ struct EmergencyContactsView: View {
         Button {
             editingTarget = .existing(contact)
         } label: {
-            EmergencyContactRowLabel(contact: contact)
+            cardRowLabel(EmergencyContactRowLabel(contact: contact))
         }
+        .buttonStyle(.plain)
         .disabled(viewModel.isMutating)
         .accessibilityLabel(viewModel.accessibilityLabel(for: contact))
         .accessibilityHint(contact.isPrimary == true ? "修改资料或删除" : "修改资料、设为主联系人或删除")
