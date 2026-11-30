@@ -269,39 +269,34 @@ extension XinghuoScene {
         drawLegend(tones: tones, empty: empty, in: context)
     }
 
-    /// 区名（和人数）、省名。人多的先占位，压到已经写了的就不写（你所在的和点中的照写）。
+    /// 区名（和人数）、省名。摆放规则在 `XinghuoLabelLayout.place`（纯计算，单测覆盖）。
     private func drawRegionLabels(_ regions: [Region], writesCounts: Bool, avoiding avoid: CGRect?, in context: GraphicsContext) {
         let ink = Self.color(pick(AppColors.Xinghuo.regionLabelTone))
         let faint = Self.color(pick(AppColors.Xinghuo.emptyLabelTone))
-        let ordered = regions.sorted { lhs, rhs in
-            let a = lhs.code == selected || lhs.code == mineDistrict || lhs.code == mineProvince
-            let b = rhs.code == selected || rhs.code == mineDistrict || rhs.code == mineProvince
-            return a != b ? a : lhs.count > rhs.count
+        let bound = CGSize(width: 300, height: 100)
+        func name(_ region: Region) -> (Color) -> Text {
+            { Text(region.name).font(.caption.weight(region.tier == 0 ? .regular : .semibold)).foregroundColor($0) }
         }
-        var taken: [CGRect] = []
-        for region in ordered {
-            let isEmpty = region.tier == 0
-            let name: (Color) -> Text = { Text(region.name).font(.caption.weight(isEmpty ? .regular : .semibold)).foregroundColor($0) }
-            let count: ((Color) -> Text)? = writesCounts && region.count > 0
-                ? { Text(region.count.formatted(.number)).font(.subheadline.weight(.heavy)).foregroundColor($0) } : nil
-            let nameSize = context.resolve(name(ink)).measure(in: CGSize(width: 300, height: 100))
-            let countSize = count.map { context.resolve($0(ink)).measure(in: CGSize(width: 300, height: 100)) } ?? .zero
-            let height = nameSize.height + countSize.height
-            var rect = CGRect(x: region.label.x - max(nameSize.width, countSize.width) / 2, y: region.label.y - height / 2,
-                              width: max(nameSize.width, countSize.width), height: height)
-            let forced = region.code == selected || region.code == mineDistrict || region.code == mineProvince
-            // 压到「你」：你所在的、点中的挪到点的上面照写，其余不写。
-            if let avoid, rect.intersects(avoid) {
-                guard forced else { continue }
-                rect.origin.y = avoid.minY - height - 2
+        func count(_ region: Region) -> (Color) -> Text {
+            { Text(region.count.formatted(.number)).font(.subheadline.weight(.heavy)).foregroundColor($0) }
+        }
+        let items = regions.map { region in
+            XinghuoLabelLayout.Item(
+                code: region.code, count: region.count, anchor: region.label,
+                isForced: region.code == selected || region.code == mineDistrict || region.code == mineProvince,
+                nameSize: context.resolve(name(region)(ink)).measure(in: bound),
+                countSize: writesCounts && region.count > 0 ? context.resolve(count(region)(ink)).measure(in: bound) : .zero,
+                bounds: region.path.boundingRect
+            )
+        }
+        let byCode = Dictionary(regions.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
+        for placed in XinghuoLabelLayout.place(items, avoiding: avoid) {
+            guard let region = byCode[placed.code] else { continue }
+            if let namePoint = placed.namePoint {
+                drawHaloText(name(region), color: region.tier == 0 ? faint : ink, at: namePoint, anchor: .center, in: context)
             }
-            guard forced || !taken.contains(where: { $0.intersects(rect.insetBy(dx: -2, dy: -1)) }) else { continue }
-            taken.append(rect)
-            drawHaloText(name, color: isEmpty ? faint : ink,
-                         at: CGPoint(x: rect.midX, y: rect.minY + nameSize.height / 2), anchor: .center, in: context)
-            if let count {
-                drawHaloText(count, color: ink,
-                             at: CGPoint(x: rect.midX, y: rect.maxY - countSize.height / 2), anchor: .center, in: context)
+            if let countPoint = placed.countPoint {
+                drawHaloText(count(region), color: ink, at: countPoint, anchor: .center, in: context)
             }
         }
     }
@@ -339,8 +334,9 @@ extension XinghuoScene {
     static func cityRegions(_ boundaries: [XinghuoBoundary], city: XinghuoSnapshot.City, metric: XinghuoMetric,
                             projection: XinghuoMercatorProjection) -> [Region] {
         var totals = Dictionary(XinghuoChoropleth.districts(city).map { ($0.adcode, $0) }, uniquingKeysWith: { first, _ in first })
-        // 不设区的城市整块是一个边界，编码就是城市自己的：按全市的数上色。
-        if totals[city.adcode] == nil {
+        // 不设区的城市整块是一个边界，编码就是城市自己的：按全市的数上色。只在区界里真有这一块时才加，
+        // 否则全市总数会被当成一个「区」参与取最大值，各区都被压到最浅几档（2026-11-30 调度会话验收发现）。
+        if totals[city.adcode] == nil, boundaries.contains(where: { $0.adcode == city.adcode }) {
             totals[city.adcode] = XinghuoAreaTotal(adcode: city.adcode, name: city.name, volunteers: city.volunteers, runners: city.runners)
         }
         return regions(boundaries, code: { $0.adcode }, totals: totals, metric: metric, projection: projection) { region, _ in

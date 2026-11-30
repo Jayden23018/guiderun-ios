@@ -45,6 +45,29 @@ final class XinghuoCameraTests: XCTestCase {
         XCTAssertTrue(regions.allSatisfy { !$0.path.isEmpty && !$0.name.isEmpty })
     }
 
+    /// 分档的最大值是各区里最多的那个（南山 22），不是全市总数（86）。全市总数只给不设区、整座城市一块边界的城市用。
+    /// 2026-11-30 调度会话验收时发现：全市总数被当成一个「区」并进来，南山只到 2 档，其余全是最浅一档。
+    func testCityTiersUseTheBusiestDistrictNotTheCityTotal() throws {
+        let city = try XCTUnwrap(XinghuoSnapshot.sample(.medium, around: nanshan).city)
+        let projection = XinghuoMercatorProjection.fitting(cityBounds, in: visible)
+        let tiers = Dictionary(uniqueKeysWithValues: XinghuoScene.cityRegions(Self.cityGrid, city: city, metric: .volunteers,
+                                                                              projection: projection).map { ($0.code, $0.tier) })
+        XCTAssertEqual(tiers["440305"], 4, "南山 22 是最多的，该是最深一档")
+        XCTAssertEqual(tiers["440304"], 3, "福田 16：ceil(16/22×4) = 3")
+        XCTAssertEqual(tiers["440311"], 1, "光明 3：ceil(3/22×4) = 1")
+    }
+
+    /// 不设区的城市（东莞）：区界只有城市自己一块，按全市的数上色。
+    func testACityWithoutDistrictsIsColouredByTheCityTotal() {
+        let whole = XinghuoBoundary(adcode: "441900", name: "东莞市", centerLat: 23.0, centerLng: 113.75,
+                                    rings: [[113.5, 22.7, 114.2, 22.7, 114.2, 23.2, 113.5, 23.2]])
+        let city = XinghuoSnapshot.City(name: "东莞", adcode: "441900", volunteers: 7, runners: 0, rankInNation: 5, districts: [])
+        let projection = XinghuoMercatorProjection.fitting(XinghuoBounds(minLng: 113.5, maxLng: 114.2, minLat: 22.7, maxLat: 23.2), in: visible)
+        let regions = XinghuoScene.cityRegions([whole], city: city, metric: .volunteers, projection: projection)
+        XCTAssertEqual(regions.map(\.tier), [4])
+        XCTAssertEqual(regions.map(\.count), [7])
+    }
+
     /// 全国只有三座城市有人：34 个省级区都画，只有这三座城市所在的省上色。
     func testEveryProvinceIsDrawnWhenOnlyThreeCitiesHavePeople() {
         let snapshot = XinghuoSnapshot.sampleFewPlaces(around: nanshan)
