@@ -128,7 +128,8 @@ extension AccessibilityAuditTests {
         XCTAssertTrue(card.isHittable, "存上的那张卡被挡住了")
         XCTAssertTrue((card.value as? String ?? "").hasPrefix("已保存：搀扶"), "卡片读屏值没换成「已保存」")
         keepOnboardingScreenshot("profile-choice-saved")
-        try audit(app)
+        // 资料页是 inline 标题的二级页，滚到存上的卡后，上面几张卡压在导航栏后面（#676，11-30 真机元素截图里只有栏底色和栏标题）。
+        try audit(app, contentScrolledUnderNavigationBar: true)
     }
 
     /// B-10：姓名框键盘上方有「下一项」。#807 起手动新增页只剩姓名、手机号，「从通讯录选择」在列表页，不在这里。

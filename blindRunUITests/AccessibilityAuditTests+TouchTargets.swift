@@ -19,7 +19,8 @@ extension AccessibilityAuditTests {
         assertBlindTouchTarget(escort, name: "陪跑方式")
         XCTAssertFalse((escort.value as? String ?? "").isEmpty, "读屏没念卡片状态")
         attachScreenshot(app, name: "blind-profile-tether")
-        try audit(app)
+        // 滚到「陪跑方式」后，视力卡压在导航栏后面（#676，11-30 真机元素截图里是栏标题的黑字）。
+        try audit(app, contentScrolledUnderNavigationBar: true)
 
         let contactsRow = navigationRow(app, labelBeginsWith: "管理紧急联系人")
         XCTAssertTrue(swipeUntilHittable(contactsRow, in: app), "资料页没有「管理紧急联系人」")
