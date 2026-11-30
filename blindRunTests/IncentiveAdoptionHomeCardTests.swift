@@ -43,7 +43,7 @@ final class IncentiveAdoptionHomeCardTests: XCTestCase {
         XCTAssertNotEqual(newcomer.hero, .partners(count: 0))
         XCTAssertEqual(
             newcomer.hero,
-            .badgeProgress(current: 7, target: 10, suffix: "小时", badgeName: "服务 10 小时")
+            .badgeProgress(current: "7", target: "10", suffix: "小时", badgeName: "服务 10 小时")
         )
         // 已经当了主角就不再重复画 —— 同一个数出现两次，读屏用户会听两遍。
         XCTAssertFalse(newcomer.showsBadgeRow)

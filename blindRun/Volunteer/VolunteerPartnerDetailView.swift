@@ -36,8 +36,8 @@ struct VolunteerPartnerRowView: View {
     @ViewBuilder
     private var detailLine: some View {
         if !row.hasOptedOut, let streak = row.streak {
-            (Text(Image(systemName: "flame.fill")).foregroundColor(VolunteerSecondaryTint.streak)
-                + Text(" 连续 \(streak.currentWeeks) 周").foregroundColor(VolunteerSecondaryTint.streak).fontWeight(.semibold)
+            (Text(Image(systemName: "flame.fill")).foregroundColor(AppColors.VolunteerHome.streakOrange)
+                + Text(" 连续 \(streak.currentWeeks) 周").foregroundColor(AppColors.VolunteerHome.streakOrange).fontWeight(.semibold)
                 + Text(" · \(PartnerStreakCopy.volunteerBestText(streak))").foregroundColor(AppColors.textSecondary))
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)
@@ -52,7 +52,7 @@ struct VolunteerPartnerRowView: View {
     /// 头像底色轮换，只为把相邻两人分开；已退出的人一律灰。颜色不承载信息（第二行字在说）。
     private var avatarTint: Color {
         if row.hasOptedOut { return AppColors.textSecondary }
-        let palette = [VolunteerSecondaryTint.blue, VolunteerSecondaryTint.duration, AppColors.Flow.statePaused]
+        let palette = [AppColors.primary, AppColors.VolunteerHome.durationTeal, AppColors.Flow.statePaused]
         return palette[index % palette.count]
     }
 }
@@ -236,7 +236,7 @@ private struct VolunteerPartnerStreakCard: View {
                 VolunteerSecondaryCardHeader(
                     title: PartnerStreakCopy.streakCardTitle,
                     symbol: .system("flame.fill"),
-                    tint: VolunteerSecondaryTint.streak
+                    tint: AppColors.VolunteerHome.streakOrange
                 )
                 VolunteerValueText(parts: [("\(streak.currentWeeks)", PartnerStreakCopy.streakWeeksUnit)])
                 Text(PartnerStreakCopy.detailStreakProgress(streak))
@@ -273,7 +273,7 @@ private struct VolunteerPartnerStreakCard: View {
                             if index < cells.lit {
                                 // 点亮的格子从左往右长出来（`progress` 0 → 1）。
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(VolunteerSecondaryTint.streak)
+                                    .fill(AppColors.VolunteerHome.streakOrange)
                                     .scaleEffect(x: progress, y: 1, anchor: .leading)
                             }
                         }

@@ -26,7 +26,7 @@ struct VolunteerServiceDurationCard: View {
                     VolunteerSecondaryCardHeader(
                         title: VolunteerSecondaryPagesCopy.durationTitle,
                         symbol: .system("clock.fill"),
-                        tint: VolunteerSecondaryTint.duration,
+                        tint: AppColors.VolunteerHome.durationTeal,
                         meta: chartMonths == nil ? nil : VolunteerSecondaryPagesCopy.durationRange
                     )
                     VolunteerValueText(
@@ -111,7 +111,7 @@ private struct VolunteerServiceBarChart: View {
         return VStack {
             Spacer(minLength: 0)
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(isCurrent ? VolunteerSecondaryTint.duration : VolunteerSecondaryTint.duration.opacity(0.25))
+                .fill(isCurrent ? AppColors.VolunteerHome.durationTeal : AppColors.VolunteerHome.durationTeal.opacity(0.25))
                 // 没读到的月份不画柱子（高度 0），不当 0 也不编数。
                 .frame(height: month.minutes == nil ? 0 : max(2, chartHeight * 0.82 * fraction * progress))
         }
@@ -150,7 +150,7 @@ struct VolunteerServiceHighlightCard: View {
                     VolunteerSecondaryCardHeader(
                         title: VolunteerSecondaryPagesCopy.durationTitle,
                         symbol: .system("clock.fill"),
-                        tint: VolunteerSecondaryTint.duration
+                        tint: AppColors.VolunteerHome.durationTeal
                     )
                     Text(sentence)
                         .font(AppFonts.body().weight(.semibold))
@@ -161,8 +161,8 @@ struct VolunteerServiceHighlightCard: View {
                         minutes: current,
                         label: "\(currentMonth.month) 月",
                         fraction: Double(current) / top,
-                        fill: VolunteerSecondaryTint.duration,
-                        ink: VolunteerSecondaryTint.onDuration
+                        fill: AppColors.VolunteerHome.durationTeal,
+                        ink: AppColors.VolunteerHome.onDurationTeal
                     )
                     row(
                         minutes: average,
@@ -250,7 +250,7 @@ struct VolunteerStarRingCard: View {
                 VolunteerSecondaryCardHeader(
                     title: VolunteerAchievementsCopy.starSectionTitle,
                     symbol: .system("sparkle"),
-                    tint: VolunteerSecondaryTint.blue,
+                    tint: AppColors.primary,
                     meta: VolunteerSecondaryPagesCopy.starStandard
                 )
                 if dynamicTypeSize.isAccessibilitySize {
@@ -278,7 +278,7 @@ struct VolunteerStarRingCard: View {
                     .stroke(AppColors.Flow.progressTrack, lineWidth: ringSize * 0.13)
                 Circle()
                     .trim(from: 0, to: VolunteerStarProgressCard.progress(level) * progress)
-                    .stroke(VolunteerSecondaryTint.blue, style: StrokeStyle(lineWidth: ringSize * 0.13, lineCap: .round))
+                    .stroke(AppColors.primary, style: StrokeStyle(lineWidth: ringSize * 0.13, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
                     Text("\(hours)")

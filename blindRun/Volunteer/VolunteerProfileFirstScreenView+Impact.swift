@@ -223,46 +223,58 @@ extension VolunteerProfileFirstScreen {
         }
     }
 
-    @ViewBuilder
+    /// 三种卡都可点（#701）：有连续周数的去「连续陪跑」跑步数据页（#710），
+    /// 退成「固定搭档 N 位」的去固定搭档页，评分去评分页。
     func halfCard(_ card: VolunteerHomeHalfCard) -> some View {
-        if card.hasDestination {
-            // 有连续周数的卡去「连续陪跑」跑步数据页（#710）；退成「固定搭档 N 位」的卡仍去固定搭档页。
-            NavigationLink {
-                halfCardDestination(card)
-            } label: {
-                halfCardBody(card)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(card.spoken)
-            .accessibilityHint(card.kind == .streak ? VolunteerRunDataCopy.homeCardHint : VolunteerProfileCopy.partnersCardHint)
-            .accessibilityIdentifier("volunteerHomeHalfCard.\(card.kind)")
-        } else {
+        NavigationLink {
+            halfCardDestination(card)
+        } label: {
             halfCardBody(card)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(card.spoken)
-                .accessibilityIdentifier("volunteerHomeHalfCard.\(card.kind)")
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(card.spoken)
+        .accessibilityHint(Self.halfCardHint(card.kind))
+        .accessibilityIdentifier("volunteerHomeHalfCard.\(card.kind)")
+    }
+
+    private static func halfCardHint(_ kind: VolunteerHomeHalfCard.Kind) -> String {
+        switch kind {
+        case .streak: return VolunteerRunDataCopy.homeCardHint
+        case .partners: return VolunteerProfileCopy.partnersCardHint
+        case .rating: return VolunteerProfileCopy.ratingCardHint
         }
     }
 
     /// 🔴 火花、姓名、周号都从**生成这张卡的同一份摘要**里取，原样交给数据页 ——
     /// 数据页不重拉火花，否则两次请求之间数据变了，结论卡会和刚点的卡说两个人。
+    /// 评分页同理：平均分用生成这张卡的那份成就，不重拉。
     @ViewBuilder
     private func halfCardDestination(_ card: VolunteerHomeHalfCard) -> some View {
-        if card.kind == .streak,
-           let summary = incentive.summary,
-           let streak = summary.streak,
-           let achievements = summary.achievements {
-            VolunteerRunDataView(
-                streak: VolunteerRunDataStreak(
-                    display: streak,
-                    partnerName: summary.streakPartnerName,
-                    lastCreditedWeek: summary.streakLastCreditedWeek
-                ),
-                achievements: achievements,
-                favoritedByCount: summary.favoritedByCount
-            )
-        } else {
-            VolunteerPartnersView()
+        switch card.kind {
+        case .rating:
+            if let achievements = incentive.summary?.achievements {
+                VolunteerRatingsView(achievements: achievements)
+            } else {
+                // 评分卡只在成就读到时才画，走不到这里；万一走到，去会自己加载的服务成就页（里面也有评分入口）。
+                VolunteerServiceRecognitionView()
+            }
+        case .streak, .partners:
+            if card.kind == .streak,
+               let summary = incentive.summary,
+               let streak = summary.streak,
+               let achievements = summary.achievements {
+                VolunteerRunDataView(
+                    streak: VolunteerRunDataStreak(
+                        display: streak,
+                        partnerName: summary.streakPartnerName,
+                        lastCreditedWeek: summary.streakLastCreditedWeek
+                    ),
+                    achievements: achievements,
+                    favoritedByCount: summary.favoritedByCount
+                )
+            } else {
+                VolunteerPartnersView()
+            }
         }
     }
 
@@ -274,7 +286,7 @@ extension VolunteerProfileFirstScreen {
                     symbol: .system(card.symbol),
                     // 连续陪跑 / 固定搭档橙、评分琥珀：两张并排时颜色分开（负责人 2026-11-04 看截图要求）。
                     tint: card.kind == .rating ? AppColors.VolunteerHome.ratingAmber : AppColors.VolunteerHome.streakOrange,
-                    showsChevron: card.hasDestination
+                    showsChevron: true
                 )
                 VStack(alignment: .leading, spacing: 4) {
                     // 样例半宽卡数字 30pt，比主数字（34pt）小一档：取 `.title`（28pt）加粗，跟字号走。

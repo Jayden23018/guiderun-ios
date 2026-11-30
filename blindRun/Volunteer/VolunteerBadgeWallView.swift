@@ -3,7 +3,7 @@ import SwiftUI
 /// 徽章页（#697 照健身 · 奖章重做）。
 ///
 /// 改版前是一张只列已解锁的系统列表、点不动，且只在解锁 5 枚以上时才进得来。现在：
-/// 顶部「加油」= `nextBadge` 及进度；7 枚按类别分块，没获得的画同形状灰线框；每枚都能点开看条件。
+/// 顶部「加油」= `nextBadge` 及进度；16 枚按类别分块，没获得的画同形状灰线框；每枚都能点开看条件。
 /// **不写获得日期**：后端没有解锁时间（「宁可不给也不编」）。
 struct VolunteerBadgeWallView: View {
     let achievements: VolunteerAchievementsResponse
@@ -55,7 +55,7 @@ struct VolunteerBadgeWallView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(VolunteerSecondaryPagesCopy.encourageTitle)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundColor(VolunteerSecondaryTint.blue)
+                        .foregroundColor(AppColors.primary)
                     Text(VolunteerBadgeBoard.nextName(next))
                         .font(AppFonts.title())
                         .foregroundColor(AppColors.textPrimary)
@@ -67,7 +67,7 @@ struct VolunteerBadgeWallView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let fraction = next.progressFraction {
-                        VolunteerSecondaryProgressBar(fraction: fraction, tint: VolunteerSecondaryTint.blue)
+                        VolunteerSecondaryProgressBar(fraction: fraction, tint: AppColors.primary)
                             .padding(.top, 4)
                     }
                 }
@@ -83,12 +83,13 @@ struct VolunteerBadgeWallView: View {
     }
 
     /// 陪跑次数一整行；陪伴时长与评价在常规字号下并排两张半宽卡（稿子），大字号下全部单列。
+    /// 之后连续陪跑、累计里程、固定搭档（#1045）与「其他」各一整行，按类别声明顺序。
     @ViewBuilder
     private var sections: some View {
         let grouped = VolunteerBadgeBoard.sections(items)
         let runs = grouped.first { $0.category == .runs }
         let pair = grouped.filter { $0.category == .hours || $0.category == .rating }
-        let others = grouped.filter { $0.category == .other }
+        let others = grouped.filter { ![.runs, .hours, .rating].contains($0.category) }
 
         if let runs {
             categoryCard(runs)
@@ -127,9 +128,12 @@ struct VolunteerBadgeWallView: View {
 
     static func tint(_ category: VolunteerBadgeCategory) -> Color {
         switch category {
-        case .runs, .other: return VolunteerSecondaryTint.blue
-        case .hours: return VolunteerSecondaryTint.duration
-        case .rating: return VolunteerSecondaryTint.rating
+        case .runs, .partners, .other: return AppColors.primary
+        case .hours: return AppColors.VolunteerHome.durationTeal
+        case .rating: return AppColors.VolunteerHome.ratingAmber
+        // 卡名色按意思取首页那组：连续陪跑橙（同首页连续陪跑卡）、里程靛蓝（同跑步数据页里程）。
+        case .streak: return AppColors.VolunteerHome.streakOrange
+        case .distance: return AppColors.VolunteerHome.distanceIndigo
         }
     }
 }
@@ -150,7 +154,7 @@ private struct VolunteerBadgeGrid: View {
         let perRow = min(maxPerRow, max(1, items.count))
         let rows = stride(from: 0, to: items.count, by: perRow).map { Array(items[$0..<min($0 + perRow, items.count)]) }
         // 不用 `LazyVGrid`：审计 `.dynamicType` 放大字号重排后，被挤出屏幕的格子不渲染，
-        // 那一格的字被判「改不了字号」（#697 真机：只点名第 4 枚「陪跑 100 次」「未获得」）。最多 7 枚，不需要懒加载。
+        // 那一格的字被判「改不了字号」（#697 真机：只点名第 4 枚「陪跑 100 次」「未获得」）。一类最多 4 枚，不需要懒加载。
         VStack(alignment: .leading, spacing: 14) {
             ForEach(rows.indices, id: \.self) { rowIndex in
                 HStack(alignment: .top, spacing: 8) {
@@ -195,7 +199,7 @@ private struct VolunteerBadgeCell: View {
                 .font(.footnote)
                 .foregroundColor(AppColors.textSecondary)
             if case .inProgress(let fraction, _, _) = item.state {
-                VolunteerSecondaryProgressBar(fraction: fraction, tint: VolunteerSecondaryTint.blue, height: 4)
+                VolunteerSecondaryProgressBar(fraction: fraction, tint: AppColors.primary, height: 4)
                     .frame(maxWidth: medalSize)
             }
         }
@@ -240,7 +244,7 @@ private struct VolunteerBadgeDetailSheet: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 if case .inProgress(let fraction, _, _) = item.state {
-                    VolunteerSecondaryProgressBar(fraction: fraction, tint: VolunteerSecondaryTint.blue)
+                    VolunteerSecondaryProgressBar(fraction: fraction, tint: AppColors.primary)
                         .frame(maxWidth: 260)
                         .padding(.top, 4)
                 }

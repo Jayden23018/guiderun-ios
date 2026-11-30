@@ -69,76 +69,50 @@ extension VolunteerProfileFirstScreen {
     private func badgeCell(_ cell: VolunteerProfileBadgeRow.Cell) -> some View {
         switch cell {
         case .unlocked(let badge):
-            badgeCellBody(
-                symbol: badge.symbolName,
+            VolunteerHomeBadgeCell(
+                face: VolunteerBadgeFace(code: badge.code),
                 caption: VolunteerProfileBadgeRow.caption(name: badge.displayName),
-                isLocked: false,
+                isEarned: true,
                 spoken: VolunteerAchievementsCopy.badgeAccessibilityLabel(badge)
             )
 
         case .next(let next):
-            badgeCellBody(
-                // 🔴 不写死一个图标。图标是这一栏**区分档位的非颜色手段**（WCAG 1.4.1），
-                // 写死等于把它废掉 —— 无论下一枚是「陪跑 10 次」还是「高分好评」都画成同一个。
-                // 查的是同一张 `code → SF Symbol` 表，未知 code 落 `rosette`。
-                symbol: VolunteerBadgeSymbol.name(for: next.code),
+            // 🔴 形状和刻字按 `code` 查徽章页同一份目录，不写死一枚 —— 形状是这一栏
+            // **区分档位的非颜色手段**（WCAG 1.4.1）。未知 code 落「其他」的圆章刻奖花。
+            VolunteerHomeBadgeCell(
+                face: VolunteerBadgeFace(code: next.code),
                 caption: VolunteerProfileBadgeRow.nextBadgeCaption(next),
-                isLocked: true,
+                isEarned: false,
                 spoken: VolunteerAchievementsCopy.nextBadgeAccessibilityLabel(next)
             )
         }
     }
-
-    /// 图标 + 名称共同区分徽章，**颜色不是唯一指示**（WCAG 1.4.1）；
-    /// 未解锁那一格用虚线圈，形状差异不依赖色觉。实现在共享的 `VolunteerBadgeMedallion`（成就页也用）。
-    private func badgeCellBody(
-        symbol: String,
-        caption: VolunteerProfileBadgeRow.Caption,
-        isLocked: Bool,
-        spoken: String
-    ) -> some View {
-        VolunteerBadgeMedallion(symbol: symbol, title: caption.title, detail: caption.detail, isLocked: isLocked, spoken: spoken)
-    }
 }
 
-/// 一枚圆形徽章：圆 + 图标 + 名称（+ 可选的一行进度）。首页「我的徽章」与服务成就页共用。
+/// 首页「徽章」一排里的一格：奖章 + 名称（+ 可选的一行进度）。
 ///
-/// 图标 + 名称共同区分徽章，**颜色不是唯一指示**（WCAG 1.4.1）；未解锁用虚线圈，
-/// 形状差异不依赖色觉。`prominent` 是成就页的大号实心版（激励页属「明快」档，
-/// `docs/ui/design-direction.md` §6）：主色实心圆 + 白色图标，同一对颜色已在 `PrimaryButton` 上验过对比度。
-struct VolunteerBadgeMedallion: View {
-    let symbol: String
-    let title: String
-    let detail: String?
-    let isLocked: Bool
+/// 奖章与徽章页同一个 `VolunteerBadgeMedal`（#701，负责人 2026-11-05 真机发现首页还是旧的圆形图标）：
+/// 已获得画金属奖章，下一枚画同形状的灰线框。形状 + 名称共同区分徽章，**颜色不是唯一指示**（WCAG 1.4.1）。
+/// 奖章对读屏隐藏，一格一个焦点，念 `spoken`。
+private struct VolunteerHomeBadgeCell: View {
+    let face: VolunteerBadgeFace
+    let caption: VolunteerProfileBadgeRow.Caption
+    let isEarned: Bool
     let spoken: String
-    var diameter: CGFloat = 48
-    var prominent = false
+
+    /// 改版前的圆形图标是 48pt；跟字号走，同徽章页格子的写法。
+    @ScaledMetric(relativeTo: .body) private var medalSize: CGFloat = 48
 
     var body: some View {
         VStack(spacing: 6) {
-            ZStack {
-                if isLocked {
-                    Circle()
-                        .strokeBorder(
-                            AppColors.textSecondary.opacity(0.55),
-                            style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])
-                        )
-                } else {
-                    Circle().fill(prominent ? AppColors.primary : AppColors.secondaryBackground)
-                }
-                Image(systemName: symbol)
-                    .font(prominent ? .title : .title3)
-                    .foregroundColor(isLocked ? AppColors.textSecondary : (prominent ? .white : AppColors.primary))
-            }
-            .frame(width: diameter, height: diameter)
+            VolunteerBadgeMedal(face: face, isEarned: isEarned, size: medalSize)
 
-            Text(title)
-                .font(prominent ? AppFonts.body().weight(.semibold) : AppFonts.caption())
-                .foregroundColor(isLocked ? AppColors.textSecondary : AppColors.textPrimary)
+            Text(caption.title)
+                .font(AppFonts.caption())
+                .foregroundColor(isEarned ? AppColors.textPrimary : AppColors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if let detail {
+            if let detail = caption.detail {
                 Text(detail)
                     .font(AppFonts.caption())
                     .foregroundColor(AppColors.textSecondary)

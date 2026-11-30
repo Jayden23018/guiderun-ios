@@ -1,3 +1,5 @@
+import SwiftUI
+import UIKit
 import XCTest
 @testable import blindRun
 
@@ -75,6 +77,42 @@ final class LowVisionChannelTests: XCTestCase {
             Self.contrastRatio(white, 0x0A84FF), Self.minimumContrast,
             "systemBlue 当大面积底色时白字不达标，这条用例存在的理由就是挡住复用它"
         )
+    }
+
+    /// `primarySolidSurface`（白字压在上面的主色实心底，#618）。
+    ///
+    /// #585 加它时以为陪跑员成就页的审计守着，把它改回 `primary` 审计照样通过 —— 成就页早就不用它了
+    /// （现在用在接单页说明卡的圆底和注册身份页）。所以这里**解析这个 `Color` 本身**，不读一份旁边的取值表：
+    /// 有人把定义改回 `primary`，暗色白字只剩约 3.65:1，这条会红。
+    func testPrimarySolidSurfaceKeepsWhiteTextReadable() {
+        let white: UInt32 = 0xFFFFFF
+        let surface = UIColor(AppColors.primarySolidSurface)
+        let primary = UIColor(AppColors.primary)
+
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let ratio = Self.contrastRatio(white, Self.resolvedRGB(surface, style))
+            XCTAssertGreaterThanOrEqual(
+                ratio, Self.minimumContrast,
+                "\(style == .dark ? "暗" : "亮")色模式下白字压在 primarySolidSurface 上只有 \(String(format: "%.2f", ratio)):1"
+            )
+        }
+        XCTAssertNotEqual(
+            Self.resolvedRGB(surface, .dark), Self.resolvedRGB(primary, .dark),
+            "primarySolidSurface 暗色档不能等于 primary"
+        )
+        // 验红：错误实现（暗色用 `primary`）必须真的算不过 4.5，否则上面的断言可能恒真。
+        XCTAssertLessThan(
+            Self.contrastRatio(white, Self.resolvedRGB(primary, .dark)), Self.minimumContrast,
+            "primary 暗色档压白字本该不达标"
+        )
+    }
+
+    private static func resolvedRGB(_ color: UIColor, _ style: UIUserInterfaceStyle) -> UInt32 {
+        let resolved = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func channel(_ value: CGFloat) -> UInt32 { UInt32((min(max(value, 0), 1) * 255).rounded()) }
+        return channel(red) << 16 | channel(green) << 8 | channel(blue)
     }
 
     /// 志愿者「可服务」已开启时那条绿色状态条，白字压在它上面。

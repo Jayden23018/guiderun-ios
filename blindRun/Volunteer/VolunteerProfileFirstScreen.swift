@@ -324,6 +324,7 @@ enum VolunteerProfileCopy {
     static let partnersCardEmptyCaption = "还没有"
     static let ratingCardEmptyCaption = "还没有评价"
     static let partnersCardHint = "打开固定搭档，查看每位搭档和你们连续一起跑的周数"
+    static let ratingCardHint = "打开评分，查看平均分和最近的评价"
     static let partnersSpokenWhenEmpty = "还没有跑者把你设为固定搭档"
     static let hoursUnit = "小时"
     static let minutesUnit = "分钟"

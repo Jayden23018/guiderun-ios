@@ -226,7 +226,84 @@ final class VolunteerHomeSummaryRefreshTests: XCTestCase, BlindRunTestSupport {
         XCTAssertEqual(speechService.lastSpokenText, "哨兵播报")
     }
 
+    // MARK: - 刷新状态由两路合成（#862）
+
+    /// 摘要刷新先开始、整页刷新后开始、摘要先结束：整页那次还在跑，「刷新中」不许提前消失。
+    /// 旧写法两路共用一份状态，摘要那次收尾写 `.idle`，这条第二个断言会红。
+    func testSummaryRefreshFinishingFirstKeepsThePageRefreshIndicator() async {
+        let viewModel = VolunteerHomeViewModel()
+        let pageGate = RefreshGate()
+        let summaryGate = RefreshGate()
+
+        let summary = Task { await viewModel.summaryRefresh.run { _ in } work: { _ in await summaryGate.wait() } }
+        await Self.yieldUntil { summaryGate.waiterCount == 1 }
+        let page = Task { await viewModel.pageRefresh.run { _ in } work: { _ in await pageGate.wait() } }
+        await Self.yieldUntil { pageGate.waiterCount == 1 }
+        XCTAssertTrue(viewModel.isLoading)
+
+        summaryGate.open()
+        let summaryOutcome = await summary.value
+        XCTAssertEqual(summaryOutcome, .finished)
+        XCTAssertTrue(viewModel.isLoading, "整页刷新还在跑，摘要刷新收尾把「刷新中」清掉了")
+        XCTAssertTrue(viewModel.refreshPhase.isRefreshing)
+
+        pageGate.open()
+        let pageOutcome = await page.value
+        XCTAssertEqual(pageOutcome, .finished)
+        XCTAssertFalse(viewModel.isLoading, "两路都结束了，应当回到空闲")
+        XCTAssertEqual(viewModel.refreshPhase, .idle)
+    }
+
+    /// 反过来：整页先结束、摘要还在跑，同样要保持「刷新中」，直到摘要也结束。
+    func testPageRefreshFinishingFirstKeepsTheSummaryRefreshIndicator() async {
+        let viewModel = VolunteerHomeViewModel()
+        let pageGate = RefreshGate()
+        let summaryGate = RefreshGate()
+
+        let page = Task { await viewModel.pageRefresh.run { _ in } work: { _ in await pageGate.wait() } }
+        await Self.yieldUntil { pageGate.waiterCount == 1 }
+        let summary = Task { await viewModel.summaryRefresh.run { _ in } work: { _ in await summaryGate.wait() } }
+        await Self.yieldUntil { summaryGate.waiterCount == 1 }
+
+        pageGate.open()
+        _ = await page.value
+        XCTAssertTrue(viewModel.isLoading, "摘要刷新还在跑，整页刷新收尾把「刷新中」清掉了")
+
+        summaryGate.open()
+        _ = await summary.value
+        XCTAssertFalse(viewModel.isLoading)
+    }
+
+    /// 让出主线程直到条件成立，最多 2 秒（同 `SingleFlightRefreshTests`）。
+    private static func yieldUntil(timeout: TimeInterval = 2, _ condition: @MainActor () -> Bool) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            await Task.yield()
+        }
+    }
+
     private static var dispatchSummaryUnavailable: VolunteerDispatchSummaryResponse {
         decodeDispatchSummary(#"{"canDispatch":false,"notAvailableReasons":[],"wantsDispatch":true}"#)
+    }
+}
+
+/// 一道手动开的闸：`wait()` 挂起，`open()` 一次放行所有人（同 `SingleFlightRefreshTests.Gate`，那份是 private）。
+@MainActor
+private final class RefreshGate {
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+
+    var waiterCount: Int { continuations.count }
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { continuations.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        let pending = continuations
+        continuations.removeAll()
+        pending.forEach { $0.resume() }
     }
 }

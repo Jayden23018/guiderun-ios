@@ -39,7 +39,7 @@ extension AccessibilityAuditTests {
         XCTAssertTrue(notice.waitForExistence(timeout: 10), "退出后要回到列表并显示结果")
     }
 
-    /// 服务成就页：月度柱状图有一句总结；评分卡进评分页；「全部显示」进徽章页，7 枚都在、能点开。
+    /// 服务成就页：月度柱状图有一句总结；评分卡进评分页；「全部显示」进徽章页，16 枚都在、能点开。
     @MainActor
     func testVolunteerAchievementsOpenRatingsAndTheFullBadgeWall() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit 需要 iOS 17") }
@@ -63,7 +63,7 @@ extension AccessibilityAuditTests {
         XCTAssertTrue(wall.waitForExistence(timeout: 10), "全部显示没进徽章页")
         attachScreenshot(app, name: "volunteer-badge-wall")
         try audit(app)
-        // 7 枚都画出来，没获得的也在（改版前只列已解锁的）。
+        // 16 枚都画出来，没获得的也在（改版前只列已解锁的）。
         XCTAssertTrue(revealSecondaryButton(app, "volunteerBadge.HIGH_RATED").exists)
         revealSecondaryButton(app, "volunteerBadge.FIRST_RUN").tap()
         let sheet = app.descendants(matching: .any)["volunteerBadgeDetailSheet"].firstMatch

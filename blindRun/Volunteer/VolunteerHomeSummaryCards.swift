@@ -37,11 +37,11 @@ struct VolunteerHomeStarProgress: Equatable {
 /// 陪伴时长卡下面那两张半宽卡之一。
 struct VolunteerHomeHalfCard: Equatable {
     enum Kind: Equatable {
-        /// 有已点亮的双人火花。去固定搭档页。
+        /// 有已点亮的双人火花。去「连续陪跑」跑步数据页（#710）。
         case streak
         /// 没有火花时退到固定搭档人数。同样去固定搭档页。
         case partners
-        /// 评分。**没有去处**（仓库里没有评价列表页），所以不画箭头。
+        /// 评分。去评分页（`VolunteerRatingsView`，#697 新页）。
         case rating
     }
 
@@ -53,9 +53,6 @@ struct VolunteerHomeHalfCard: Equatable {
     let unit: String?
     let caption: String
     let spoken: String
-
-    /// 只有真有去处的卡才画箭头、才可点（#694 验收：「没有去处就不画箭头」）。
-    var hasDestination: Bool { kind != .rating }
 
     /// 左边那张。🚩 **火花开关在后端默认是关的**（`PartnerStreakResponse` 注释），
     /// 所以多数人拿不到火花 —— 那时不画一张「连续陪跑 --」的空卡（那是在说「你没做到」），

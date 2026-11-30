@@ -198,7 +198,7 @@ private struct VolunteerPartnersCountCard: View {
             HStack(spacing: 14) {
                 Image(systemName: "person.2.fill")
                     .font(.title2)
-                    .foregroundColor(VolunteerSecondaryTint.blue)
+                    .foregroundColor(AppColors.primary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     VolunteerValueText(parts: [("\(count)", "位")])
@@ -225,7 +225,7 @@ private struct VolunteerPartnersEmptyCard: View {
             VStack(spacing: 16) {
                 Image(systemName: "person.2.fill")
                     .font(.largeTitle)
-                    .foregroundColor(VolunteerSecondaryTint.blue)
+                    .foregroundColor(AppColors.primary)
                     .accessibilityHidden(true)
                 Text(PartnerStreakCopy.volunteerNavigationTitle)
                     .font(AppFonts.title())
@@ -252,7 +252,7 @@ struct VolunteerPartnerExplainerList: View {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: item.symbol)
                         .font(.body.weight(.semibold))
-                        .foregroundColor(item.symbol == "flame.fill" ? VolunteerSecondaryTint.streak : VolunteerSecondaryTint.blue)
+                        .foregroundColor(item.symbol == "flame.fill" ? AppColors.VolunteerHome.streakOrange : AppColors.primary)
                         .frame(width: 24)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
