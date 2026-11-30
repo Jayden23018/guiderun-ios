@@ -37,20 +37,24 @@ extension URLSessionAPIClient {
         sessionRenewer?.scheduleRenewalIfDue()
         // 记下发请求时是哪一次登录：401 回来时换了账号的话，绝不能拿新会话的 token 重发这条旧请求。
         let requestEpoch = sessionRenewer?.sessionEpoch
+        let response: T
         do {
-            return try await send(token)
+            response = try await send(token)
         } catch APIError.unauthorized {
             guard let sessionRenewer else { throw APIError.unauthorized }
             return try await renewAndRetry(
                 rejectedToken: token, requestEpoch: requestEpoch, renewer: sessionRenewer, send
             )
         }
+        // 成功了也要比：请求在路上时换了账号，A 的数据交回去可能被写进 B 的界面状态。
+        try Self.ensureSameSession(requestEpoch, renewer: sessionRenewer)
+        return response
     }
 
     /// 401 之后：续期，续上了重试一次。
     ///
     /// 续期器只在它自己返回那一刻比过登录代号。从它返回到这里、以及重试在路上的这段时间里
-    /// 仍可能换了账号（#875），所以每个会抛 `.unauthorized` 或会发请求的出口都按 `requestEpoch` 再比一次。
+    /// 仍可能换了账号（#875），所以每个出口（发重试、交回结果、抛错）都按 `requestEpoch` 再比一次。
     private func renewAndRetry<T>(
         rejectedToken: String,
         requestEpoch: UInt64?,
@@ -60,16 +64,20 @@ extension URLSessionAPIClient {
         let outcome = await renewer.renewAfterUnauthorized(rejectedAccessToken: rejectedToken, requestEpoch: requestEpoch)
         switch outcome {
         case .renewed(let renewedToken):
-            guard renewer.sessionEpoch == requestEpoch else { throw Self.sessionChangedError }
+            try Self.ensureSameSession(requestEpoch, renewer: renewer)
+            let response: T
             do {
-                return try await send(renewedToken)
+                response = try await send(renewedToken)
             } catch APIError.unauthorized where renewer.sessionEpoch != requestEpoch {
                 throw Self.sessionChangedError
             }
+            try Self.ensureSameSession(requestEpoch, renewer: renewer)
+            return response
         case .invalid:
-            guard renewer.sessionEpoch == requestEpoch else { throw Self.sessionChangedError }
+            try Self.ensureSameSession(requestEpoch, renewer: renewer)
             throw APIError.unauthorized
         case .unavailable(let error):
+            try Self.ensureSameSession(requestEpoch, renewer: renewer)
             throw error
         case .sessionChanged:
             throw Self.sessionChangedError
@@ -79,4 +87,10 @@ extension URLSessionAPIClient {
     /// 被拒的请求属于上一次登录时抛这个，与续期器回 `.sessionChanged` 时同一种结果。
     /// **不能**抛 `.unauthorized`：`SessionAwareAPIClient` 会据此 `handleAuthenticatedAPIError`，踢掉的是新登录的那个人。
     private static var sessionChangedError: APIError { .networkError(CancellationError()) }
+
+    /// 发请求之后换了账号（`sessionEpoch` 对不上）就抛 `sessionChangedError`。没有续期器时不判。
+    private static func ensureSameSession(_ requestEpoch: UInt64?, renewer: SessionTokenRefresher?) throws {
+        guard let renewer, renewer.sessionEpoch != requestEpoch else { return }
+        throw sessionChangedError
+    }
 }
