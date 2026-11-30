@@ -36,9 +36,10 @@ extension BlindOrderStatusView {
         usesStagePage || usesTrackingMapPage || usesTerminalPage || usesLoadingShell
     }
 
-    /// 骨架、终态页或加载外壳：不挂旧的「问一句」底栏 `standardRepeatStatusArea`。
+    /// ①–⑧、终态页或加载外壳：不挂旧的「问一句」底栏 `standardRepeatStatusArea`（它们的顶栏自带「重复当前状态」）。
+    /// 与页面落到哪一支读同一个判定：落到只读退路的状态一定挂底栏，否则那一页没有重复入口。
     var usesFlowChrome: Bool {
-        usesFlowSkeleton || usesTerminalPage || usesLoadingShell
+        !BlindOrderPageFallback.resolve(viewModel.order?.status).showsStandardRepeatStatusBar
     }
 
     /// 已取消 / 暂无陪跑员（#946，稿 `docs/ui/mockups/blind-order-terminal-v7-20261111/`）：

@@ -328,13 +328,12 @@ struct BlindOrderStatusView: View {
     /// 已降级为 64pt 的次级按钮 —— 见 `keepWaitingSection`。
     @ScaledMetric(relativeTo: .largeTitle) var primaryActionButtonHeight: CGFloat = 140
 
-    /// 这一刻渲染的是设计稿的骨架吗。
+    /// 这一刻渲染的是 ①–⑧ 的页面吗。
     ///
-    /// 派生自 `flowPresentation` 而不是另写一套状态判断 —— 两处各判一次的下场是
-    /// 骨架渲染出来了而底栏还挂着旧的两个按钮（或者反过来），而那种错位在真机上
-    /// 表现为「底部四个按钮」，不会有任何东西报错。
+    /// 与 `content` 的分流读同一个判定（`BlindOrderPageFallback.hasStatefulPage`），不另写一套 ——
+    /// 两处各判一次的下场是页面落到只读退路了而底栏还以为在 ①–⑧（或者反过来），那种错位不会有任何东西报错。
     var usesFlowSkeleton: Bool {
-        flowPresentation != nil
+        BlindOrderPageFallback.resolve(viewModel.order?.status) == .stateful
     }
 
     /// 进倒计时并把屏 3 呈上来。**两条触发路径共用这一个函数** —— 长按直接调，

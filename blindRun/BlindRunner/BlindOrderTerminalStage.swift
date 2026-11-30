@@ -32,8 +32,19 @@ enum BlindOrderPageFallback: Equatable {
     static func resolve(_ status: RunOrderStatus?) -> BlindOrderPageFallback {
         guard let status else { return .loadingShell }
         if status.usesBlindTerminalPage { return .terminal }
-        return status == .unknown ? .readOnly : .stateful
+        return hasStatefulPage(status) ? .stateful : .readOnly
     }
+
+    /// 这一态有 ①–④ 或 ⑤–⑧ 的页面。判据与 `BlindOrderStatusView.content` 的两支相同（⑤–⑧ 那支还要有骨架格）。
+    /// 不只判 `!= .unknown`：将来有一态两支都不认时，页面落到只读退路，这里也必须说 `.readOnly`，
+    /// 否则底栏的「重复当前状态」不挂，那一页就没有重复入口（#1058 审查）。
+    static func hasStatefulPage(_ status: RunOrderStatus) -> Bool {
+        BlindOrderStage.resolve(status) != nil || (status.usesBlindTrackingMap && status.blindOrderFlowStep != nil)
+    }
+
+    /// 只读退路自己没有顶栏，「问一句」「重复当前状态」只能挂在底栏（`standardRepeatStatusArea`）。
+    /// 其余三种页面的「重复当前状态」都在自带的顶栏里（`BlindOrderTopBar`）。
+    var showsStandardRepeatStatusBar: Bool { self == .readOnly }
 }
 
 /// 终态页一屏的全部内容。**纯值**，单测在 `BlindOrderTerminalStageTests`。

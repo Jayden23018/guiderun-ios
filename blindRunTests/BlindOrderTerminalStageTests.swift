@@ -74,6 +74,30 @@ final class BlindOrderTerminalStageTests: XCTestCase, BlindRunTestSupport {
         XCTAssertEqual(BlindOrderPageFallback.resolve(.noVolunteer), .terminal)
     }
 
+    /// 只读退路没有顶栏，「重复当前状态」只在底栏：落到它的状态必须挂底栏，判成 `.stateful` 的状态必须真有 ①–⑧ 的页面。
+    /// 第二条是 #1058 审查抓到的形态：曾经按「有骨架格」判 `.stateful`，一态有格却两支页面都不认时，
+    /// 页面落到只读退路而底栏不挂，那一页没有任何重复入口。
+    @MainActor
+    func testEveryStatusThatFallsToTheReadOnlyListKeepsTheRepeatStatusBar() {
+        for status in RunOrderStatus.allCases {
+            let fallback = BlindOrderPageFallback.resolve(status)
+            let hasV7Page = BlindOrderStage.resolve(status) != nil
+                || (status.usesBlindTrackingMap && status.blindOrderFlowStep != nil)
+            switch fallback {
+            case .stateful:
+                XCTAssertTrue(hasV7Page, "\(status.rawValue) 判成有页面，实际会落到只读退路")
+                XCTAssertFalse(fallback.showsStandardRepeatStatusBar, status.rawValue)
+            case .readOnly:
+                XCTAssertFalse(hasV7Page || status.usesBlindTerminalPage, status.rawValue)
+                XCTAssertTrue(fallback.showsStandardRepeatStatusBar, "\(status.rawValue) 落到只读退路却没有重复入口")
+            case .terminal, .loadingShell:
+                XCTAssertFalse(fallback.showsStandardRepeatStatusBar, status.rawValue)
+            }
+        }
+        XCTAssertTrue(BlindOrderPageFallback.resolve(.unknown).showsStandardRepeatStatusBar)
+        XCTAssertFalse(BlindOrderPageFallback.resolve(nil).showsStandardRepeatStatusBar)
+    }
+
     private func log(id: Int64, from: RunOrderStatus?, to: RunOrderStatus, remark: String?) -> OrderStatusLog {
         OrderStatusLog(id: id, fromStatus: from, toStatus: to, changedAt: "2026-11-11T07:00:00", remark: remark)
     }
