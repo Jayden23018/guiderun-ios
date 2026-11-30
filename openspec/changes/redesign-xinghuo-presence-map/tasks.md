@@ -14,6 +14,7 @@
 - [x] 1.10 Design v3 (owner, 2026-11-30): pillars removed; `XinghuoChoropleth` (tiers, province sums, ranking rows, point in district); `XinghuoBoundaryService` (AMap outlines, simplify, cache); district / province fills, metric capsules, ranking card, staggered fill; `XinghuoChoroplethTests`; mockup archived under `docs/ui/mockups/xinghuo-city-nation-20261130/`.
 - [x] 1.11 Device fixes (owner, 2026-11-30): nation without base map; every district and province drawn from the outline set; city camera no longer framed on `city.districts`; outline runs serialized, city first, partial failures kept; initial camera centered in the visible band; pan, pinch, limits and 「回到原位」 (`XinghuoCamera`, `XinghuoMapGestures`, `AMapContainer.isCameraDriven`); `XinghuoCameraTests`.
 - [x] 1.12 City initial camera (owner, 2026-11-30): the user's district is centered and takes about half of the visible area; labels stay inside the visible area; legend backdrop. Nation unchanged.
+- [x] 1.13 Owner, 2026-11-30 (device): city and nation fills are AMap polygons (`XinghuoRegionMap`), not a Canvas layer, so they move with the base map. Nation has the AMap standard base map with a mask outside China; provinces with people get a translucent fill, provinces without people show the base map. Each province outline is cached on its own; provinces with people are queried first.
 
 ## 2. Verification (owner, on device)
 

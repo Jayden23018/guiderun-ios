@@ -97,6 +97,7 @@ struct XinghuoRegionMap: UIViewRepresentable {
         mapView.isRotateEnabled = false
         mapView.isRotateCameraEnabled = false
         mapView.maxRenderFrame = 60
+        mapView.minZoomLevel = CGFloat(XinghuoRegionLayout.mapMinimumZoom)
         mapView.isAllowDecreaseFrame = true
         mapView.runLoopMode = .default
         mapView.isAccessibilityElement = false
@@ -149,7 +150,8 @@ struct XinghuoRegionMap: UIViewRepresentable {
         for ring in rings {
             let first = CLLocationCoordinate2D(latitude: ring[1], longitude: ring[0])
             if let index = outers.firstIndex(where: { single(boundary, $0.ring).contains(first) }) {
-                outers[index].holes.append(ring)
+                // 洞里再套一块（飞地里的飞地）不加：高德的洞不支持嵌套。
+                if !outers[index].holes.contains(where: { single(boundary, $0).contains(first) }) { outers[index].holes.append(ring) }
             } else {
                 outers.append((ring, []))
             }
@@ -168,7 +170,14 @@ struct XinghuoRegionMap: UIViewRepresentable {
         guard let polygon = makePolygon([box.minLng, box.minLat, box.maxLng, box.minLat, box.maxLng, box.maxLat, box.minLng, box.maxLat]) else {
             return nil
         }
-        polygon.hollowShapes = outline.rings.filter { $0.count >= 6 }.compactMap { makePolygon($0) }
+        // 高德的洞不支持嵌套：套在别的环里面的环（岛上的湖、飞地）不要，只留最外面那一圈。
+        let rings = outline.rings.filter { $0.count >= 6 }.sorted { abs(XinghuoBoundary.area($0)) > abs(XinghuoBoundary.area($1)) }
+        var outers: [[Double]] = []
+        for ring in rings {
+            let first = CLLocationCoordinate2D(latitude: ring[1], longitude: ring[0])
+            if !outers.contains(where: { single(outline, $0).contains(first) }) { outers.append(ring) }
+        }
+        polygon.hollowShapes = outers.compactMap { makePolygon($0) }
         return polygon
     }
 
@@ -186,47 +195,67 @@ struct XinghuoRegionMap: UIViewRepresentable {
         var onMetersPerPoint: ((Double) -> Void)?
         private var styles: [ObjectIdentifier: Style] = [:]
         private var applied: Applied?
+        private var regionPolygons: [MAPolygon] = []
+        private var maskPolygon: MAPolygon?
+        private var appliedMask: MaskKey?
 
-        /// 上一次画上去的东西。镜头每帧都变，这几项不变就不动多边形。
+        /// 上一次画上去的色块和描边。镜头每帧都变，这几项不变就不动多边形。
+        /// 只记会画出来的边界：全国没人的省不画，它们的边界一个个到达时不用重建。
         private struct Applied: Equatable {
-            let boundaries: [String]
+            let drawn: [String]
             let ringCount: Int
             let fills: [String: Style]
             let outlines: [String: Style]
             let fillsAboveLabels: Bool
-            let mask: Int?
-            let maskColor: UIColor
+        }
+
+        private struct MaskKey: Equatable {
+            let ringCount: Int
+            let color: UIColor
         }
 
         func sync(_ map: XinghuoRegionMap, on mapView: MAMapView) {
-            let next = Applied(boundaries: map.boundaries.map(\.adcode),
-                               ringCount: map.boundaries.reduce(0) { $0 + $1.rings.count },
-                               fills: map.fills, outlines: map.outlines, fillsAboveLabels: map.fillsAboveLabels,
-                               mask: map.mask?.rings.count, maskColor: map.maskColor)
-            guard next != applied else { return }
+            let drawn = map.boundaries.filter { map.fills[$0.adcode] != nil || map.outlines[$0.adcode] != nil }
+            let next = Applied(drawn: drawn.map(\.adcode), ringCount: drawn.reduce(0) { $0 + $1.rings.count },
+                               fills: map.fills, outlines: map.outlines, fillsAboveLabels: map.fillsAboveLabels)
+            let nextMask = map.mask.map { MaskKey(ringCount: $0.rings.count, color: map.maskColor) }
+            guard next != applied || nextMask != appliedMask else { return }
+            // 蒙版变了（只在查到轮廓、换明暗时）连色块一起重建：叠放要保持「色块 < 蒙版 < 描边」，同一层里后加的在上。
+            let rebuildsMask = nextMask != appliedMask
             applied = next
-            // 整批重建：只在数据到了、换陪跑员 / 跑者、点中一个区、换明暗时发生，几十个多边形。
-            mapView.removeOverlays(mapView.overlays)
-            styles = [:]
-            for boundary in map.boundaries {
+            appliedMask = nextMask
+            mapView.removeOverlays(regionPolygons)
+            for polygon in regionPolygons { styles[ObjectIdentifier(polygon)] = nil }
+            regionPolygons = []
+            if rebuildsMask {
+                if let old = maskPolygon {
+                    mapView.remove(old)
+                    styles[ObjectIdentifier(old)] = nil
+                }
+                maskPolygon = map.mask.flatMap { XinghuoRegionMap.maskPolygon(outline: $0) }
+            }
+            for boundary in drawn {
                 guard let style = map.fills[boundary.adcode] else { continue }
-                add(XinghuoRegionMap.polygons(for: boundary), style: style, level: map.fillsAboveLabels ? .aboveLabels : .aboveRoads, on: mapView)
+                regionPolygons += add(XinghuoRegionMap.polygons(for: boundary), style: style,
+                                      level: map.fillsAboveLabels ? .aboveLabels : .aboveRoads, on: mapView)
             }
-            // 蒙版盖在底图的字上面（别国的地名也盖掉），描边再盖在蒙版上面。
-            if let outline = map.mask, let polygon = XinghuoRegionMap.maskPolygon(outline: outline) {
-                add([polygon], style: Style(fill: map.maskColor, stroke: .clear, lineWidth: 0), level: .aboveLabels, on: mapView)
+            // 蒙版盖在底图的字上面（别国的地名也盖掉）。
+            if rebuildsMask, let maskPolygon {
+                add([maskPolygon], style: Style(fill: map.maskColor, stroke: .clear, lineWidth: 0), level: .aboveLabels, on: mapView)
             }
-            for boundary in map.boundaries {
+            for boundary in drawn {
                 guard let style = map.outlines[boundary.adcode] else { continue }
-                add(XinghuoRegionMap.polygons(for: boundary), style: style, level: .aboveLabels, on: mapView)
+                regionPolygons += add(XinghuoRegionMap.polygons(for: boundary), style: style, level: .aboveLabels, on: mapView)
             }
         }
 
-        private func add(_ polygons: [MAPolygon], style: Style, level: MAOverlayLevel, on mapView: MAMapView) {
+        @discardableResult
+        private func add(_ polygons: [MAPolygon], style: Style, level: MAOverlayLevel, on mapView: MAMapView) -> [MAPolygon] {
             for polygon in polygons {
                 styles[ObjectIdentifier(polygon)] = style
                 mapView.add(polygon, level: level)
             }
+            return polygons
         }
 
         func mapView(_ mapView: MAMapView!, rendererFor overlay: MAOverlay!) -> MAOverlayRenderer! {

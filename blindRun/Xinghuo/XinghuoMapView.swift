@@ -77,8 +77,13 @@ struct XinghuoMapView: View {
                 let visible = visibleRect(proxy)
                 ZStack {
                     nearbyMap(size: proxy.size)
-                    regionMap(.city, size: proxy.size, visible: visible)
-                    regionMap(.nation, size: proxy.size, visible: visible)
+                    // 只建正在看的那一档：切走的那张淡出后就拆掉，不留一张看不见的地图在后台按 60 帧画。
+                    Group {
+                        regionMap(.city, size: proxy.size, visible: visible)
+                        regionMap(.nation, size: proxy.size, visible: visible)
+                    }
+                    .animation(.easeInOut(duration: reduceMotion ? Self.reducedTransitionDuration : Self.transitionDuration),
+                               value: viewModel.scope)
                     scene(size: proxy.size, visible: visible)
                     if viewModel.scope != .nearby, viewModel.overlay(canOpenSettings: locationService.isDenied) == nil {
                         XinghuoMapGestures(onPan: { pan(by: $0, visible: visible) },
@@ -229,11 +234,10 @@ struct XinghuoMapView: View {
     }
 
     /// 本市 / 全国的地图：高德底图加地图自己画的色块（`XinghuoRegionMap`）。镜头由我们驱动：拖动、缩放、飞回原位时每帧对齐。
-    /// 只在这一档正显示、或正从这一档切走时才建。全国要等中国的轮廓查到才建：没有蒙版会把别国露出来。
+    /// 只在这一档正显示时建。全国要等中国的轮廓查到才建：没有蒙版会把别国露出来。
     @ViewBuilder
     private func regionMap(_ scope: XinghuoScope, size: CGSize, visible: CGRect) -> some View {
-        if let key = regionMapKey(scope), viewModel.scope == scope || transition.from == scope, XinghuoRegionMap.isAvailable {
-            let isShown = viewModel.scope == scope
+        if let key = regionMapKey(scope), viewModel.scope == scope, XinghuoRegionMap.isAvailable {
             let isCity = scope == .city
             let content = XinghuoRegionMap.content(
                 boundaries: isCity ? viewModel.cityBoundaries : viewModel.provinceBoundaries, isCity: isCity, tiers: viewModel.tiers(scope),
@@ -253,9 +257,7 @@ struct XinghuoMapView: View {
             // 换了城市换一张；同一座城市里镜头变了不重建。
             .id(key)
             .allowsHitTesting(false)
-            .opacity(isShown ? 1 : 0)
-            .animation(.easeInOut(duration: reduceMotion ? Self.reducedTransitionDuration : Self.transitionDuration),
-                       value: viewModel.scope)
+            .transition(.opacity)
         }
     }
 
