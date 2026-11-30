@@ -249,8 +249,8 @@ extension MockAPIClient {
             throw APIError.serverError(ErrorResponse(code: "VALIDATION_ERROR", message: "month 格式应为 YYYY-MM"))
         }
         let isBlind = mockRole == .blind
-        // 按本机日历归月，同后端按北京时间的 `LocalDateTime` 归月。不比串前缀：种子单的 `createdAt` 是带 `Z` 的 UTC 串，
-        // 北京时间 1 号 0–8 点它还写着上个月（#639）。
+        // 按本机日历归月，和记录页算「本月」用的是同一个日历（`RunRecordMonth(containing:)`）。后端按北京时间归月，
+        // 本机时区是北京时两者一致。不比串前缀：种子单的 `createdAt` 是带 `Z` 的 UTC 串，北京时间 1 号 0–8 点它还写着上个月（#639）。
         let completed = orders.filter { order in
             guard order.status == .completed, let created = order.createdAt?.backendTimestamp else { return false }
             let target = RunRecordMonth(containing: created)

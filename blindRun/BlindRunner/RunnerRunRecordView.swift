@@ -29,7 +29,7 @@ struct RunnerRunRecordContent {
     static let steadyCadenceSpread = 5
 
     let dateLine: String?
-    /// 头部：地点、「户外跑步」、距离、「2026年9月24日 05:10–05:32」。
+    /// 头部：地点、「户外跑步」、距离、「2026年9月24日 5:10–5:32」。
     let place: String?
     let title: String
     let distanceText: String?

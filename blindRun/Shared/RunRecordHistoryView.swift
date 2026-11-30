@@ -313,7 +313,8 @@ final class RunRecordHistoryViewModel: ObservableObject {
         RunPlanFormat.kilometresValue(Double(metres) / 1000)
     }
 
-    /// 「45 分钟」「2 小时」「3 小时 40 分钟」。全仓的时长文字都走这里（#849）；拆成数字和单位两段的是 `VolunteerServiceTrend.durationParts`，同一份规则。
+    /// 「45 分钟」「2 小时」「3 小时 40 分钟」。要「X 小时 Y 分钟」写法的时长文字都走这里（#849）；规则在 `VolunteerServiceTrend.durationParts`，
+    /// 那里也列了几处故意用别的写法、不走这里的时长。
     nonisolated static func serviceDuration(_ minutes: Int64) -> String {
         VolunteerServiceTrend.durationParts(minutes).map { "\($0.value) \($0.unit)" }.joined(separator: " ")
     }

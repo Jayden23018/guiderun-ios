@@ -45,7 +45,7 @@ struct VolunteerRunRecordContent {
     let title: String
     let spokenTitle: String
     let place: String?
-    /// 「2026年9月24日 05:10–05:32」。
+    /// 「2026年9月24日 5:10–5:32」。
     let dateRange: String?
     let spokenDateRange: String?
     let distanceText: String?
@@ -533,7 +533,7 @@ private struct RunTimeline: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        // 辅助字号下时间放在事件上面，「约 08:09」才不会被挤成两截。
+        // 辅助字号下时间放在事件上面，「约 8:09」才不会被挤成两截。
         let row = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
