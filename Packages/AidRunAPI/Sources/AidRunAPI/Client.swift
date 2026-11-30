@@ -2641,6 +2641,86 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// 我离开过的订单（陪跑员取消或被系统换掉的单）
+    ///
+    /// （2026-11-25 新增，#1045）陪跑员接过单、后来离开（自己取消、没确认出发、没点出发、联系不上、账号被停用）的记录，
+    /// 一次离开一行，固定按离开时间倒序。这些单在 `GET /api/orders/mine?role=VOLUNTEER` 里查不到（他已不是这一单的陪跑员）。
+    /// 例外：先取消、后来又接回同一单的，那一单在两个列表里都有。
+    ///
+    /// 只返回当前登录人自己的记录；每一行只有他离开那一刻的信息，没有订单之后的内容。跑者调用得到空页。
+    ///
+    /// - Remark: HTTP `GET /api/orders/departures`.
+    /// - Remark: Generated from `#/paths//api/orders/departures/get(getMyDepartures)`.
+    public func getMyDepartures(_ input: Operations.getMyDepartures.Input) async throws -> Operations.getMyDepartures.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.getMyDepartures.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/orders/departures",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "page",
+                    value: input.query.page
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "size",
+                    value: input.query.size
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.getMyDepartures.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.PageVolunteerDepartureResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
     /// 查询我的订单列表（分页）。
     ///
     /// **排序：固定按 `createdAt` 倒序（最近的在最前），不可配** —— 实现见 `OrderController.getMyOrders` 的 `PageRequest.of(page, size, Sort.by(DESC, "createdAt"))`。 此前这条没写进契约，属未定义行为，客户端只能自己再排一遍兜底（iOS 2026-08-12 提出）。 **现在它是契约的一部分**：客户端可以去掉本地兜底排序。
@@ -3721,6 +3801,122 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .conflict(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// 这一单我是怎么离开的（离开的陪跑员本人）
+    ///
+    /// （2026-11-25 新增，#1045）曾经接过这一单、后来离开的陪跑员读自己的结果；多次离开取最近一次。
+    /// 典型用法：补读到一条带 `orderId` 的通知、或 `GET /api/orders/{id}` 回了 403 之后调它。
+    ///
+    /// **只返回他离开那一刻的信息**（原因、时刻、当时的状态、订单是否同时结束）。订单之后换了谁、跑者的号码和位置、
+    /// 后来的状态都不在响应里，`GET /api/orders/{id}`、`/track`、`/status-logs` 对他仍然是 403。
+    ///
+    /// 没有离开记录的人（陌生人、跑者本人、没离开过的现任陪跑员）得到与 `GET /api/orders/{id}` 对陌生人相同的错误。
+    ///
+    /// - Remark: HTTP `GET /api/orders/{id}/departure`.
+    /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)`.
+    public func getMyDeparture(_ input: Operations.getMyDeparture.Input) async throws -> Operations.getMyDeparture.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.getMyDeparture.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/orders/{}/departure",
+                    parameters: [
+                        input.path.id
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.getMyDeparture.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.VolunteerDepartureResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 401:
+                    return .unauthorized(.init())
+                case 403:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.getMyDeparture.Output.Forbidden.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .forbidden(.init(body: body))
+                case 404:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.getMyDeparture.Output.NotFound.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .notFound(.init(body: body))
                 default:
                     return .undocumented(
                         statusCode: response.status.code,

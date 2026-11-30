@@ -50,6 +50,37 @@ extension VolunteerProfileFirstScreen {
                 )
             }
         }
+
+        departuresEntry
+    }
+
+    /// 「离开过的订单」（#1035 设计稿 E1）：只在有记录时出现，绝大多数人从没离开过，平时看不到这一行。
+    /// 加载挂在页面那棵永远非空的子树上（`VolunteerProfileFirstScreenView` 的 `.task`）：挂在这里，
+    /// 没有记录时这一支是空的，`.task` 永远不触发（记忆 `task-on-empty-view-never-fires`）。
+    @ViewBuilder
+    private var departuresEntry: some View {
+        if !departures.items.isEmpty {
+            NavigationLink {
+                VolunteerDeparturesView()
+            } label: {
+                VolunteerSecondaryCard {
+                    HStack {
+                        Text(VolunteerDeparturesCopy.title)
+                            .font(AppFonts.body())
+                            .foregroundColor(AppColors.textPrimary)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .foregroundColor(AppColors.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.top, 10)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(VolunteerDeparturesCopy.title)
+            .accessibilityHint(VolunteerDeparturesCopy.entryHint)
+            .accessibilityIdentifier("volunteerProfileDeparturesEntry")
+        }
     }
 
     /// 成就数据说跑过至少一次。拿不到成就数据时按「没跑过」处理 —— 那只影响空态的措辞，两句都是真话。

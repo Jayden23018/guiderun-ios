@@ -434,6 +434,17 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/orders/available`.
     /// - Remark: Generated from `#/paths//api/orders/available/get(getAvailableOrders)`.
     func getAvailableOrders(_ input: Operations.getAvailableOrders.Input) async throws -> Operations.getAvailableOrders.Output
+    /// 我离开过的订单（陪跑员取消或被系统换掉的单）
+    ///
+    /// （2026-11-25 新增，#1045）陪跑员接过单、后来离开（自己取消、没确认出发、没点出发、联系不上、账号被停用）的记录，
+    /// 一次离开一行，固定按离开时间倒序。这些单在 `GET /api/orders/mine?role=VOLUNTEER` 里查不到（他已不是这一单的陪跑员）。
+    /// 例外：先取消、后来又接回同一单的，那一单在两个列表里都有。
+    ///
+    /// 只返回当前登录人自己的记录；每一行只有他离开那一刻的信息，没有订单之后的内容。跑者调用得到空页。
+    ///
+    /// - Remark: HTTP `GET /api/orders/departures`.
+    /// - Remark: Generated from `#/paths//api/orders/departures/get(getMyDepartures)`.
+    func getMyDepartures(_ input: Operations.getMyDepartures.Input) async throws -> Operations.getMyDepartures.Output
     /// 查询我的订单列表（分页）。
     ///
     /// **排序：固定按 `createdAt` 倒序（最近的在最前），不可配** —— 实现见 `OrderController.getMyOrders` 的 `PageRequest.of(page, size, Sort.by(DESC, "createdAt"))`。 此前这条没写进契约，属未定义行为，客户端只能自己再排一遍兜底（iOS 2026-08-12 提出）。 **现在它是契约的一部分**：客户端可以去掉本地兜底排序。
@@ -594,6 +605,19 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/orders/{id}/confirm-safe`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/confirm-safe/post(confirmSafe)`.
     func confirmSafe(_ input: Operations.confirmSafe.Input) async throws -> Operations.confirmSafe.Output
+    /// 这一单我是怎么离开的（离开的陪跑员本人）
+    ///
+    /// （2026-11-25 新增，#1045）曾经接过这一单、后来离开的陪跑员读自己的结果；多次离开取最近一次。
+    /// 典型用法：补读到一条带 `orderId` 的通知、或 `GET /api/orders/{id}` 回了 403 之后调它。
+    ///
+    /// **只返回他离开那一刻的信息**（原因、时刻、当时的状态、订单是否同时结束）。订单之后换了谁、跑者的号码和位置、
+    /// 后来的状态都不在响应里，`GET /api/orders/{id}`、`/track`、`/status-logs` 对他仍然是 403。
+    ///
+    /// 没有离开记录的人（陌生人、跑者本人、没离开过的现任陪跑员）得到与 `GET /api/orders/{id}` 对陌生人相同的错误。
+    ///
+    /// - Remark: HTTP `GET /api/orders/{id}/departure`.
+    /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)`.
+    func getMyDeparture(_ input: Operations.getMyDeparture.Input) async throws -> Operations.getMyDeparture.Output
     /// 陪跑员已动身（真的出门了，开始双向推位置）
     ///
     /// ⚠️ **与 `/confirm-departure` 不是一回事，别弄混**：那一步只回答「你还去吗」，人可能还在家里；
@@ -2185,6 +2209,25 @@ extension APIProtocol {
     public func getAvailableOrders(headers: Operations.getAvailableOrders.Input.Headers = .init()) async throws -> Operations.getAvailableOrders.Output {
         try await getAvailableOrders(Operations.getAvailableOrders.Input(headers: headers))
     }
+    /// 我离开过的订单（陪跑员取消或被系统换掉的单）
+    ///
+    /// （2026-11-25 新增，#1045）陪跑员接过单、后来离开（自己取消、没确认出发、没点出发、联系不上、账号被停用）的记录，
+    /// 一次离开一行，固定按离开时间倒序。这些单在 `GET /api/orders/mine?role=VOLUNTEER` 里查不到（他已不是这一单的陪跑员）。
+    /// 例外：先取消、后来又接回同一单的，那一单在两个列表里都有。
+    ///
+    /// 只返回当前登录人自己的记录；每一行只有他离开那一刻的信息，没有订单之后的内容。跑者调用得到空页。
+    ///
+    /// - Remark: HTTP `GET /api/orders/departures`.
+    /// - Remark: Generated from `#/paths//api/orders/departures/get(getMyDepartures)`.
+    public func getMyDepartures(
+        query: Operations.getMyDepartures.Input.Query = .init(),
+        headers: Operations.getMyDepartures.Input.Headers = .init()
+    ) async throws -> Operations.getMyDepartures.Output {
+        try await getMyDepartures(Operations.getMyDepartures.Input(
+            query: query,
+            headers: headers
+        ))
+    }
     /// 查询我的订单列表（分页）。
     ///
     /// **排序：固定按 `createdAt` 倒序（最近的在最前），不可配** —— 实现见 `OrderController.getMyOrders` 的 `PageRequest.of(page, size, Sort.by(DESC, "createdAt"))`。 此前这条没写进契约，属未定义行为，客户端只能自己再排一遍兜底（iOS 2026-08-12 提出）。 **现在它是契约的一部分**：客户端可以去掉本地兜底排序。
@@ -2431,6 +2474,27 @@ extension APIProtocol {
         headers: Operations.confirmSafe.Input.Headers = .init()
     ) async throws -> Operations.confirmSafe.Output {
         try await confirmSafe(Operations.confirmSafe.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// 这一单我是怎么离开的（离开的陪跑员本人）
+    ///
+    /// （2026-11-25 新增，#1045）曾经接过这一单、后来离开的陪跑员读自己的结果；多次离开取最近一次。
+    /// 典型用法：补读到一条带 `orderId` 的通知、或 `GET /api/orders/{id}` 回了 403 之后调它。
+    ///
+    /// **只返回他离开那一刻的信息**（原因、时刻、当时的状态、订单是否同时结束）。订单之后换了谁、跑者的号码和位置、
+    /// 后来的状态都不在响应里，`GET /api/orders/{id}`、`/track`、`/status-logs` 对他仍然是 403。
+    ///
+    /// 没有离开记录的人（陌生人、跑者本人、没离开过的现任陪跑员）得到与 `GET /api/orders/{id}` 对陌生人相同的错误。
+    ///
+    /// - Remark: HTTP `GET /api/orders/{id}/departure`.
+    /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)`.
+    public func getMyDeparture(
+        path: Operations.getMyDeparture.Input.Path,
+        headers: Operations.getMyDeparture.Input.Headers = .init()
+    ) async throws -> Operations.getMyDeparture.Output {
+        try await getMyDeparture(Operations.getMyDeparture.Input(
             path: path,
             headers: headers
         ))
@@ -11430,6 +11494,83 @@ public enum Components {
                 case totalPages
             }
         }
+        /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse`.
+        public struct PageVolunteerDepartureResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/content`.
+            public var content: [Components.Schemas.VolunteerDepartureResponse]?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/empty`.
+            public var empty: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/first`.
+            public var first: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/last`.
+            public var last: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/number`.
+            public var number: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/numberOfElements`.
+            public var numberOfElements: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/pageable`.
+            public var pageable: Components.Schemas.PageableObject?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/size`.
+            public var size: Swift.Int32?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/sort`.
+            public var sort: Components.Schemas.SortObject?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/totalElements`.
+            public var totalElements: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/PageVolunteerDepartureResponse/totalPages`.
+            public var totalPages: Swift.Int32?
+            /// Creates a new `PageVolunteerDepartureResponse`.
+            ///
+            /// - Parameters:
+            ///   - content:
+            ///   - empty:
+            ///   - first:
+            ///   - last:
+            ///   - number:
+            ///   - numberOfElements:
+            ///   - pageable:
+            ///   - size:
+            ///   - sort:
+            ///   - totalElements:
+            ///   - totalPages:
+            public init(
+                content: [Components.Schemas.VolunteerDepartureResponse]? = nil,
+                empty: Swift.Bool? = nil,
+                first: Swift.Bool? = nil,
+                last: Swift.Bool? = nil,
+                number: Swift.Int32? = nil,
+                numberOfElements: Swift.Int32? = nil,
+                pageable: Components.Schemas.PageableObject? = nil,
+                size: Swift.Int32? = nil,
+                sort: Components.Schemas.SortObject? = nil,
+                totalElements: Swift.Int64? = nil,
+                totalPages: Swift.Int32? = nil
+            ) {
+                self.content = content
+                self.empty = empty
+                self.first = first
+                self.last = last
+                self.number = number
+                self.numberOfElements = numberOfElements
+                self.pageable = pageable
+                self.size = size
+                self.sort = sort
+                self.totalElements = totalElements
+                self.totalPages = totalPages
+            }
+            public enum CodingKeys: String, CodingKey {
+                case content
+                case empty
+                case first
+                case last
+                case number
+                case numberOfElements
+                case pageable
+                case size
+                case sort
+                case totalElements
+                case totalPages
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/PageableObject`.
         public struct PageableObject: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PageableObject/offset`.
@@ -16825,6 +16966,201 @@ public enum Components {
             public enum CodingKeys: String, CodingKey {
                 case code
                 case name
+            }
+        }
+        /// （2026-11-25 新增，#1045）陪跑员接过一单、后来离开，这一单对他而言的结果。只有离开的那位陪跑员本人能读到。
+        /// 里面只有他离开那一刻的信息；订单之后怎样（换了谁、是否完成）不在这里，也读不到。
+        ///
+        /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse`.
+        public struct VolunteerDepartureResponse: Codable, Hashable, Sendable {
+            /// 离开的时刻
+            ///
+            /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/departedAt`.
+            public var departedAt: Swift.String
+            /// 他离开的同一刻订单是不是也结束了。`true` = 这一单重新匹配的次数已经用完，没有再转给别人，直接取消了；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
+            ///
+            /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/orderClosed`.
+            public var orderClosed: Swift.Bool
+            /// 订单 id
+            ///
+            /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/orderId`.
+            public var orderId: Swift.Int64
+            /// 离开那一刻订单的计划开跑时间（当时的快照），用来说「哪一单」。之后订单改了时间这里不变
+            ///
+            /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/plannedStartTime`.
+            public var plannedStartTime: Swift.String?
+            /// 陪跑员为什么离开了这一单（2026-11-25 新增，#1045）。
+            /// - `VOLUNTEER_CANCELLED`：他自己点了取消
+            /// - `DEPARTURE_NOT_CONFIRMED`：预约单临近开跑，他没有在规定时间内确认还会去，系统把订单转给别人
+            /// - `DEPARTURE_STALLED`：过了约定开跑时间他还没点出发，系统把订单转给别人
+            /// - `SIGNAL_LOST`：出发后长时间没有位置上报，系统判定联系不上，把订单转给别人
+            /// - `NOT_ARRIVED_IN_TIME`：出发后超过时限仍没到达，系统把订单转给别人
+            /// - `ACCOUNT_SUSPENDED`：他的账号被平台停用，名下还没碰面的订单被释放
+            ///
+            /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/reason`.
+            public struct reasonPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/reason/value1`.
+                @frozen public enum Value1Payload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case VOLUNTEER_CANCELLED = "VOLUNTEER_CANCELLED"
+                    case DEPARTURE_NOT_CONFIRMED = "DEPARTURE_NOT_CONFIRMED"
+                    case DEPARTURE_STALLED = "DEPARTURE_STALLED"
+                    case SIGNAL_LOST = "SIGNAL_LOST"
+                    case NOT_ARRIVED_IN_TIME = "NOT_ARRIVED_IN_TIME"
+                    case ACCOUNT_SUSPENDED = "ACCOUNT_SUSPENDED"
+                }
+                /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/reason/value1`.
+                public var value1: Components.Schemas.VolunteerDepartureResponse.reasonPayload.Value1Payload?
+                /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/reason/value2`.
+                public var value2: Swift.String?
+                /// Creates a new `reasonPayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                ///   - value2:
+                public init(
+                    value1: Components.Schemas.VolunteerDepartureResponse.reasonPayload.Value1Payload? = nil,
+                    value2: Swift.String? = nil
+                ) {
+                    self.value1 = value1
+                    self.value2 = value2
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    var errors: [any Swift.Error] = []
+                    do {
+                        self.value1 = try decoder.decodeFromSingleValueContainer()
+                    } catch {
+                        errors.append(error)
+                    }
+                    do {
+                        self.value2 = try decoder.decodeFromSingleValueContainer()
+                    } catch {
+                        errors.append(error)
+                    }
+                    try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                        [
+                            self.value1,
+                            self.value2
+                        ],
+                        type: Self.self,
+                        codingPath: decoder.codingPath,
+                        errors: errors
+                    )
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                        self.value1,
+                        self.value2
+                    ])
+                }
+            }
+            /// 陪跑员为什么离开了这一单（2026-11-25 新增，#1045）。
+            /// - `VOLUNTEER_CANCELLED`：他自己点了取消
+            /// - `DEPARTURE_NOT_CONFIRMED`：预约单临近开跑，他没有在规定时间内确认还会去，系统把订单转给别人
+            /// - `DEPARTURE_STALLED`：过了约定开跑时间他还没点出发，系统把订单转给别人
+            /// - `SIGNAL_LOST`：出发后长时间没有位置上报，系统判定联系不上，把订单转给别人
+            /// - `NOT_ARRIVED_IN_TIME`：出发后超过时限仍没到达，系统把订单转给别人
+            /// - `ACCOUNT_SUSPENDED`：他的账号被平台停用，名下还没碰面的订单被释放
+            ///
+            /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/reason`.
+            public var reason: Components.Schemas.VolunteerDepartureResponse.reasonPayload
+            /// 离开那一刻订单所处的状态（他当时走到了哪一步）：`SCHEDULED_CONFIRMED` / `PENDING_ACCEPT` 是出发前，`DRIVER_EN_ROUTE` / `DRIVER_ARRIVED` / `IN_PROGRESS` 是出发后。不是订单现在的状态
+            ///
+            /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/statusAtDeparture`.
+            public struct statusAtDeparturePayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/statusAtDeparture/value1`.
+                @frozen public enum Value1Payload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case PENDING_MATCH = "PENDING_MATCH"
+                    case PENDING_INTRO_CALL = "PENDING_INTRO_CALL"
+                    case SCHEDULED_CONFIRMED = "SCHEDULED_CONFIRMED"
+                    case PENDING_ACCEPT = "PENDING_ACCEPT"
+                    case DRIVER_EN_ROUTE = "DRIVER_EN_ROUTE"
+                    case DRIVER_ARRIVED = "DRIVER_ARRIVED"
+                    case IN_PROGRESS = "IN_PROGRESS"
+                    case COMPLETED = "COMPLETED"
+                    case CANCELLED = "CANCELLED"
+                    case REMATCHING = "REMATCHING"
+                    case NO_VOLUNTEER = "NO_VOLUNTEER"
+                }
+                /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/statusAtDeparture/value1`.
+                public var value1: Components.Schemas.VolunteerDepartureResponse.statusAtDeparturePayload.Value1Payload?
+                /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/statusAtDeparture/value2`.
+                public var value2: Swift.String?
+                /// Creates a new `statusAtDeparturePayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                ///   - value2:
+                public init(
+                    value1: Components.Schemas.VolunteerDepartureResponse.statusAtDeparturePayload.Value1Payload? = nil,
+                    value2: Swift.String? = nil
+                ) {
+                    self.value1 = value1
+                    self.value2 = value2
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    var errors: [any Swift.Error] = []
+                    do {
+                        self.value1 = try decoder.decodeFromSingleValueContainer()
+                    } catch {
+                        errors.append(error)
+                    }
+                    do {
+                        self.value2 = try decoder.decodeFromSingleValueContainer()
+                    } catch {
+                        errors.append(error)
+                    }
+                    try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                        [
+                            self.value1,
+                            self.value2
+                        ],
+                        type: Self.self,
+                        codingPath: decoder.codingPath,
+                        errors: errors
+                    )
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                        self.value1,
+                        self.value2
+                    ])
+                }
+            }
+            /// 离开那一刻订单所处的状态（他当时走到了哪一步）：`SCHEDULED_CONFIRMED` / `PENDING_ACCEPT` 是出发前，`DRIVER_EN_ROUTE` / `DRIVER_ARRIVED` / `IN_PROGRESS` 是出发后。不是订单现在的状态
+            ///
+            /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/statusAtDeparture`.
+            public var statusAtDeparture: Components.Schemas.VolunteerDepartureResponse.statusAtDeparturePayload
+            /// Creates a new `VolunteerDepartureResponse`.
+            ///
+            /// - Parameters:
+            ///   - departedAt: 离开的时刻
+            ///   - orderClosed: 他离开的同一刻订单是不是也结束了。`true` = 这一单重新匹配的次数已经用完，没有再转给别人，直接取消了；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
+            ///   - orderId: 订单 id
+            ///   - plannedStartTime: 离开那一刻订单的计划开跑时间（当时的快照），用来说「哪一单」。之后订单改了时间这里不变
+            ///   - reason: 陪跑员为什么离开了这一单（2026-11-25 新增，#1045）。
+            ///   - statusAtDeparture: 离开那一刻订单所处的状态（他当时走到了哪一步）：`SCHEDULED_CONFIRMED` / `PENDING_ACCEPT` 是出发前，`DRIVER_EN_ROUTE` / `DRIVER_ARRIVED` / `IN_PROGRESS` 是出发后。不是订单现在的状态
+            public init(
+                departedAt: Swift.String,
+                orderClosed: Swift.Bool,
+                orderId: Swift.Int64,
+                plannedStartTime: Swift.String? = nil,
+                reason: Components.Schemas.VolunteerDepartureResponse.reasonPayload,
+                statusAtDeparture: Components.Schemas.VolunteerDepartureResponse.statusAtDeparturePayload
+            ) {
+                self.departedAt = departedAt
+                self.orderClosed = orderClosed
+                self.orderId = orderId
+                self.plannedStartTime = plannedStartTime
+                self.reason = reason
+                self.statusAtDeparture = statusAtDeparture
+            }
+            public enum CodingKeys: String, CodingKey {
+                case departedAt
+                case orderClosed
+                case orderId
+                case plannedStartTime
+                case reason
+                case statusAtDeparture
             }
         }
         /// - Remark: Generated from `#/components/schemas/VolunteerDispatchActiveOrder`.
@@ -23609,6 +23945,147 @@ public enum Operations {
             }
         }
     }
+    /// 我离开过的订单（陪跑员取消或被系统换掉的单）
+    ///
+    /// （2026-11-25 新增，#1045）陪跑员接过单、后来离开（自己取消、没确认出发、没点出发、联系不上、账号被停用）的记录，
+    /// 一次离开一行，固定按离开时间倒序。这些单在 `GET /api/orders/mine?role=VOLUNTEER` 里查不到（他已不是这一单的陪跑员）。
+    /// 例外：先取消、后来又接回同一单的，那一单在两个列表里都有。
+    ///
+    /// 只返回当前登录人自己的记录；每一行只有他离开那一刻的信息，没有订单之后的内容。跑者调用得到空页。
+    ///
+    /// - Remark: HTTP `GET /api/orders/departures`.
+    /// - Remark: Generated from `#/paths//api/orders/departures/get(getMyDepartures)`.
+    public enum getMyDepartures {
+        public static let id: Swift.String = "getMyDepartures"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/orders/departures/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/departures/GET/query/page`.
+                public var page: Swift.Int32?
+                /// - Remark: Generated from `#/paths/api/orders/departures/GET/query/size`.
+                public var size: Swift.Int32?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - page:
+                ///   - size:
+                public init(
+                    page: Swift.Int32? = nil,
+                    size: Swift.Int32? = nil
+                ) {
+                    self.page = page
+                    self.size = size
+                }
+            }
+            public var query: Operations.getMyDepartures.Input.Query
+            /// - Remark: Generated from `#/paths/api/orders/departures/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.getMyDepartures.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.getMyDepartures.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.getMyDepartures.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.getMyDepartures.Input.Query = .init(),
+                headers: Operations.getMyDepartures.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/departures/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/orders/departures/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.PageVolunteerDepartureResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.PageVolunteerDepartureResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.getMyDepartures.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.getMyDepartures.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/departures/get(getMyDepartures)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.getMyDepartures.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.getMyDepartures.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// 查询我的订单列表（分页）。
     ///
     /// **排序：固定按 `createdAt` 倒序（最近的在最前），不可配** —— 实现见 `OrderController.getMyOrders` 的 `PageRequest.of(page, size, Sort.by(DESC, "createdAt"))`。 此前这条没写进契约，属未定义行为，客户端只能自己再排一遍兜底（iOS 2026-08-12 提出）。 **现在它是契约的一部分**：客户端可以去掉本地兜底排序。
@@ -25792,6 +26269,279 @@ public enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// 这一单我是怎么离开的（离开的陪跑员本人）
+    ///
+    /// （2026-11-25 新增，#1045）曾经接过这一单、后来离开的陪跑员读自己的结果；多次离开取最近一次。
+    /// 典型用法：补读到一条带 `orderId` 的通知、或 `GET /api/orders/{id}` 回了 403 之后调它。
+    ///
+    /// **只返回他离开那一刻的信息**（原因、时刻、当时的状态、订单是否同时结束）。订单之后换了谁、跑者的号码和位置、
+    /// 后来的状态都不在响应里，`GET /api/orders/{id}`、`/track`、`/status-logs` 对他仍然是 403。
+    ///
+    /// 没有离开记录的人（陌生人、跑者本人、没离开过的现任陪跑员）得到与 `GET /api/orders/{id}` 对陌生人相同的错误。
+    ///
+    /// - Remark: HTTP `GET /api/orders/{id}/departure`.
+    /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)`.
+    public enum getMyDeparture {
+        public static let id: Swift.String = "getMyDeparture"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/path/id`.
+                public var id: Swift.Int64
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                public init(id: Swift.Int64) {
+                    self.id = id
+                }
+            }
+            public var path: Operations.getMyDeparture.Input.Path
+            /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.getMyDeparture.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.getMyDeparture.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.getMyDeparture.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.getMyDeparture.Input.Path,
+                headers: Operations.getMyDeparture.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.VolunteerDepartureResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.VolunteerDepartureResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.getMyDeparture.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.getMyDeparture.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.getMyDeparture.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.getMyDeparture.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Unauthorized: Sendable, Hashable {
+                /// Creates a new `Unauthorized`.
+                public init() {}
+            }
+            /// 未认证
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            case unauthorized(Operations.getMyDeparture.Output.Unauthorized)
+            /// 未认证
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            public static var unauthorized: Self {
+                .unauthorized(.init())
+            }
+            /// The associated value of the enum case if `self` is `.unauthorized`.
+            ///
+            /// - Throws: An error if `self` is not `.unauthorized`.
+            /// - SeeAlso: `.unauthorized`.
+            public var unauthorized: Operations.getMyDeparture.Output.Unauthorized {
+                get throws {
+                    switch self {
+                    case let .unauthorized(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unauthorized",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Forbidden: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/responses/403/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/responses/403/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.getMyDeparture.Output.Forbidden.Body
+                /// Creates a new `Forbidden`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.getMyDeparture.Output.Forbidden.Body) {
+                    self.body = body
+                }
+            }
+            /// 调用方没有这一单的离开记录，errorCode `ORDER_PERMISSION_DENIED`（message「您无权查看此订单」）
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)/responses/403`.
+            ///
+            /// HTTP response code: `403 forbidden`.
+            case forbidden(Operations.getMyDeparture.Output.Forbidden)
+            /// The associated value of the enum case if `self` is `.forbidden`.
+            ///
+            /// - Throws: An error if `self` is not `.forbidden`.
+            /// - SeeAlso: `.forbidden`.
+            public var forbidden: Operations.getMyDeparture.Output.Forbidden {
+                get throws {
+                    switch self {
+                    case let .forbidden(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "forbidden",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct NotFound: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/responses/404/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/orders/{id}/departure/GET/responses/404/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.getMyDeparture.Output.NotFound.Body
+                /// Creates a new `NotFound`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.getMyDeparture.Output.NotFound.Body) {
+                    self.body = body
+                }
+            }
+            /// 订单不存在，errorCode `ORDER_NOT_FOUND`
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/departure/get(getMyDeparture)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Operations.getMyDeparture.Output.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Operations.getMyDeparture.Output.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
                             response: self
                         )
                     }

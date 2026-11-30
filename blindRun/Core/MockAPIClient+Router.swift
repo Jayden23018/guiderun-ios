@@ -176,6 +176,9 @@ extension MockAPIClient {
         }
         // 排在下面 `extractOrderId` 那一族之前只是照这一节的写法；`Int64("active")` 是 nil，
         // 顺序其实无所谓。
+        if path == "/api/orders/departures" && method == .get {
+            return handleGetDepartures(query: query)
+        }
         if path == "/api/orders/active" && method == .get {
             return handleGetActiveOrder()
         }
@@ -281,6 +284,10 @@ extension MockAPIClient {
             // 换成 `contains("/review")` 之类的宽松匹配就会把读吞进写的分支。
             if path.hasSuffix("/reviews") && method == .get {
                 return try handleGetReview(orderId: orderId)
+            }
+            // `/confirm-departure` 的后缀是 `-departure`，不会撞上这一条。
+            if path.hasSuffix("/departure") && method == .get {
+                return try handleGetDeparture(orderId: orderId)
             }
             if path.hasSuffix("/status-logs") && method == .get {
                 return try handleGetStatusLogs(orderId: orderId)

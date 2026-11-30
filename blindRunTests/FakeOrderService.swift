@@ -82,6 +82,9 @@ final class FakeOrderService: OrderServing, @unchecked Sendable {
     var submitReviewResult: Result<Void, Error> = .failure(NotStubbed(method: "submitReview"))
     var reviewsResult: Result<OrderReviewEnvelope, Error> = .failure(NotStubbed(method: "reviews"))
     var statusLogsResult: Result<[OrderStatusLog], Error> = .failure(NotStubbed(method: "statusLogs"))
+    var departureResult: Result<VolunteerDepartureResponse, Error> = .failure(NotStubbed(method: "departure"))
+    var departuresResult: Result<PageVolunteerDepartureResponse, Error> = .failure(NotStubbed(method: "departures"))
+    private(set) var lastDeparturesPage: Int?
     var introCallViewResult: Result<IntroCallView, Error> = .failure(NotStubbed(method: "introCallView"))
     var submitIntroCallDecisionResult: Result<Void, Error> = .failure(NotStubbed(method: "submitIntroCallDecision"))
     var notifyIntroCallIncomingResult: Result<Void, Error> = .failure(NotStubbed(method: "notifyIntroCallIncoming"))
@@ -275,6 +278,18 @@ final class FakeOrderService: OrderServing, @unchecked Sendable {
         record()
         lastOrderId = orderId
         return try statusLogsResult.get()
+    }
+
+    func departure(orderId: Int64) async throws -> VolunteerDepartureResponse {
+        record()
+        lastOrderId = orderId
+        return try departureResult.get()
+    }
+
+    func departures(page: Int, size: Int) async throws -> PageVolunteerDepartureResponse {
+        record()
+        lastDeparturesPage = page
+        return try departuresResult.get()
     }
 
     func introCallView(orderId: Int64) async throws -> IntroCallView {

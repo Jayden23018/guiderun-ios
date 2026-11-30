@@ -97,7 +97,7 @@ extension BlindOrderStatusViewModel {
         }
     }
 
-    func cancelOrder() async {
+    func cancelOrder(reason: OrderCancelReason? = nil) async {
         guard let order, let appState else { return }
         // 汇合态另走后端给的时刻（#682）。到点前那一行是置灰的，正常走不到这里；
         // 时钟有偏差时照发，由后端 409 `BLIND_CANCEL_TOO_EARLY` 把时刻念出来。
@@ -111,7 +111,7 @@ extension BlindOrderStatusViewModel {
         isPerformingAction = true
         errorMessage = nil
         do {
-            try await appState.orders.cancel(orderId: order.orderId)
+            try await appState.orders.cancel(orderId: order.orderId, reason: reason)
             isPerformingAction = false
             await self.loadOrder(orderId: order.orderId, speakChanges: true)
         } catch let error as APIError {

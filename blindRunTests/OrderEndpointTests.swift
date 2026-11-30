@@ -27,6 +27,8 @@ final class OrderEndpointTests: XCTestCase {
             (.review(orderId: 42), .post, "/api/orders/42/review"),
             (.reviews(orderId: 42), .get, "/api/orders/42/reviews"),
             (.statusLogs(orderId: 42), .get, "/api/orders/42/status-logs"),
+            (.departure(orderId: 42), .get, "/api/orders/42/departure"),
+            (.departures, .get, "/api/orders/departures"),
             (.startLiveShare(orderId: 42), .post, "/api/orders/42/share"),
             (.stopLiveShare(orderId: 42), .delete, "/api/orders/42/share"),
             (.volunteerLocation, .get, "/api/blind/volunteer-location"),

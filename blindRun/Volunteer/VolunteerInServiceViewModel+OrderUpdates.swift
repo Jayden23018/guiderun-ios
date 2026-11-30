@@ -171,3 +171,25 @@ extension VolunteerInServiceViewModel {
         stopPolling()
     }
 }
+
+// 离开结果（#1035，后端 #1045）。
+extension VolunteerInServiceViewModel {
+    /// 读这一单的离开记录。拿到返回 `true`，页面原地显示离开结果页；失败（含超时）返回 `false`，宿主照旧关页。
+    /// 不念、不报错：失败时的退路就是改动前的行为。
+    func loadDeparture(orderID: Int64) async -> Bool {
+        guard let appState else { return false }
+        let orders = appState.orders
+        do {
+            let loaded: VolunteerDepartureResponse = try await HomeLoadCoordinator.run(
+                timeout: orderLoadTimeout,
+                operationName: "volunteer-departure"
+            ) {
+                try await orders.departure(orderId: orderID)
+            }
+            departure = loaded
+            return true
+        } catch {
+            return false
+        }
+    }
+}

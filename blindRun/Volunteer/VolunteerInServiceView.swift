@@ -102,7 +102,9 @@ struct VolunteerInServiceView: View {
 
     var body: some View {
         Group {
-            if let order = viewModel.order, isRunning {
+            if let departure = viewModel.departure {
+                VolunteerDepartureView(departure: departure, showsHomeButton: true, onClose: { dismiss() })
+            } else if let order = viewModel.order, isRunning {
                 runningPage(order: order)
             } else if let order = viewModel.order, flowPresentation != nil {
                 // 每秒一拍：解锁时刻、结束等待时刻、「N 分钟后出发」都是 `(订单, 现在)` 的函数，不存。
@@ -183,12 +185,12 @@ struct VolunteerInServiceView: View {
             showsLocalHelp = false
             showEmergencyConfirm = false
             viewModel.offersLocalCallAfterUnsentSOS = false
-            guard hadPresentation else {
-                dismiss()
-                return
-            }
+            // #1035：先读「我是怎么离开的」，读到就原地换成离开结果页（`body` 第一支），读不到照旧关页。
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: Self.sheetDismissalDelayNanoseconds)
+                if await viewModel.loadDeparture(orderID: orderId) { return }
+                if hadPresentation {
+                    try? await Task.sleep(nanoseconds: Self.sheetDismissalDelayNanoseconds)
+                }
                 dismiss()
             }
         }
@@ -234,9 +236,9 @@ struct VolunteerInServiceView: View {
                     copy: cancelSheetCopy,
                     isSubmitting: viewModel.isPerformingAction,
                     onKeep: { activeSheet = nil },
-                    onCancelOrder: {
+                    onCancelOrder: { reason in
                         Task {
-                            await viewModel.cancel()
+                            await viewModel.cancel(reason: reason)
                             activeSheet = nil
                             if viewModel.didCancelOrder { dismiss() }
                         }

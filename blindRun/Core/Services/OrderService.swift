@@ -102,6 +102,10 @@ protocol OrderServing: Sendable {
     func reviews(orderId: Int64) async throws -> OrderReviewEnvelope
     func statusLogs(orderId: Int64) async throws -> [OrderStatusLog]
 
+    // 陪跑员离开过的单（后端 #1045）。订单详情对他是 403，这两条只给他离开那一刻的快照。
+    func departure(orderId: Int64) async throws -> VolunteerDepartureResponse
+    func departures(page: Int, size: Int) async throws -> PageVolunteerDepartureResponse
+
     // 接单前通话磨合（盲人侧。志愿者侧的 `unreachable` 还在 `VolunteerIntroCallView` 里直连）
     func introCallView(orderId: Int64) async throws -> IntroCallView
     func submitIntroCallDecision(_ decision: IntroCallDecision, orderId: Int64) async throws
@@ -296,6 +300,17 @@ struct OrderService: OrderServing {
 
     func statusLogs(orderId: Int64) async throws -> [OrderStatusLog] {
         try await transport.send(OrderEndpoint.statusLogs(orderId: orderId).request)
+    }
+
+    func departure(orderId: Int64) async throws -> VolunteerDepartureResponse {
+        try await transport.send(OrderEndpoint.departure(orderId: orderId).request)
+    }
+
+    func departures(page: Int, size: Int) async throws -> PageVolunteerDepartureResponse {
+        try await transport.send(
+            OrderEndpoint.departures.request,
+            query: ["page": String(page), "size": String(size)]
+        )
     }
 
     func introCallView(orderId: Int64) async throws -> IntroCallView {

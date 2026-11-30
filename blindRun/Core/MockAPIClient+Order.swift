@@ -312,6 +312,16 @@ extension MockAPIClient {
         let countedAsLateCancel = role == .volunteer
             && Self.isWithinLateCancelWindow(plannedStart: orders[index].plannedStart?.backendTimestamp)
         let nextStatus: RunOrderStatus = role == .volunteer ? .rematching : .cancelled
+        if role == .volunteer {
+            volunteerDepartures.insert(VolunteerDepartureResponse(
+                orderId: orderId,
+                reason: .volunteerCancelled,
+                statusAtDeparture: orders[index].status,
+                departedAt: Self.backendLocalTimestamp(),
+                orderClosed: false,
+                plannedStartTime: orders[index].plannedStart
+            ), at: 0)
+        }
         orders[index] = updateOrderStatus(orders[index], to: nextStatus)
         return CancelOrderResponse(success: true, countedAsLateCancel: countedAsLateCancel)
     }
@@ -362,5 +372,27 @@ extension MockAPIClient {
 
     func actionResponse(for order: OrderDetailResponse, message: String) -> OrderResponse {
         OrderResponse(id: order.orderId, status: order.status, message: message, success: true)
+    }
+}
+
+// MARK: - 陪跑员离开过的单（后端 #1045）
+
+extension MockAPIClient {
+    /// `GET /api/orders/{id}/departure`：多次离开取最近一次；没有记录回 403，与契约一致。
+    func handleGetDeparture(orderId: Int64) throws -> VolunteerDepartureResponse {
+        guard let departure = volunteerDepartures.first(where: { $0.orderId == orderId }) else {
+            throw APIError.serverError(ErrorResponse(code: "ORDER_PERMISSION_DENIED", message: "您无权查看此订单"))
+        }
+        return departure
+    }
+
+    /// `GET /api/orders/departures`：按 `page` / `size` 切片，跑者恒为空页。
+    func handleGetDepartures(query: [String: String]?) -> PageVolunteerDepartureResponse {
+        let records = mockRole == .volunteer ? volunteerDepartures : []
+        let page = max(0, Int(query?["page"] ?? "") ?? 0)
+        let size = min(100, max(1, Int(query?["size"] ?? "") ?? 10))
+        let start = min(records.count, page * size)
+        let end = min(records.count, start + size)
+        return PageVolunteerDepartureResponse(content: Array(records[start..<end]), last: end >= records.count)
     }
 }

@@ -1709,41 +1709,22 @@ final class AccessibilityAuditTests: XCTestCase {
 
         // ② 二次确认 + 里面那条「匹配规则说明」。
         lastRow.tap()
-        let confirmCancel = app.buttons["确认取消"].firstMatch
+        // #1035：取消确认从系统对话框换成底部弹层，「匹配规则说明」跟着搬进弹层第一步。
+        let confirmCancel = app.buttons["blindCancelSheetConfirm"].firstMatch
         XCTAssertTrue(
             confirmCancel.waitForExistence(timeout: 5),
             "「取消匹配」没有二次确认 —— 这是不可逆动作"
         )
-        let ruleNotice = app.buttons["匹配规则说明"].firstMatch
+        let ruleNotice = app.buttons["blindCancelSheetAlgorithmNotice"].firstMatch
         XCTAssertTrue(
             ruleNotice.exists,
             """
-            取消确认弹窗里没有「匹配规则说明」。改版把它原来的落点整段换掉了，\
+            取消确认弹层里没有「匹配规则说明」。改版把它原来的落点整段换掉了，\
             而算法告知是法规要求的「显著方式」—— 沉到设置页深处不算显著。
             """
         )
-        // 不点「确认取消」：那会把种子订单毁掉，后面重跑这条用例就没有订单可用了。
-        //
-        // 🔴 **`.cancel` 那个按钮在这台机器上根本不在元素树里。**
-        // 2026-09-16 真机实测（iPhone 16 Pro / iOS 26.6.1）：`confirmationDialog` 被渲染成
-        // `Popover`，里面只有消息 `StaticText` + 我们声明的两个非 cancel 按钮，
-        // 而 `Button("不取消", role: .cancel)` 被系统换成了
-        // `identifier: 'PopoverDismissRegion', label: 'dismiss popup'`。
-        // 按 `app.buttons["不取消"]` 找它必然落空 —— 这不是文案漂移，是呈现形态变了。
-        //
-        // ⚠️ **顺带一条产品事实，已记进交接**：那个唯一的退出口 label 是**英文**
-        // 「dismiss popup」。读屏用户在一个中文的破坏性二次确认上，
-        // 听到的退出方式是一句英文 —— 这是系统给的，不是我们的文案。
-        //
-        // 两条路都留着：旧系统把它渲染成操作表时 `不取消` 是真按钮。
-        // `PopoverDismissRegion` 是**系统**的 identifier，App 侧不会产出它，
-        // 所以这里对 `stale-ui-test-identifier` 显式豁免。
-        let dismissRegion = app.descendants(matching: .any)["PopoverDismissRegion"].firstMatch  // guard:allow stale-ui-test-identifier
-        if dismissRegion.exists {
-            dismissRegion.tap()
-        } else {
-            app.buttons["不取消"].firstMatch.tap()
-        }
+        // 不点「仍然取消」：那会把种子订单毁掉，后面重跑这条用例就没有订单可用了。退出走「保留预约」。
+        app.buttons["blindCancelSheetKeep"].firstMatch.tap()
     }
 
     /// 🔴 **非 `IN_PROGRESS` 的求助中心，底部必须是本地拨号，不是云端求助。**
@@ -1983,7 +1964,7 @@ final class AccessibilityAuditTests: XCTestCase {
         )
 
         row.tap()
-        XCTAssertFalse(app.buttons["确认取消"].waitForExistence(timeout: 2), "置灰的行点下去弹出了取消确认")
+        XCTAssertFalse(app.buttons["blindCancelSheetConfirm"].waitForExistence(timeout: 2), "置灰的行点下去弹出了取消确认")
     }
 
     /// 到点：可按，走既有二次确认，确认后订单取消、这一行随之消失。
@@ -1997,10 +1978,14 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssertTrue(row.isHittable)
 
         row.tap()
-        let confirm = app.buttons["确认取消"].firstMatch
+        let confirm = app.buttons["blindCancelSheetConfirm"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "取消是不可逆动作，必须先确认一次")
         XCTAssertFalse(app.staticTexts["紧急呼叫"].exists, "点到了紧急入口")
         confirm.tap()
+        // #1035：第二步带一个原因取消（Mock 不读原因，这里只走通这条路）。
+        let reason = app.buttons["cancelReason_BLIND_PLAN_CHANGED"].firstMatch
+        XCTAssertTrue(reason.waitForExistence(timeout: 5), "按「仍然取消」后没有进选原因那一步")
+        reason.tap()
 
         let gone = NSPredicate(format: "exists == false")
         wait(for: [expectation(for: gone, evaluatedWith: row)], timeout: 15)

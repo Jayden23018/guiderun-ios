@@ -152,6 +152,8 @@ enum BlindOrderStageHeaderIdentifier: ViewModifier {
     /// 陪跑员订单页（#945）：沿用 v2 头卡与通话页标题的 identifier，守着它们的 UI 用例不用换判据。
     case volunteerStatusCard
     case volunteerIntroCallHeader
+    /// 陪跑员离开结果页（#1035）。
+    case volunteerDeparture
 
     func body(content: Content) -> some View {
         switch self {
@@ -160,6 +162,7 @@ enum BlindOrderStageHeaderIdentifier: ViewModifier {
         case .introCallPlanTitle: content.accessibilityIdentifier("blindIntroCallPlanTitle")
         case .volunteerStatusCard: content.accessibilityIdentifier("volunteerOrderFlowStatusCard")
         case .volunteerIntroCallHeader: content.accessibilityIdentifier("volunteerIntroCallHeader")
+        case .volunteerDeparture: content.accessibilityIdentifier("volunteerDepartureHeader")
         }
     }
 }
