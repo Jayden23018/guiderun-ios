@@ -139,15 +139,24 @@ final class LiveEscortUnknownStatusTests: XCTestCase {
 
     func testCoordinatorStopsUnknownSessionWhenTheCapPassesWhileRunning() async {
         let harness = makeHarness(reportInterval: 0.05)
-        // 上限 = plannedEnd + 60 分钟，这里让它落在 3～4 秒后（后端时间串精确到秒，会向下截掉不到 1 秒）。
-        let plannedEnd = Date().addingTimeInterval(-3_600 + 4)
+        // 判据的时钟换成手拨的，上限 = plannedEnd + 60 分钟由测试直接拨过去，不靠真实等待。
+        var clock = t0
+        harness.coordinator.now = { clock }
+        let plannedEnd = t0.addingTimeInterval(30 * 60)
         harness.coordinator.updateOwnedOrder(orderID: 43, status: .inProgress, plannedEnd: Self.backendString(plannedEnd))
         let started = await waitUntil { harness.location.escortLocationMode == .running }
         XCTAssertTrue(started)
 
+        clock = t0.addingTimeInterval(10 * 60)
         harness.coordinator.updateOwnedOrder(orderID: 43, status: .unknown)
-        XCTAssertTrue(harness.coordinator.isSessionEligible, "刚进 `.unknown` 时还没到上限")
-        let stopped = await waitUntil(timeout: 10) { harness.location.escortLocationMode == .off }
+        clock = plannedEnd.addingTimeInterval(3_599)
+        let sentBefore = harness.sent.count
+        let keptSending = await waitUntil { harness.sent.count >= sentBefore + 2 }
+        XCTAssertTrue(keptSending, "差一秒到上限时还在发位置")
+        XCTAssertEqual(harness.location.escortLocationMode, .running)
+
+        clock = plannedEnd.addingTimeInterval(3_600)
+        let stopped = await waitUntil { harness.location.escortLocationMode == .off }
 
         XCTAssertTrue(stopped, "到上限后上报循环要发现并拆掉会话")
         XCTAssertFalse(harness.coordinator.isSessionEligible)

@@ -63,9 +63,9 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     @Published private(set) var healthState: LiveEscortHealthState = .idle
     @Published private(set) var activeOrderID: Int64?
     @Published private(set) var activeStatus: RunOrderStatus?
-    /// 「跑不跑」与「按哪个状态跑」（`sessionStatus`，会话内判跑步中一律读它）的判据，含 `.unknown` 规则（#609）。
-    /// 与 `activeStatus` 同几处一起写。`.unknown` 时记一条只含事件名的日志（不带坐标、号码），用来发现漂移。
+    /// 跑不跑、按哪个状态跑（`sessionStatus`）的判据，含 `.unknown` 规则（#609），与 `activeStatus` 同几处写；`.unknown` 只记事件名日志。
     private var statusMemory = LiveEscortStatusMemory()
+    var now: () -> Date = Date.init // 判据读的时钟。单测换掉它推进时间（#609 的上限），同 `trackConsent` 的属性注入写法
     /// 同行态里等着用户回答的位置轨迹同意。非 nil 时根视图盖同意页（`EscortTrackConsentOverlay`）。
     @Published private(set) var pendingTrackConsent: PrivacyConsentPurpose?
 
@@ -174,8 +174,8 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         self.batteryLevel = batteryLevel
     }
 
-    var isSessionEligible: Bool { statusMemory.runsSession(now: Date()) }
-    private var sessionStatus: RunOrderStatus? { statusMemory.sessionStatus(now: Date()) }
+    var isSessionEligible: Bool { statusMemory.runsSession(now: now()) }
+    private var sessionStatus: RunOrderStatus? { statusMemory.sessionStatus(now: now()) }
 
     private var hasTrackConsent: Bool {
         guard let purpose = PrivacyConsentPurpose.locationTrack(for: role) else { return false }
@@ -242,7 +242,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         }
         activeOrderID = orderID
         activeStatus = status
-        statusMemory.observe(orderID: orderID, status: status, plannedEnd: plannedEnd, now: Date())
+        statusMemory.observe(orderID: orderID, status: status, plannedEnd: plannedEnd, now: now())
         if status == .unknown { ClientFlowDiagnostics.record(event: isSessionEligible ? "unknown-status-kept" : "unknown-status-not-started", operation: "escort-session") }
         realtimeCoordinator.registerActiveOrder(orderID, status: status)
 
