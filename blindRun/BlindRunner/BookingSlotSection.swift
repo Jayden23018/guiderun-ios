@@ -80,23 +80,22 @@ struct BookingSlotSection: View {
                 .font(AppFonts.caption())
                 .foregroundColor(AppColors.Flow.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
-            LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(), spacing: 10),
-                    count: usesLargeTextLayout ? Self.largeTextStartTimeColumns : Self.startTimeColumns
-                ),
-                alignment: .leading,
-                spacing: 0
-            ) {
-                ForEach(startTimes, id: \.self) { time in
-                    BookingChoicePill(
-                        title: BookingSlotText.clock(time), isSelected: preferredStart == time, height: 44, fillsWidth: true,
-                        singleLine: true
-                    ) {
-                        onTogglePreferredStart(time)
-                    }
-                    .accessibilityHint("可以不选，电话里再定")
+            // 不用 `LazyVGrid`（#906）：审计放大字号后胶囊排成 2 列、被挤到屏幕下面，懒加载不渲染，
+            // 4 枚钟点被判「改不了字号」。同一形状 #697 徽章墙真机验过红绿。
+            EagerColumnGrid(
+                items: startTimes,
+                id: \.self,
+                columns: usesLargeTextLayout ? Self.largeTextStartTimeColumns : Self.startTimeColumns,
+                horizontalSpacing: 10,
+                verticalSpacing: 0
+            ) { time in
+                BookingChoicePill(
+                    title: BookingSlotText.clock(time), isSelected: preferredStart == time, height: 44, fillsWidth: true,
+                    singleLine: true
+                ) {
+                    onTogglePreferredStart(time)
                 }
+                .accessibilityHint("可以不选，电话里再定")
             }
         }
     }
