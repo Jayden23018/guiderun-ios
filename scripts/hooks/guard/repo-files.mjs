@@ -167,7 +167,7 @@ export function checkOpenAPIInAppTarget({ filePath, body }) {
       'openapi-in-app-target',
       `${filePath}\n  ${openAPIImport.trim()}\n\n` +
         `OpenAPI 运行时不要进 App target —— 主工程的 MainActor 默认隔离会和它打架（这一类冲突已发作两次）。\n` +
-        `面向 OpenAPI 的代码放 Packages/AidRunAPI/，App 侧只 import AidRunAPI。\n` +
+        `面向 OpenAPI 的代码放 Packages/AidRunAPI/，App 侧只 import AidRunAPI（App target 目前不链接它，用之前先加回，见 #625）。\n` +
         `装配客户端用 makeAidRunAPIClient(serverURL:tokenProvider:)。原因见该包 Package.swift 顶部。`
     );
   }

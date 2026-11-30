@@ -304,6 +304,8 @@ Access token **绝不写入 UserDefaults**，由静态守卫强制。
 
 **理由**：生成的是**封闭枚举**。投入运行时会把 ADR-02（未知枚举值不许整条崩）这条盲人端红线直接退回去。解除条件是后端改成开放枚举。
 
+**范围**：App 工程不引用这个包（#625）。以前 App target 链接了它，Release 包里就多出生成代码的 server 字符串（含 `http://localhost:8081`）。包由 `swift test --package-path Packages/AidRunAPI` 和生成比对单独检查（pre-push、CI），不经 Xcode 工程。解除条件满足、App 要 `import AidRunAPI` 时，先在 Xcode 里把本地包加回 App target。
+
 ---
 
 ### ADR-13：Combine 重放门（`CurrentValueReplayGate`）
