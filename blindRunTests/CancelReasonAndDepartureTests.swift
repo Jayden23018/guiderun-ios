@@ -37,6 +37,7 @@ final class CancelReasonAndDepartureTests: XCTestCase {
         let transport = RecordingTransport()
         transport.nextResponse = CancelOrderResponse(success: true, countedAsLateCancel: false)
         _ = try await OrderService(transport: transport).cancel(orderId: 7, reason: nil)
+        XCTAssertEqual(transport.requests.count, 1)
         XCTAssertNil(transport.requests.first?.body)
     }
 

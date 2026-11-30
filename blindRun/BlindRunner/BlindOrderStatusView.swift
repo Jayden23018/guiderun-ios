@@ -436,9 +436,10 @@ struct BlindOrderStatusView: View {
                 isSubmitting: viewModel.isPerformingAction,
                 onKeep: { showCancelConfirmation = false },
                 onCancelOrder: { reason in
+                    // 先收起弹层再发请求：请求回来到重拉订单之间弹层若还开着，原因行又能点，会发第二次取消。
+                    showCancelConfirmation = false
                     Task {
                         await viewModel.cancelOrder(reason: reason)
-                        showCancelConfirmation = false
                         if let order = viewModel.order {
                             onOrderUpdated(order)
                         }
@@ -448,9 +449,6 @@ struct BlindOrderStatusView: View {
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
         }
-        // 不是 `NavigationLink`：`confirmationDialog` 的按钮只能跑闭包，塞不进导航。
-        // 用 sheet 而不是 push 还有一个好处 —— 看完说明关掉就回到原地，
-        // 而 push 会把用户留在一页深处，返回键在左上角（管状视力用户的盲区）。
         .sheet(isPresented: $showRunnerMessage) {
             RunnerMessageSheet(initialText: viewModel.order?.messageToVolunteer ?? "") { text in
                 await viewModel.saveRunnerMessage(text)

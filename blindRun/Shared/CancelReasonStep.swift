@@ -34,6 +34,9 @@ struct CancelReasonStep: View {
     /// `nil` = 不说原因。
     let onCancel: (OrderCancelReason?) -> Void
 
+    /// 按「仍然取消」后那枚按钮已被换掉，读屏焦点没处落：钉到这一步的标题上。
+    @AccessibilityFocusState private var titleFocused: Bool
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Button(action: onBack) {
@@ -51,6 +54,7 @@ struct CancelReasonStep: View {
             Text(CancelReasonCopy.title)
                 .font(AppFonts.title())
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
 
             Text(CancelReasonCopy.explanation(counterpart: counterpart))
                 .font(AppFonts.body())
@@ -84,6 +88,7 @@ struct CancelReasonStep: View {
             .accessibilityLabel(CancelReasonCopy.skip)
             .accessibilityIdentifier("cancelReasonSkip")
         }
+        .onAppear { titleFocused = true }
     }
 
     private func reasonRow(_ reason: OrderCancelReason) -> some View {

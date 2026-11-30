@@ -58,6 +58,7 @@ struct VolunteerProfileFirstScreen: View {
                 pageHeader
                 todoSection
                 pinnedSection
+                departuresEntry
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, FlowMetrics.pageHorizontalPadding)
@@ -80,6 +81,7 @@ struct VolunteerProfileFirstScreen: View {
             locationService.requestOneTimeLocation()
             await onReload()
             await recentRun.load(appState: appState)
+            await departures.loadPresence(appState: appState)
         }
         // 🔴 **这个 `.task` 挂在一棵永远非空的子树上。**
         //

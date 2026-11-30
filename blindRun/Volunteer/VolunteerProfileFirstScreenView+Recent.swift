@@ -50,15 +50,14 @@ extension VolunteerProfileFirstScreen {
                 )
             }
         }
-
-        departuresEntry
     }
 
     /// 「离开过的订单」（#1035 设计稿 E1）：只在有记录时出现，绝大多数人从没离开过，平时看不到这一行。
+    /// 不放进「最近陪跑」那一节：那张卡可以取消置顶，入口会跟着消失。挂在页面 `body` 里置顶区后面。
     /// 加载挂在页面那棵永远非空的子树上（`VolunteerProfileFirstScreenView` 的 `.task`）：挂在这里，
     /// 没有记录时这一支是空的，`.task` 永远不触发（记忆 `task-on-empty-view-never-fires`）。
     @ViewBuilder
-    private var departuresEntry: some View {
+    var departuresEntry: some View {
         if !departures.items.isEmpty {
             NavigationLink {
                 VolunteerDeparturesView()

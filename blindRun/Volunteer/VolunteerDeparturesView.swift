@@ -35,22 +35,25 @@ final class VolunteerDeparturesModel: ObservableObject {
     @Published private(set) var isLoadingMore = false
     private(set) var isLastPage = false
     private var nextPage = 0
+    /// 下拉刷新换了一批数据后，还在路上的「加载下一页」结果作废，免得接到新列表后面出现重复行。
+    private var generation = 0
 
-    /// 首页入口：只问第一条在不在。失败静默（入口不出现）。
+    /// 首页入口：只问第一条在不在。每次回到首页都重问（刚离开的第一单要马上出现入口），只拉一条。
+    /// 失败保留上一次的结果，不闪掉已经出现的入口。
     func loadPresence(appState: AppState) async {
-        guard phase == .idle else { return }
-        phase = .loading
         do {
             let page = try await appState.orders.departures(page: 0, size: 1)
             items = page.content
             phase = .loaded
         } catch {
-            phase = .failed
+            if phase != .loaded { phase = .failed }
         }
     }
 
     func reload(appState: AppState) async {
-        phase = .loading
+        generation += 1
+        // 已有内容时下拉刷新不把整页换成转圈。
+        if items.isEmpty { phase = .loading }
         nextPage = 0
         isLastPage = false
         do {
@@ -65,13 +68,15 @@ final class VolunteerDeparturesModel: ObservableObject {
         }
     }
 
-    /// 滑到最后一行时调。失败不清已有内容，下次滑到底再试。
+    /// 滑到最后一行时调。失败不清已有内容；那一行重新出现在屏幕上时再试，或下拉刷新。
     func loadMore(appState: AppState) async {
         guard phase == .loaded, !isLastPage, !isLoadingMore else { return }
         isLoadingMore = true
         defer { isLoadingMore = false }
+        let started = generation
         do {
             let page = try await appState.orders.departures(page: nextPage, size: Self.pageSize)
+            guard started == generation else { return }
             items.append(contentsOf: page.content)
             nextPage += 1
             isLastPage = page.last ?? (page.content.count < Self.pageSize)
