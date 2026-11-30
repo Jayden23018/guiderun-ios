@@ -89,6 +89,14 @@ extension FavoritePlaceStore {
 
     // MARK: - 读与迁移
 
+    /// 首页每次出现调一次：接上现在登录的账号再拉。没登录就不接，只用本机这份。
+    func refresh(connectingTo appState: AppState) async {
+        if let userID = appState.userId {
+            connect(service: appState.favoriteAddresses, userID: userID) { [weak appState] in appState?.userId }
+        }
+        await refresh()
+    }
+
     /// 拉云端列表换掉缓存，必要时先迁移。拉不到（离线、后端错）就什么也不改。
     func refresh() async {
         guard let backend, !isWriting, !isRefreshing else { return }
