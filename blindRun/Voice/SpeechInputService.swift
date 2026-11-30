@@ -419,7 +419,6 @@ final class SpeechInputService: ObservableObject {
 
     static let initialSilenceTimeout: TimeInterval = 8
     static let trailingSilenceTimeout: TimeInterval = 3
-    /// `nonisolated`：`VoiceService.microphoneHoldLimit` 在非隔离上下文里读它。
     nonisolated static let maximumRecognitionDuration: TimeInterval = 60
     static let speechPowerThreshold: Float = 0.012
     /// 开麦后忽略音量检测的一小段。挡的是自己放出来的起音提示，见 `markSoundDetectedFromInputLevel()`。
@@ -429,11 +428,8 @@ final class SpeechInputService: ObservableObject {
     static let keyboardFallbackErrorMessage = "语音识别失败，请使用键盘输入。"
     /// 见 `startRecordingWhenApplicationIsActive`（`SpeechInputService+Authorization.swift`）。
     let isApplicationActive: @MainActor () -> Bool
-
-    /// 录音期间要闭嘴的播报服务（#571）。由 `blindRunApp` 接上；没接（预览、单测）就不拦。
+    /// 录音期间要闭嘴的播报服务（#571），见 `SpeechInputService+PlaybackGate.swift`。
     weak var playbackGate: VoiceService?
-    /// 这一次录音关上的是哪一个闸。停麦时关的必须是开麦时那一个，哪怕中途 `playbackGate` 被换掉。
-    private weak var heldPlaybackGate: VoiceService?
 
     init(audioSession: (any SpeechAudioSessionManaging)? = nil, isApplicationActive: (@MainActor () -> Bool)? = nil) {
         self.audioSession = audioSession ?? SystemSpeechAudioSession()
@@ -455,7 +451,8 @@ final class SpeechInputService: ObservableObject {
     /// 刻意**不放进 `init`**：那会让每一个构造出替身的用例都先记一次会话操作，
     /// 而它们断言的是「录音停下来时依次做了什么」，多一条开头就全错。构造函数做音频 I/O
     /// 本身也是意外行为 —— 启动该做的事就写在启动那一段里。
-    func prepareForPlaybackAtLaunch() {
+    func prepareForPlaybackAtLaunch(playbackGate: VoiceService? = nil) {
+        self.playbackGate = playbackGate
         do {
             try audioSession.configurePlaybackCategory()
         } catch {
@@ -621,12 +618,15 @@ final class SpeechInputService: ObservableObject {
             ))
         }
 
-        if clearHandlers {
+        finishStopping(clearingHandlers: clearHandlers)
+    }
+
+    /// 停录的最后一步：清回调，再放开播报（#571）。放在最后，停录提示和完成回调里同步发出的话就都已排进闸里。
+    private func finishStopping(clearingHandlers: Bool) {
+        if clearingHandlers {
             announcementHandler = nil
             completionHandler = nil
         }
-
-        // 最后才放开播报：上面的停录提示和完成回调里同步发出的话都已经排进去了，停麦后按先后念。
         releasePlaybackHold()
     }
 
@@ -649,28 +649,6 @@ final class SpeechInputService: ObservableObject {
         currentRecognizedText = ""
         RecordingCue.begin()
         holdPlaybackWhileRecording()
-    }
-
-    /// 开麦后让 App 自己的播报先攒着，停麦再念（#571）。放在起听成功的共同出口里，
-    /// 生产路径与测试替身都经过这里。求助要插话时走 `stopRecognition`：调用方照常收到完成回调。
-    private func holdPlaybackWhileRecording() {
-        guard heldPlaybackGate == nil, let playbackGate else { return }
-        heldPlaybackGate = playbackGate
-        // 求助插话要**同步**停麦：`VoiceService` 紧接着看麦克风关没关，没关就当场念（宁可录进去）。
-        // 播报的调用点都在主线程；万一不在，就派回主线程停，这一次求助先照念。
-        playbackGate.microphoneDidOpen(by: self) { [weak self] in
-            guard Thread.isMainThread else {
-                DispatchQueue.main.async { self?.stopRecognition() }
-                return
-            }
-            MainActor.assumeIsolated { self?.stopRecognition() }
-        }
-    }
-
-    private func releasePlaybackHold() {
-        guard let gate = heldPlaybackGate else { return }
-        heldPlaybackGate = nil
-        gate.microphoneDidClose(by: self)
     }
 
     func isCurrentRecognitionSession(_ sessionID: UUID, field: SpeechInputField) -> Bool {
@@ -908,36 +886,9 @@ final class SpeechInputService: ObservableObject {
         markSoundDetected()
     }
 
-    /// 抽成纯函数是为了能不睡 0.4 秒就断言这条规则。
-    /// `startedAt == nil` 表示还没正式起听（`markRecognitionStarted` 未跑），一律不收。
-    static func acceptsInputLevelSound(startedAt: Date?, now: Date) -> Bool {
-        guard let startedAt else { return false }
-        return now.timeIntervalSince(startedAt) >= inputWarmUpWindow
-    }
-
     private func announce(_ message: String?) {
         guard let message, !message.isEmpty else { return }
         announcementHandler?(message)
-    }
-
-    private static func containsAudibleSpeech(in buffer: AVAudioPCMBuffer) -> Bool {
-        guard let channelData = buffer.floatChannelData, buffer.frameLength > 0 else {
-            return false
-        }
-        let frameLength = Int(buffer.frameLength)
-        let channelCount = Int(buffer.format.channelCount)
-        guard channelCount > 0 else { return false }
-
-        var sum: Float = 0
-        for channelIndex in 0..<channelCount {
-            let samples = channelData[channelIndex]
-            for frameIndex in 0..<frameLength {
-                let sample = samples[frameIndex]
-                sum += sample * sample
-            }
-        }
-        let meanSquare = sum / Float(frameLength * channelCount)
-        return sqrt(meanSquare) >= speechPowerThreshold
     }
 
     private func requestMicrophoneAuthorization() async -> Bool {

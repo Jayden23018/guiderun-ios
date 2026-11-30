@@ -10,7 +10,7 @@ import UIKit
 /// 通过记录上次播报状态，避免轮询时重复播报。
 final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
-    private nonisolated(unsafe) let synthesizer = AVSpeechSynthesizer()
+    nonisolated(unsafe) let synthesizer = AVSpeechSynthesizer()
     @Published private(set) var isSpeaking = false
     @Published private(set) var lastSpokenText: String?
     @Published private(set) var latestRepeatableText: String?
@@ -25,10 +25,10 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// `didCancel` —— 如果不对身份就清标志，这次迟到的回调会把**新**那条的播放状态抹成「没在播」，
     /// 而 `VoiceOrderWizard` 正靠这个标志决定什么时候开麦：抹掉就等于当场截断读回，
     /// 也就是 2026-08-06 报障的那个现象，只不过变成偶发。
-    private nonisolated(unsafe) var currentUtterance: AVSpeechUtterance?
+    nonisolated(unsafe) var currentUtterance: AVSpeechUtterance?
 
     /// 正在播的那条是哪一档。`nil` = 此刻没在播。与 `currentUtterance` 同生同灭。
-    private nonisolated(unsafe) var currentPriority: AnnouncementPriority?
+    nonisolated(unsafe) var currentPriority: AnnouncementPriority?
 
     /// 正在播的那条最晚算到什么时候。
     ///
@@ -37,14 +37,14 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 没有这道兜底的话，一次丢失的 `didFinish` 会让 `currentPriority` 永远停在某一档，
     /// 此后每一条更低档的播报都被静默排队或丢弃，表现是「App 从某一刻起就不说话了」，
     /// 而屏幕上一个字都不会变 —— 正是本仓库反复出事的那种静默降级。
-    private nonisolated(unsafe) var currentDeadline: Date?
+    nonisolated(unsafe) var currentDeadline: Date?
 
     /// 排队中的播报。规则全在 `AnnouncementQueue`（纯结构，单测钉着）。
     ///
     /// 与 `currentUtterance` 用同一套 `nonisolated(unsafe)`：`speak` 的调用点散在轮询回调、
     /// WebSocket 回调和 `Task` 里，线程不确定，而合成器代理回调回主线程。
     /// 这是本类既有的做法，不在这一轮里另起一套加锁方案。
-    private nonisolated(unsafe) var queue = AnnouncementQueue()
+    nonisolated(unsafe) var queue = AnnouncementQueue()
 
     /// 「此刻是不是在通话中」。默认走 CallKit，**测试可以替换**——
     /// 单测里真的去打一通电话是做不到的，而「通话中只保留警示」是一条必须能回归的规则。
@@ -52,26 +52,9 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 陪跑员关了 App 语音时为真（`VolunteerVoicePreference`）。默认照念。
     nonisolated(unsafe) var isRoutineSpeechSilenced: () -> Bool = { false }
 
-    /// 麦克风开着（#571）。由 `SpeechInputService` 在开麦 / 停麦时设置，`nil` = 没在录音。
-    ///
-    /// 录音期间 App 自己发出的任何声音都会被录进转写，最坏是读回一张用户没说过的单（#558 卡死 1）。
-    /// 所以这期间的播报一律先记进 `heldWhileMicrophoneOpen`，停麦以后按先后念。
-    /// 唯一例外是紧急求助：先停麦，再念（见 `holdForMicrophoneIfNeeded`）。
-    private var microphoneHold: MicrophoneHold?
-
-    /// 录音期间攒下的播报，先到先念。停麦后逐条送进合成器，一条念完才接下一条。
-    ///
-    /// 不进 `AnnouncementQueue`：那里同档只留最新的一条，而这里每一条都是用户还没听到的话，
-    /// 替换就是丢。也不在停麦时一次性 `speak` 出去：同档后到的会切断先到的
-    /// （记忆 `later-speak-silently-cuts-the-earlier-one`），一串只剩最后一句。
-    private var heldWhileMicrophoneOpen: [HeldAnnouncement] = []
-
-    /// 正在念的那条是停麦后补念的。补念期间（含最后一条）新来的同档句子排在后面，不切断它。
-    private var isPlayingHeldAnnouncement = false
-
-    /// 麦克风最多算开着多久。录音自己 60 秒就停（`SpeechInputService.maximumRecognitionDuration`），
-    /// 再多给 5 秒余量。超过还没收到停麦，就当停麦没送到：不这样兜底，App 会从那一刻起再也不出声。
-    static var microphoneHoldLimit: TimeInterval { SpeechInputService.maximumRecognitionDuration + 5 }
+    /// 录音期间的播报闸（#571），规则在 `SpeechService+MicrophoneGate.swift`。合成器、当前播报与 `play` 等几项
+    /// 因此不是 private，只给那个文件用。
+    var microphoneGate = MicrophoneGateState()
 
     override init() {
         super.init()
@@ -152,8 +135,8 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 🔴 写在这里而不是 `speak` 里：排队中的那条**可能永远不会播**
     /// （每公里档排够 10 秒就丢）。在入队时就记成「说过了」，会让「重复当前状态」
     /// 念出一句用户从来没听到过的话 —— 而那个按钮存在的全部意义就是复述刚才那句。
-    private func play(_ announcement: PendingAnnouncement) {
-        isPlayingHeldAnnouncement = false
+    func play(_ announcement: PendingAnnouncement) {
+        microphoneGate.isPlayingHeld = false
         lastSpokenText = announcement.text
         latestRepeatableText = announcement.text
         #if DEBUG
@@ -287,7 +270,7 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 而「这道兜底根本没接上」和「它工作正常」在耳朵里同样是一片安静。不是给生产调用的。
     func clearStaleUtteranceIfNeeded(now: Date = Date()) {
         guard currentPriority != nil, let currentDeadline, now >= currentDeadline else { return }
-        isPlayingHeldAnnouncement = false
+        microphoneGate.isPlayingHeld = false
         currentUtterance = nil
         currentPriority = nil
         self.currentDeadline = nil
@@ -296,15 +279,14 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     /// 停止播报
     func stop() {
-        isPlayingHeldAnnouncement = false
+        microphoneGate.isPlayingHeld = false
         currentUtterance = nil
         currentPriority = nil
         currentDeadline = nil
         // 排着的也一起清掉。留着的后果是「按了停止，三秒后又自己念起来」——
         // 对看不见屏幕的人，那看起来像 App 不听指挥。
         queue.removeAll()
-        // 录音期间攒下的也一起清掉，理由同上：用户按的是「别说了」。
-        heldWhileMicrophoneOpen.removeAll()
+        microphoneGate.held.removeAll()
         synthesizer.stopSpeaking(at: .immediate)
         markSpeaking(false)
     }
@@ -319,7 +301,7 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// `isSpeaking` 的唯一写入口。主线程上同步写，别的线程派发过去 ——
     /// 与 `postVoiceOverAnnouncement` 同一套线程处理，理由也一样：
     /// 等待方（`VoiceOrderWizard.waitForSpeechToSettle`）在主线程上轮询，异步置位会被它读空。
-    private func markSpeaking(_ speaking: Bool) {
+    func markSpeaking(_ speaking: Bool) {
         if Thread.isMainThread {
             isSpeaking = speaking
         } else {
@@ -327,7 +309,7 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         }
     }
 
-    private func postVoiceOverAnnouncement(_ text: String, queued: Bool = false) {
+    func postVoiceOverAnnouncement(_ text: String, queued: Bool = false) {
         let normalizedText = text.trimmed
         guard !normalizedText.isEmpty else { return }
         lastVoiceOverAnnouncement = normalizedText
@@ -405,190 +387,11 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 靠这个标志决定什么时候开麦；中间闪一次 false 会让它在队列还没排干时就把麦克风打开。
     private func finish(_ utterance: AVSpeechUtterance) {
         guard utterance === currentUtterance else { return }
-        isPlayingHeldAnnouncement = false
+        microphoneGate.isPlayingHeld = false
         currentUtterance = nil
         currentPriority = nil
         currentDeadline = nil
         playNextWhenIdle(now: Date(), markIdleWhenEmpty: true)
-    }
-}
-
-// MARK: - Microphone Gate (#571)
-
-/// 录音期间攒下的一条播报。`channel` 记它原本走哪条路，停麦后按原路送出。
-///
-/// 不声明 `Equatable`：本类方法跑在非隔离上下文里，而工程默认 MainActor 隔离会让合成的一致性带上隔离。
-/// 需要比较的两处（去重、撤回求助）直接比字段。
-struct HeldAnnouncement {
-    enum Channel {
-        /// 合成器 + 读屏通告（`speak`）。`essential` 原样带着，停麦后再判一次静音。
-        case speech(essential: Bool)
-        /// 只走读屏通告（`announce`）。
-        case voiceOverOnly
-    }
-
-    let text: String
-    let priority: AnnouncementPriority
-    let channel: Channel
-    let heldAt: Date
-}
-
-/// 谁开的麦。`owner` 是弱引用：开麦的一方被释放而没来得及停麦时，闸自己打开，不让 App 从此静音。
-struct MicrophoneHold {
-    weak var owner: AnyObject?
-    let openedAt: Date
-    /// 停掉这次录音。只给紧急求助用。调用方保证同步停麦（见 `SpeechInputService.holdPlaybackWhileRecording`）。
-    let interrupt: () -> Void
-}
-
-extension VoiceService {
-    /// 开麦了。由 `SpeechInputService.markRecognitionStarted` 调。
-    ///
-    /// 此刻正在念的那句当场停下，排到攒下的最前面，停麦后整句重念：
-    /// 不停的话它会被录进转写；停了不补，用户就只听到半句。
-    func microphoneDidOpen(by owner: AnyObject, interrupt: @escaping () -> Void) {
-        microphoneHold = MicrophoneHold(owner: owner, openedAt: Date(), interrupt: interrupt)
-        guard let currentPriority, let text = currentUtterance?.speechString else { return }
-        isPlayingHeldAnnouncement = false
-        currentUtterance = nil
-        self.currentPriority = nil
-        currentDeadline = nil
-        synthesizer.stopSpeaking(at: .immediate)
-        markSpeaking(false)
-        // 它已经过了静音判断，按「照念」带回来。
-        heldWhileMicrophoneOpen.insert(
-            HeldAnnouncement(text: text, priority: currentPriority, channel: .speech(essential: true), heldAt: Date()),
-            at: 0
-        )
-    }
-
-    /// 停麦了。由 `SpeechInputService.stopAudioRecognition` 在**最后**调：
-    /// 停录提示与完成回调里同步发出的播报此时都已排进来，于是按发生的先后念。
-    func microphoneDidClose(by owner: AnyObject) {
-        guard let microphoneHold, microphoneHold.owner === owner else { return }
-        self.microphoneHold = nil
-        playNextWhenIdle(now: Date(), markIdleWhenEmpty: false)
-    }
-
-    var isMicrophoneHeld: Bool { microphoneHold != nil }
-
-    #if DEBUG
-    var heldWhileMicrophoneOpenForTesting: [HeldAnnouncement] { heldWhileMicrophoneOpen }
-    #endif
-
-    /// 新来的一条要不要先攒着。返回 true = 已攒下（或已交给停麦后的续播），调用方直接返回。
-    ///
-    /// 三种情形：
-    /// 1. 麦克风开着、不是紧急求助：攒下，停麦后再念。
-    /// 2. 麦克风开着、是紧急求助：**先停麦，再念**。求助是安全事实，等用户说完（最长 60 秒）不可接受；
-    ///    边录边念又会把求助播报录成一张单。停麦走 `stopRecognition`，调用方照常收到完成回调，不会卡住。
-    /// 3. 已停麦、攒下的还没念完：警示以下的新句子排到它们后面。否则同档后到的会切断正在补念的那句，
-    ///    这一次切断是闸自己造成的（记忆 `later-speak-silently-cuts-the-earlier-one`）。
-    ///    警示与求助照常走队列规则，该抢就抢 —— 和没在录音时一样。
-    func holdForMicrophoneIfNeeded(_ announcement: HeldAnnouncement) -> Bool {
-        releaseStaleMicrophoneHold(now: announcement.heldAt)
-        if let microphoneHold {
-            guard announcement.priority == .emergency else {
-                appendHeld(announcement)
-                return true
-            }
-            // 排在已攒下的求助之后、其余各句之前。
-            let index = heldWhileMicrophoneOpen.firstIndex { $0.priority != .emergency } ?? heldWhileMicrophoneOpen.endIndex
-            heldWhileMicrophoneOpen.insert(announcement, at: index)
-            microphoneHold.interrupt()
-            if self.microphoneHold == nil { return true }
-            // 停不下来（没有人接这个回调）：宁可录进去，也要让用户立刻听到求助。
-            if index < heldWhileMicrophoneOpen.endIndex,
-               heldWhileMicrophoneOpen[index].heldAt == announcement.heldAt,
-               heldWhileMicrophoneOpen[index].text == announcement.text {
-                heldWhileMicrophoneOpen.remove(at: index)
-            }
-            return false
-        }
-        guard !heldWhileMicrophoneOpen.isEmpty || isPlayingHeldAnnouncement,
-              announcement.priority < .alert else { return false }
-        appendHeld(announcement)
-        playNextWhenIdle(now: announcement.heldAt, markIdleWhenEmpty: false)
-        return true
-    }
-
-    /// 逐字相同的一句只留一条：轮询会把同一句状态反复送进来，录音结束后念两遍就是重复。
-    private func appendHeld(_ announcement: HeldAnnouncement) {
-        guard !heldWhileMicrophoneOpen.contains(where: {
-            $0.text == announcement.text && $0.priority == announcement.priority
-                && Self.sameChannel($0.channel, announcement.channel)
-        }) else { return }
-        heldWhileMicrophoneOpen.append(announcement)
-    }
-
-    private static func sameChannel(_ lhs: HeldAnnouncement.Channel, _ rhs: HeldAnnouncement.Channel) -> Bool {
-        switch (lhs, rhs) {
-        case (.voiceOverOnly, .voiceOverOnly): return true
-        case let (.speech(left), .speech(right)): return left == right
-        default: return false
-        }
-    }
-
-    private func releaseStaleMicrophoneHold(now: Date) {
-        guard let microphoneHold else { return }
-        guard microphoneHold.owner == nil
-            || now.timeIntervalSince(microphoneHold.openedAt) > Self.microphoneHoldLimit else { return }
-        self.microphoneHold = nil
-        playNextWhenIdle(now: now, markIdleWhenEmpty: false)
-    }
-
-    /// 合成器空下来以后接谁。**`AnnouncementQueue` 的出口与停麦后的续播都只从这里走**，
-    /// 所以麦克风开着时队列里排着的也出不来。
-    ///
-    /// 攒下的和队列里的按优先级比：队列里有更高档的（例如录音前就排着的警示）先念，同档及以下先念攒下的。
-    /// 读屏通告没有「念完了」的回调，送出去就接着看下一条。
-    func playNextWhenIdle(now: Date, markIdleWhenEmpty: Bool) {
-        guard currentPriority == nil, microphoneHold == nil else {
-            if markIdleWhenEmpty, currentPriority == nil { markSpeaking(false) }
-            return
-        }
-        while true {
-            if let held = heldWhileMicrophoneOpen.first,
-               queue.highestPendingPriority.map({ !(held.priority < $0) }) ?? true {
-                heldWhileMicrophoneOpen.removeFirst()
-                if deliverHeld(held, now: now) { return }
-                continue
-            }
-            if let next = queue.next(now: now, isCallActive: isCallActive()) {
-                play(next)
-                return
-            }
-            guard !heldWhileMicrophoneOpen.isEmpty else { break }
-        }
-        if markIdleWhenEmpty { markSpeaking(false) }
-    }
-
-    /// 把攒下的一条按原路送出。返回 true = 合成器开始念了（之后由 `finish` 接下一条）。
-    ///
-    /// 静音、通话、每公里过期三条规则在**送出这一刻**再判一次：录音期间可能接起了电话，
-    /// 每公里那句也可能已经过了 10 秒（`AnnouncementQueue.perKilometerMaxQueueAge`，过期的里程比没有更糟）。
-    private func deliverHeld(_ held: HeldAnnouncement, now: Date) -> Bool {
-        let callActive = isCallActive()
-        switch held.channel {
-        case .voiceOverOnly:
-            if AnnouncementQueue.allowsAnnouncement(held.priority, speaking: nil, isCallActive: callActive) {
-                postVoiceOverAnnouncement(held.text, queued: true)
-            }
-            return false
-        case .speech(let essential):
-            if held.priority == .perKilometer,
-               now.timeIntervalSince(held.heldAt) > AnnouncementQueue.perKilometerMaxQueueAge {
-                return false
-            }
-            if !essential, held.priority < .alert, isRoutineSpeechSilenced() {
-                if !callActive { postVoiceOverAnnouncement(held.text, queued: true) }
-                return false
-            }
-            guard !callActive || AnnouncementQueue.isAllowedDuringCall(held.priority) else { return false }
-            play(PendingAnnouncement(text: held.text, priority: held.priority, enqueuedAt: held.heldAt))
-            isPlayingHeldAnnouncement = true
-            return true
-        }
     }
 }
 
