@@ -123,7 +123,8 @@ final class XinghuoLayoutAndStateTests: XCTestCase {
         XCTAssertNil(viewModel.overlay(canOpenSettings: false)?.action, "没被拒绝过就没有设置可去")
         viewModel.select(scope: .nation)
         XCTAssertNil(viewModel.overlay(canOpenSettings: true))
-        XCTAssertEqual(viewModel.card(role: .blind)?.number, 1204)
+        // v3 起全国卡片没有大数字，总数写在卡片最下面一行。
+        XCTAssertEqual(viewModel.card(role: .blind)?.footer?.contains("1,204 位陪跑员"), true)
         viewModel.select(scope: .city)
         XCTAssertEqual(viewModel.card(role: .blind)?.headline, "还不知道你在哪座城市")
     }
