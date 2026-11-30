@@ -520,56 +520,37 @@ struct MapViewWrapper: View {
     var mutedBasemap: Bool = false // 见 `AMapContainer.mutedBasemap`；只有跑步记录的两处地图打开
     var onMetersPerPoint: ((Double) -> Void)? // 见 `AMapContainer.onMetersPerPoint`；只有星火页传
 
-    var body: some View {
+    /// 画不出真地图、只能画 `MapPlaceholderView` 时为 true：缺高德 key，或开发 / 演示构建里 UI 测试关了地图。
+    /// 放不下占位文字的小图（`RunRecordListMap`）按它提前换成自己的底块。
+    static var showsPlaceholder: Bool {
         #if DEBUG || DEMO
-        if ProcessInfo.processInfo.environment["AIDRUN_UI_TEST_DISABLE_MAP"] == "1" {
-            MapPlaceholderView()
-                .accessibilityHidden(isDecorative)
-        } else if AMapManager.isConfigured {
-            AMapContainer(
-                centerCoordinate: centerCoordinate,
-                showsUserLocation: showsUserLocation,
-                annotations: annotations,
-                polylines: polylines,
-                zoomLevel: zoomLevel,
-                recenterToken: recenterToken,
-                showsCompass: showsCompass,
-                showsScale: showsScale,
-                screenAnchor: screenAnchor,
-                tracksUserLocation: tracksUserLocation,
-                animatesCenterChanges: animatesCenterChanges,
-                fitEdgePadding: fitEdgePadding,
-                mutedBasemap: mutedBasemap,
-                onMetersPerPoint: onMetersPerPoint
-            )
-            .mapAccessibility(isDecorative: isDecorative)
-        } else {
-            MapPlaceholderView()
-                .accessibilityHidden(isDecorative)
-        }
-        #else
-        if AMapManager.isConfigured {
-            AMapContainer(
-                centerCoordinate: centerCoordinate,
-                showsUserLocation: showsUserLocation,
-                annotations: annotations,
-                polylines: polylines,
-                zoomLevel: zoomLevel,
-                recenterToken: recenterToken,
-                showsCompass: showsCompass,
-                showsScale: showsScale,
-                screenAnchor: screenAnchor,
-                tracksUserLocation: tracksUserLocation,
-                animatesCenterChanges: animatesCenterChanges,
-                fitEdgePadding: fitEdgePadding,
-                mutedBasemap: mutedBasemap,
-                onMetersPerPoint: onMetersPerPoint
-            )
-            .mapAccessibility(isDecorative: isDecorative)
-        } else {
-            MapPlaceholderView()
-                .accessibilityHidden(isDecorative)
-        }
+        if ProcessInfo.processInfo.environment["AIDRUN_UI_TEST_DISABLE_MAP"] == "1" { return true }
         #endif
+        return !AMapManager.isConfigured
+    }
+
+    var body: some View {
+        if Self.showsPlaceholder {
+            MapPlaceholderView()
+                .accessibilityHidden(isDecorative)
+        } else {
+            AMapContainer(
+                centerCoordinate: centerCoordinate,
+                showsUserLocation: showsUserLocation,
+                annotations: annotations,
+                polylines: polylines,
+                zoomLevel: zoomLevel,
+                recenterToken: recenterToken,
+                showsCompass: showsCompass,
+                showsScale: showsScale,
+                screenAnchor: screenAnchor,
+                tracksUserLocation: tracksUserLocation,
+                animatesCenterChanges: animatesCenterChanges,
+                fitEdgePadding: fitEdgePadding,
+                mutedBasemap: mutedBasemap,
+                onMetersPerPoint: onMetersPerPoint
+            )
+            .mapAccessibility(isDecorative: isDecorative)
+        }
     }
 }

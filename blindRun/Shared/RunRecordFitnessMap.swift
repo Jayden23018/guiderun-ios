@@ -240,6 +240,8 @@ struct RunRecordHeroGradient: View {
 /// 列表每行右侧 88pt 圆角小地图（负责人 11-07 第 1 条，方案 A）：真实高德、低饱和底图、不可交互、读屏隐藏。
 /// 路线单色 `paceFast` + 近黑描边，起点绿点终点红点。画不出路线（没有点：超过 90 天留存期 / 后端没补算；
 /// 或所有点重合：只跑了几秒）时显示浅灰底 + 跑步图标 —— 只画底块像图片加载失败（2026-10-03 试用反馈）。
+/// 画不出真地图（`MapViewWrapper.showsPlaceholder`：缺 key、UI 测试关地图）时也用这块底：88pt 放不下占位图那几行字，
+/// 字被截掉会让记录页审计报 Text clipped（#1062）。
 struct RunRecordListMap: View {
     let points: [RunLatLng]?
     static let side: CGFloat = 88
@@ -248,7 +250,7 @@ struct RunRecordListMap: View {
 
     var body: some View {
         Group {
-            if let points, RunRouteShape.hasExtent(points) {
+            if let points, RunRouteShape.hasExtent(points), !MapViewWrapper.showsPlaceholder {
                 Self.map(points.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) })
                     .allowsHitTesting(false)
             } else {
