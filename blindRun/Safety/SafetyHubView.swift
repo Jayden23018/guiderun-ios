@@ -254,34 +254,35 @@ struct BlindSafetyHubView: View {
     /// 而边框在任何对比度下都还是一条线（张梦蝶 2023 §4.2）。
     private var tileGrid: some View {
         ScrollView {
-            // 不用 `LazyVGrid`（#688）：审计放大字号后挤出屏幕的格子不渲染，「拨打120」「拨打张三」两格的字被判「改不了字号」。
-            EagerColumnGrid(items: tiles, id: \.self, columns: columnCount, horizontalSpacing: 12, verticalSpacing: 12) { option in
-                // 🚩 identifier **逐条写成字面量**，不走一个返回 String 的 helper —— `guard.mjs` 的
-                // `stale-ui-test-identifier` 只认 `accessibilityIdentifier("字面量")`，算出来的它看不见，于是 UI 测试
-                // 引用这些 id 时会被判成「App 侧不存在」。而那条守卫正是本仓库
-                // 唯一挡得住 identifier 漂移的东西（CI 跑不了 XCTest）。
-                // 穷举 switch 顺带保证新增一项时编译器逼你给它一个 id。
-                switch option {
-                case .contactVolunteer:
-                    tile(option).accessibilityIdentifier("blindSafetyHubContactVolunteer")
-                case .announceLocation:
-                    tile(option).accessibilityIdentifier("blindSafetyHubAnnounceLocation")
-                case .askQuestion:
-                    tile(option).accessibilityIdentifier("blindSafetyHubAskQuestion")
-                case .callPrimaryContact:
-                    tile(option).accessibilityIdentifier("blindSafetyHubCallContact")
-                case .callMedical:
-                    tile(option).accessibilityIdentifier("blindSafetyHubCallMedical")
-                case .callPolice:
-                    tile(option).accessibilityIdentifier("blindSafetyHubCallPolice")
-                case .shareLiveLocation:
-                    // 一个 id 管起 / 停两种标题。UI 测试断的是「这一格在不在」，
-                    // 而中文文案漂移在本仓库拦不住（误报 93%，见记忆
-                    // `merged-prs-whose-tests-never-ran`）—— 别在用例里抄标题字面量。
-                    tile(option).accessibilityIdentifier("blindSafetyHubShareLiveLocation")
-                case .triggerEmergency:
-                    // `tiles` 已经把它滤掉了，这里只为穷举完整。
-                    EmptyView()
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(tiles, id: \.self) { option in
+                    // 🚩 identifier **逐条写成字面量**，不走一个返回 String 的 helper —— `guard.mjs` 的
+                    // `stale-ui-test-identifier` 只认 `accessibilityIdentifier("字面量")`，算出来的它看不见，于是 UI 测试
+                    // 引用这些 id 时会被判成「App 侧不存在」。而那条守卫正是本仓库
+                    // 唯一挡得住 identifier 漂移的东西（CI 跑不了 XCTest）。
+                    // 穷举 switch 顺带保证新增一项时编译器逼你给它一个 id。
+                    switch option {
+                    case .contactVolunteer:
+                        tile(option).accessibilityIdentifier("blindSafetyHubContactVolunteer")
+                    case .announceLocation:
+                        tile(option).accessibilityIdentifier("blindSafetyHubAnnounceLocation")
+                    case .askQuestion:
+                        tile(option).accessibilityIdentifier("blindSafetyHubAskQuestion")
+                    case .callPrimaryContact:
+                        tile(option).accessibilityIdentifier("blindSafetyHubCallContact")
+                    case .callMedical:
+                        tile(option).accessibilityIdentifier("blindSafetyHubCallMedical")
+                    case .callPolice:
+                        tile(option).accessibilityIdentifier("blindSafetyHubCallPolice")
+                    case .shareLiveLocation:
+                        // 一个 id 管起 / 停两种标题。UI 测试断的是「这一格在不在」，
+                        // 而中文文案漂移在本仓库拦不住（误报 93%，见记忆
+                        // `merged-prs-whose-tests-never-ran`）—— 别在用例里抄标题字面量。
+                        tile(option).accessibilityIdentifier("blindSafetyHubShareLiveLocation")
+                    case .triggerEmergency:
+                        // `tiles` 已经把它滤掉了，这里只为穷举完整。
+                        EmptyView()
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -292,8 +293,9 @@ struct BlindSafetyHubView: View {
 
     /// AX 档掉到一列。两列在 AX5 下每格只剩不到 150pt，标题会被挤成三四行、
     /// 小字直接叠在一起 —— 这一屏的读者正是最可能开大字的那群人。
-    private var columnCount: Int {
-        dynamicTypeSize.isAccessibilitySize ? 1 : 2
+    private var columns: [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        return Array(repeating: GridItem(.flexible(), spacing: 12), count: count)
     }
 
     private func tile(_ option: BlindActiveRunSafetyHubOption) -> some View {
