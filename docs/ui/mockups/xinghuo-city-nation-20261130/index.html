@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<title>星火页 本市 / 全国 设计稿 v3（2026-11-30）</title>
+<style>
+  :root{
+    --bg:#F2F3F7; --ink:#101828; --sub:#5B6478; --navy:#1B2A5C; --card:#fff;
+    --vol:#E07B22; --volText:#A8551F; --run:#2B4FD8;
+    --t0:#E3E6EC; --t1:#FBE2CA; --t2:#F6C290; --t3:#EC9B50; --t4:#DD7417;
+    --sea:#DCE6F2; --land:#ECEEF2; --sec:#2B4FD8; --lab:#5A3410; --barA:#F2A968;
+  }
+  .phone.run{--t1:#DDE6FB;--t2:#B6C8F6;--t3:#7F9BEC;--t4:#2B4FD8;--vol:#2B4FD8;--sec:#A8551F;--lab:#1B2A5C;--barA:#93ABF1}
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:var(--ink);font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;padding:36px 40px 60px;width:2200px}
+  h1{font-size:30px;margin:0 0 6px} h2{font-size:22px;margin:44px 0 4px}
+  p.lead{color:var(--sub);font-size:16px;margin:0 0 22px;max-width:1100px;line-height:1.6}
+  .row{display:flex;gap:34px;align-items:flex-start}
+  .col{width:402px;flex:none}
+  .cap{font-size:15px;font-weight:700;margin:0 0 10px}
+  .cap small{font-weight:400;color:var(--sub);margin-left:6px}
+  .now{width:402px;height:874px;border-radius:38px;overflow:hidden;border:1px solid #D9DCE4;background:#fff}
+  .now img{width:402px;display:block}
+  .notes{flex:1;font-size:15.5px;line-height:1.7;color:#2A3145;padding-top:34px}
+  .notes h3{font-size:16px;margin:0 0 6px}
+  .notes li{margin-bottom:7px}
+  .notes b{color:var(--ink)}
+
+  .phone{width:402px;height:874px;border-radius:38px;overflow:hidden;border:1px solid #D9DCE4;background:var(--bg);position:relative}
+  .map{position:absolute;left:0;top:0;width:402px}
+  .title{position:absolute;left:20px;top:64px;font-size:28px;font-weight:800;letter-spacing:.5px}
+  .seg{position:absolute;left:18px;top:107px;height:44px;border-radius:22px;background:#fff;display:flex;padding:5px;box-shadow:0 2px 10px rgba(16,24,40,.06)}
+  .seg span{width:54px;line-height:34px;text-align:center;font-size:14px;color:var(--sub);border-radius:17px}
+  .seg span.on{background:var(--navy);color:#fff;font-weight:700}
+  .metric{position:absolute;right:18px;top:107px;height:44px;display:flex;gap:6px;align-items:center}
+  .chip{height:30px;border-radius:15px;padding:0 9px;font-size:12px;display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.9);color:var(--sub);box-shadow:0 1px 6px rgba(16,24,40,.06)}
+  .chip i{width:8px;height:8px;border-radius:4px;display:block}
+  .chip.on{color:var(--ink);font-weight:700;box-shadow:0 0 0 1.5px var(--vol) inset,0 1px 6px rgba(16,24,40,.06)}
+  .legend{position:absolute;font-size:11.5px;color:var(--sub);display:flex;align-items:center;gap:5px;background:rgba(255,255,255,.86);border-radius:12px;padding:5px 10px}
+  .legend b{display:block;width:16px;height:9px;border-radius:2px}
+  .card{position:absolute;left:12px;right:12px;bottom:102px;background:var(--card);border-radius:26px;padding:16px 18px 12px;box-shadow:0 6px 24px rgba(16,24,40,.08)}
+  .kicker{font-size:12.5px;color:var(--sub)}
+  .big{font-size:17px;font-weight:700;margin:2px 0 2px;display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
+  .big em{font-style:normal;font-size:30px;font-weight:800;letter-spacing:-.5px}
+  .big .r{color:var(--run)} .big .dot{color:#C3C8D4;font-weight:400;margin:0 2px}
+  .sub{font-size:13px;color:var(--sub);margin-bottom:8px}
+  .rowi{display:flex;align-items:center;height:36px;gap:8px;font-size:14px;border-radius:10px;padding:0 6px;margin:0 -6px}
+  .rowi.me{background:#EEF1FA}
+  .card.tight .rowi{height:33px}
+  .card.tight{padding-top:14px}
+  .rk{width:16px;color:#98A0B3;font-size:12.5px;font-weight:700;text-align:center}
+  .nm{width:66px;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:4px}
+  .tag{font-size:10px;background:var(--navy);color:#fff;border-radius:6px;padding:1px 5px;font-weight:700}
+  .bar{flex:1;height:8px;border-radius:4px;background:#EEF0F4;overflow:hidden}
+  .bar u{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--barA),var(--vol))}
+  .ct{width:30px;text-align:right;font-weight:800;font-size:15px}
+  .rn{width:68px;white-space:nowrap;text-align:right;font-size:12px;color:var(--sec);font-weight:600}
+  .rn.z{color:#B6BCCB;font-weight:400}
+  .foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #EEF0F4;margin-top:6px;padding-top:9px;font-size:12.5px;color:#2F6B6B}
+  .foot a{color:var(--navy);font-weight:700}
+  .tab{position:absolute;left:0;right:0;bottom:0;height:90px;background:#fff;border-top:1px solid #ECEEF2;display:flex;justify-content:space-around;padding-top:14px;font-size:11px;color:#98A0B3}
+  .tab b{color:var(--navy)}
+  svg text{font-family:-apple-system,"PingFang SC",sans-serif}
+  .refs{display:flex;gap:26px}
+  .ref{width:420px}
+  .ref .shot{height:290px;border-radius:16px;border:1px solid #D9DCE4;background-repeat:no-repeat;background-color:#111}
+  .ref p{font-size:14.5px;line-height:1.65;color:#2A3145;margin:10px 0 0}
+  .ref p b{color:var(--ink)}
+  .ref small{color:var(--sub)}
+</style>
+</head>
+<body>
+<h1>星火页「本市」「全国」设计稿 v3</h1>
+<p class="lead">一句话：不再立柱子。地图只回答「在哪」——本市按真实区界上色，全国按省份上色；「多少」交给下面的排行条。区界和省界在设计稿里取自阿里云 DataV 的公开边界数据，正式版用高德底图加高德行政区边界。数字是 iOS 仓库里的样例数据。</p>
+
+<h2>本市</h2>
+<div class="row">
+  <div class="col"><p class="cap">现状<small>重做分支的渲染截图</small></p><div class="now"><img src="img/now-city.png"></div></div>
+  <div class="col"><p class="cap">新稿 · 正常数据<small>深圳 86 位陪跑员</small></p><div class="phone" id="cityM"></div></div>
+  <div class="col"><p class="cap">新稿 · 刚上线人少<small>全市 6 位陪跑员</small></p><div class="phone" id="cityS"></div></div>
+  <div class="col"><p class="cap">新稿 · 点右上角「跑者」<small>地图和排行换成蓝色</small></p><div class="phone" id="cityR"></div></div>
+  <div class="notes">
+    <h3>改了什么</h3>
+    <ul>
+      <li><b>看得出是地图：</b>画出深圳 9 个区的真实轮廓、海岸线，周围的东莞、惠州、香港用浅灰带出来。</li>
+      <li><b>一眼看出哪里多：</b>区的颜色越深陪跑员越多，人数直接写在区里。没有东西互相挡。</li>
+      <li><b>能比大小：</b>卡片里是排行条，条的长短就是人数；右边蓝字是这个区的跑者。</li>
+      <li><b>和我有关：</b>地图上有「你」的位置，排行里你所在的区有底色和「你」标记。区由手机用自己的坐标和区界算，不需要后端加字段。</li>
+      <li><b>右上角两个胶囊</b>是总数，也是开关：点「跑者」，地图和排行一起换成蓝色的跑者分布（见第四列）。某个区的跑者不到 3 位时后端给 0，这个区就是灰色。</li>
+      <li><b>人少时不空：</b>颜色按本市最多的那个区来分档，全市只有 6 位也有深有浅；没有人的区保持灰色，只留名字。</li>
+    </ul>
+    <h3>动效</h3>
+    <ul>
+      <li>从「附近」切过来：地图拉远，各区按人数从多到少依次上色，排行条同时伸长，约 0.7 秒。</li>
+      <li>常驻只留一个：「你」的光点缓慢起伏。开了「减弱动态效果」全部静止。</li>
+      <li>点一个区：这个区描边加深，排行滚到这一行；点排行里的一行，地图上对应的区亮起。</li>
+    </ul>
+  </div>
+</div>
+
+<h2>全国</h2>
+<div class="row">
+  <div class="col"><p class="cap">现状<small>重做分支的渲染截图</small></p><div class="now"><img src="img/now-nation.png"></div></div>
+  <div class="col"><p class="cap">新稿 · 正常数据<small>24 座城市</small></p><div class="phone" id="natM"></div></div>
+  <div class="col"><p class="cap">新稿 · 刚上线人少<small>9 座城市</small></p><div class="phone" id="natS"></div></div>
+  <div class="col"><p class="cap">新稿 · 点右上角「跑者」<small>地图和排行换成蓝色</small></p><div class="phone" id="natR"></div></div>
+  <div class="notes">
+    <h3>改了什么</h3>
+    <ul>
+      <li><b>看得出是地图：</b>完整的中国轮廓和省界。有陪跑员的省份被「点亮」。</li>
+      <li><b>不画柱子也不画圆点：</b>省份颜色越深陪跑员越多。没有人的省份保持灰色，只留名字。省份太小写不下数字，所以地图上只写省名，人数看下面的排行。</li>
+      <li><b>精确数字看排行：</b>排行也按省份，和地图一一对应。你所在的省不在前五时固定显示在第五行。卡片第一行写你的城市在全国城市里排第几。</li>
+      <li><b>标题句直接给结论：</b>「已点亮 24 座城市、20 个省份」，这是别人看一眼能记住的话。</li>
+      <li><b>人少时不空：</b>只有 9 座城市时，被点亮的省份仍然占了一大片，地图不显得空。</li>
+    </ul>
+    <h3>动效</h3>
+    <ul>
+      <li>从「本市」切过来：地图拉远到全国，省份从你所在的省向外依次点亮。</li>
+      <li>常驻只留你所在城市的光圈缓慢起伏。</li>
+    </ul>
+    <h3>要你知道的代价</h3>
+    <ul>
+      <li>省份点亮要向高德查 34 个省的边界（查一次存本机）。这一版的全国图完全靠省界上色，所以这一步省不掉。</li>
+      <li>全国地图上线前仍要过审图这一关，和之前定的一样，没有变化。</li>
+    </ul>
+  </div>
+</div>
+
+<h2>参考了谁，学了什么</h2>
+<div class="refs">
+  <div class="ref"><div class="shot" style="background-image:url(img/ref-lingan.jpg);background-size:1180px;background-position:-390px 0"></div>
+    <p><b>灵敢足迹</b>（App Store 商店图）。学到的：一句大字结论「点亮 15 个国家 36 个省」压在地图上；地图是完整的国家轮廓，亮的地方就是去过的地方。<br><small>apps.apple.com/cn/app/id1539411511</small></p></div>
+  <div class="ref"><div class="shot" style="background-image:url(img/ref-shadcn.jpg);background-size:1560px;background-position:-600px -130px"></div>
+    <p><b>shadcn.io 用户分布地图</b>（手机宽度的预览）。学到的：底图压得很暗很淡，只留轮廓；图上只做「哪里多」，图下一行图例，再下面是带名次、人数、占比条的城市卡。<br><small>shadcn.io/blocks/map-user-distribution</small></p></div>
+  <div class="ref"><div class="shot" style="background-image:url(img/ref-crowdseek.jpg);background-size:1000px;background-position:-300px -5px"></div>
+    <p><b>Crowdseek</b>（League 设计公司案例）。学到的：立体柱子要好看，整张地图必须跟着倾斜成 3D，而且旁边要有排行榜入口。我们的柱子是立在平面地图上的，所以看着像插了一排棍子。这条我没采用，原因见下面说明。<br><small>league.design/portfolio/crowdseek-see-where-the-city-is-alive</small></p></div>
+  <div class="notes" style="padding-top:0">
+    <h3>为什么不继续用柱子</h3>
+    <ul>
+      <li>制图学的说法一致：立体柱子会互相遮挡，近大远小让高度比不准。UCGIS 的地理信息知识体系原文写的是三维比例符号「一般不推荐」。</li>
+      <li>全国图在手机上只有 330 点宽，上海、苏州、杭州、南京之间只隔几个点，柱子必然叠在一起。</li>
+      <li>要做对得把高德地图倾斜成 3D，这会动到下单、订单页共用的地图组件，而且没有真机就看不到效果。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const CITY = {name:'深圳', adcode:'440300'};
+const SHARES = {'440306':.14,'440311':.03,'440309':.12,'440305':.26,'440304':.19,'440303':.09,'440307':.12,'440308':.02,'440310':.03};
+const SAMPLE_CITIES = [["北京","110000",116.4,39.9,9],["上海","310000",121.5,31.2,9],["广州","440100",113.3,23.1,8],["深圳","440300",114.1,22.5,8],["成都","510100",104.1,30.7,7],["杭州","330100",120.2,30.3,7],["武汉","420100",114.3,30.6,6],["西安","610100",108.9,34.3,6],["重庆","500000",106.5,29.6,6],["南京","320100",118.8,32.1,6],["天津","120000",117.2,39.1,5],["郑州","410100",113.6,34.7,5],["长沙","430100",113.0,28.2,5],["苏州","320500",120.6,31.3,5],["沈阳","210100",123.4,41.8,4],["济南","370100",117.0,36.7,4],["青岛","370200",120.4,36.1,4],["厦门","350200",118.1,24.5,4],["合肥","340100",117.3,31.9,4],["哈尔滨","230100",126.6,45.8,3],["长春","220100",125.3,43.9,3],["福州","350100",119.3,26.1,3],["昆明","530100",102.7,25.0,3],["太原","140100",112.5,37.9,3],["石家庄","130100",114.5,38.0,3],["南昌","360100",115.9,28.7,3]];
+const SCALES = {
+  M:{cityVol:86, cityRun:23, natVol:1204, natRun:318, lit:24, pairs:3, done:9, km:43},
+  S:{cityVol:7,  cityRun:3,  natVol:146,  natRun:39,  lit:9,  pairs:1, done:4, km:17},
+};
+const ME = [113.943, 22.540]; // 样例里「你」的位置：南山
+const TIERS = ['var(--t0)','var(--t1)','var(--t2)','var(--t3)','var(--t4)'];
+const tier = (v,max)=> v<=0?0 : Math.min(4, Math.max(1, Math.ceil(v/max*4)));
+
+const rings = g => g.type==='Polygon' ? g.coordinates : g.type==='MultiPolygon' ? g.coordinates.flat() : g.type==='MultiLineString' ? g.coordinates : [];
+const pathOf = (g,p,close=true) => rings(g).map(r => 'M'+r.map(c=>{const [x,y]=p(c);return x.toFixed(1)+' '+y.toFixed(1)}).join('L')+(close?'Z':'')).join('');
+function inPoly(pt, g){ let inside=false; for(const r of rings(g)){ for(let i=0,j=r.length-1;i<r.length;j=i++){ const [xi,yi]=r[i],[xj,yj]=r[j]; if((yi>pt[1])!==(yj>pt[1]) && pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi) inside=!inside; } } return inside; }
+const fmt = n => n.toLocaleString('en-US');
+const chrome = (on, vol, run, mode) => `
+  <div class="title">身边</div>
+  <div class="seg"><span>附近</span><span class="${on==='city'?'on':''}">本市</span><span class="${on==='nat'?'on':''}">全国</span></div>
+  <div class="metric"><div class="chip ${mode==='run'?'':'on'}"><i style="background:#E07B22"></i>陪跑员 ${fmt(vol)}</div><div class="chip ${mode==='run'?'on':''}"><i style="background:#2B4FD8"></i>跑者 ${fmt(run)}</div></div>
+  <div class="tab"><span>首页</span><span>订单</span><span><b>星火</b></span><span>我的</span></div>`;
+const rowsHtml = (list, max, meCode, Q='跑者') => list.map(d => `
+  <div class="rowi ${d.adcode===meCode?'me':''}"><span class="rk">${d.rank}</span><span class="nm">${d.name}${d.adcode===meCode?'<span class="tag">你</span>':''}</span>
+  <span class="bar"><u style="width:${Math.max(4,d.volunteers/max*100)}%"></u></span><span class="ct">${d.volunteers}</span>
+  <span class="rn ${d.runners?'':'z'}">${d.runners?(Q+' '+d.runners):'—'}</span></div>`).join('');
+
+function renderCity(el, sc, gd, sz, hk, mode){
+  const P=mode==='run'?'跑者':'陪跑员', Q=mode==='run'?'陪跑员':'跑者';
+  const H=440, lat0=22.63, k=Math.cos(lat0*Math.PI/180);
+  const bx=[113.735,114.645], by=[22.385,22.905], s=372/((bx[1]-bx[0])*k);
+  const top=168;
+  const p=([lng,lat])=>[15+(lng-bx[0])*k*s, top+(by[1]-lat)*s];
+  const ds = sz.features.map(f=>{
+    const sh=SHARES[f.properties.adcode]||0;
+    const v = (sc.cityVol<20 && sh<0.1) ? 0 : Math.round(sc.cityVol*sh);
+    return {f, name:f.properties.name, adcode:String(f.properties.adcode), c:f.properties.centroid||f.properties.center, volunteers:v, runners: Math.round(v*0.27)>=3?Math.round(v*0.27):0};
+  });
+  const volTotal=ds.reduce((a,d)=>a+d.volunteers,0);
+  if(mode==='run'){ el.classList.add('run'); ds.forEach(d=>{[d.volunteers,d.runners]=[d.runners,d.volunteers]}); }
+  const max=Math.max(...ds.map(d=>d.volunteers),1);
+  const me = ds.find(d=>inPoly(ME,d.f.geometry));
+  const ranked=[...ds].sort((a,b)=>b.volunteers-a.volunteers).map((d,i)=>({...d,rank:i+1})).filter(d=>d.volunteers>0);
+  let svg=`<svg class="map" width="402" height="${H}" viewBox="0 0 402 ${H}"><defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F2F3F7"/><stop offset=".36" stop-color="#F2F3F7" stop-opacity="0"/><stop offset=".9" stop-color="#F2F3F7" stop-opacity="0"/><stop offset="1" stop-color="#F2F3F7"/></linearGradient></defs>
+    <rect width="402" height="${H}" fill="var(--sea)"/>`;
+  for(const f of gd.features) if(String(f.properties.adcode)!=='440300') svg+=`<path d="${pathOf(f.geometry,p)}" fill="var(--land)" stroke="#fff" stroke-width="1"/>`;
+  for(const f of hk.features) svg+=`<path d="${pathOf(f.geometry,p)}" fill="var(--land)" stroke="#fff" stroke-width="1"/>`;
+  for(const d of ds){ const t=tier(d.volunteers,max);
+    svg+=`<path d="${pathOf(d.f.geometry,p)}" fill="${TIERS[t]}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>`; }
+  if(me) svg+=`<path d="${pathOf(me.f.geometry,p)}" fill="none" stroke="var(--navy)" stroke-width="2" stroke-linejoin="round"/>`;
+  svg+=`<rect width="402" height="${H}" fill="url(#fade)"/>`;
+  const ctx=[['东莞',113.93,22.875],['惠州',114.48,22.845],['香港',114.17,22.43]];
+  for(const [n,x,y] of ctx){ const [a,b]=p([x,y]); svg+=`<text x="${a}" y="${b}" font-size="11" fill="#A3ABBC" text-anchor="middle" letter-spacing="2">${n}</text>`; }
+  const nudge={'440308':[4,6],'440303':[0,2],'440304':[6,-4],'440305':[6,-8],'440306':[0,-10],'440307':[-10,-4]};
+  for(const d of ds){ let [x,y]=p(d.c); const n=nudge[d.adcode]||[0,0]; x+=n[0]; y+=n[1];
+    const t=tier(d.volunteers,max), dark=t>=3, col=dark?'#fff':(d.volunteers?'var(--lab)':'#8A93A6');
+    svg+=`<text x="${x}" y="${d.volunteers?y-3:y+4}" font-size="10.5" fill="${col}" text-anchor="middle" opacity=".92">${d.name.replace('区','')}</text>`;
+    if(d.volunteers) svg+=`<text x="${x}" y="${y+13}" font-size="16" font-weight="800" fill="${col}" text-anchor="middle">${d.volunteers}</text>`; }
+  const [mx,my]=p(ME);
+  svg+=`<circle cx="${mx}" cy="${my+26}" r="13" fill="var(--navy)" opacity=".16"/><circle cx="${mx}" cy="${my+26}" r="6.5" fill="var(--navy)" stroke="#fff" stroke-width="2.5"/><text x="${mx-13}" y="${my+31}" font-size="12" font-weight="800" text-anchor="end" fill="var(--navy)" stroke="#fff" stroke-width="3" paint-order="stroke">你</text>`;
+  svg+=`</svg>`;
+  const top4=ranked.slice(0,4); if(me && me.volunteers>0 && !top4.find(d=>d.adcode===me.adcode)) top4[3]=ranked.find(d=>d.adcode===me.adcode);
+  const lit=ranked.length;
+  el.innerHTML = svg + chrome('city', volTotal, sc.cityRun, mode) + `
+    <div class="legend" style="left:16px;top:412px">少<b style="background:var(--t1)"></b><b style="background:var(--t2)"></b><b style="background:var(--t3)"></b><b style="background:var(--t4)"></b>多 · 颜色越深${P}越多</div>
+    <div class="card"><div class="kicker">深圳 · ${sz.features.length} 个区里 ${lit} 个有${P}</div>
+      <div class="big"><em>${ranked[0].name}</em>${P}最多，${ranked[0].volunteers} 位</div>
+      <div class="sub">${me?('你在'+me.name+'，这里有 '+me.volunteers+' 位'+P):''}</div>
+      ${rowsHtml(top4,max,me&&me.adcode,Q)}
+      <div class="foot"><span>此刻 ${sc.pairs} 对正在同行 · 今天 ${sc.done} 对跑完</span><a>全部 ${lit} 个区 ›</a></div></div>`;
+}
+
+function renderNation(el, sc, cn, mode){
+  const P=mode==='run'?'跑者':'陪跑员', Q=mode==='run'?'陪跑员':'跑者'; if(mode==='run') el.classList.add('run');
+  const W=336, x0=33, top=138, lngA=73.4, lngB=135.2, latA=3.3, latB=53.7;
+  const my=l=>Math.log(Math.tan(Math.PI/4+l*Math.PI/360));
+  const s=W/((lngB-lngA)*Math.PI/180), H=(my(latB)-my(latA))*s;
+  const p=([lng,lat])=>[x0+(lng-lngA)*Math.PI/180*s, top+(my(latB)-my(lat))*s];
+  const cities=SAMPLE_CITIES.map(([name,adcode,lng,lat,w],i)=>{
+    const isLit=i<sc.lit||name==='深圳';
+    const v = name==='深圳'?sc.cityVol : (isLit?Math.max(1,Math.round(sc.natVol*w*w/1040)):0);
+    return {name,adcode,lng,lat,volunteers:v,runners:Math.round(v*0.26)>=3?Math.round(v*0.26):0};
+  }).map(c=>mode==='run'?{...c,volunteers:c.runners,runners:c.volunteers}:c).filter(c=>c.volunteers>0).sort((a,b)=>b.volunteers-a.volunteers).map((c,i)=>({...c,rank:i+1}));
+  const max=cities[0].volunteers;
+  const prov={}; for(const c of cities){ const k=c.adcode.slice(0,2); prov[k]=(prov[k]||0)+c.volunteers; }
+  const pmax=Math.max(...Object.values(prov));
+  let svg=`<svg class="map" width="402" height="${Math.ceil(top+H+8)}" viewBox="0 0 402 ${Math.ceil(top+H+8)}">`;
+  for(const f of cn.features){
+    const code=String(f.properties.adcode);
+    if(code.endsWith('_JD')){ svg+=`<path d="${pathOf(f.geometry,p,false)}" fill="none" stroke="#A9B2C4" stroke-width="1.4"/>`; continue; }
+    const t=tier(prov[code.slice(0,2)]||0,pmax);
+    svg+=`<path d="${pathOf(f.geometry,p)}" fill="${TIERS[t]}" stroke="#fff" stroke-width=".8" stroke-linejoin="round"/>`;
+  }
+  const short=n=>n.replace(/(维吾尔|壮族|回族)?自治区|特别行政区|省|市/g,'');
+  const skip={'810000':1,'820000':1}, nud={'110000':[-9,-7],'120000':[13,4],'310000':[13,3],'130000':[-5,14],'150000':[-10,10],'620000':[-18,-12],'610000':[2,8],'440000':[-6,-5],'320000':[4,-3],'640000':[0,3],'500000':[2,3],'330000':[2,3]};
+  const pname={};
+  for(const f of cn.features){ const code=String(f.properties.adcode); if(code.endsWith('_JD')) continue; pname[code.slice(0,2)]=short(f.properties.name); if(skip[code]) continue;
+    const c=f.properties.centroid||f.properties.center; if(!c) continue;
+    let [x,y]=p(c); const n=nud[code]||[0,0]; x+=n[0]; y+=n[1];
+    const v=prov[code.slice(0,2)]||0;
+    svg+= v ? `<text x="${x}" y="${y+3}" font-size="9" font-weight="700" fill="var(--lab)" stroke="#fff" stroke-opacity=".75" stroke-width="2.2" paint-order="stroke" text-anchor="middle">${short(f.properties.name)}</text>`
+            : `<text x="${x}" y="${y+3}" font-size="8.5" fill="#9AA2B4" text-anchor="middle">${short(f.properties.name)}</text>`; }
+  { const [x,y]=p([114.06,22.55]); svg+=`<circle cx="${x}" cy="${y}" r="4.2" fill="var(--navy)" stroke="#fff" stroke-width="1.8"/><text x="${x+8}" y="${y+12}" font-size="11.5" font-weight="800" fill="var(--navy)" stroke="#fff" stroke-width="3" paint-order="stroke">你在深圳</text>`; }
+  svg+=`</svg>`;
+  const meC=cities.find(c=>c.name===CITY.name);
+  const prun={}; for(const c of cities){ const k=c.adcode.slice(0,2); prun[k]=(prun[k]||0)+c.runners; }
+  const provs=Object.keys(prov).map(k=>({adcode:k==='44'?'ME':k,name:pname[k],volunteers:prov[k],runners:prun[k]})).sort((a,b)=>b.volunteers-a.volunteers).map((d,i)=>({...d,rank:i+1}));
+  const rows=provs.slice(0,5); const meP=provs.find(d=>d.adcode==='ME'); if(!rows.includes(meP)) rows[4]=meP;
+  const nProv=provs.length;
+  el.innerHTML = svg + chrome('nat', sc.natVol, sc.natRun, mode) + `
+    <div class="legend" style="left:14px;top:${Math.round(top+H-58)}px">少<b style="background:var(--t1)"></b><b style="background:var(--t2)"></b><b style="background:var(--t3)"></b><b style="background:var(--t4)"></b>多 · 颜色越深${P}越多</div>
+    <div class="card tight"><div class="kicker">全国 · 广东排第 ${meP.rank}，深圳在城市里排第 ${meC.rank}</div>
+      <div class="big">${mode==='run'?'跑者来自':'已点亮'} <em>${cities.length}</em> 座城市 <span class="dot">·</span> <em>${nProv}</em> 个省份</div>
+      ${rowsHtml(rows,pmax,'ME',Q)}
+      <div class="foot"><span>全国 ${fmt(sc.natVol)} 位陪跑员 · ${fmt(sc.natRun)} 位跑者</span><a>全部 ${nProv} 个省份 ›</a></div></div>`;
+}
+
+(async()=>{
+  const get=u=>fetch('https://geo.datav.aliyun.com/areas_v3/bound/'+u,{referrerPolicy:'no-referrer'}).then(r=>r.json());
+  try{
+    const [sz,gd,hk,cn]=await Promise.all([get('440300_full.json'),get('440000_full.json'),get('810000.json'),get('100000_full.json')]);
+    renderCity(document.getElementById('cityM'),SCALES.M,gd,sz,hk);
+    renderCity(document.getElementById('cityS'),SCALES.S,gd,sz,hk);
+    renderNation(document.getElementById('natM'),SCALES.M,cn);
+    renderNation(document.getElementById('natS'),SCALES.S,cn);
+    renderCity(document.getElementById('cityR'),SCALES.M,gd,sz,hk,'run');
+    renderNation(document.getElementById('natR'),SCALES.M,cn,'run');
+    document.body.dataset.ready='1';
+  }catch(e){ document.body.insertAdjacentHTML('afterbegin','<p style="color:#c00">边界数据没取到：'+e+'</p>'); }
+})();
+</script>
+</body>
+</html>
