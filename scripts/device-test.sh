@@ -119,7 +119,7 @@ LOCK_DIR="${TMPDIR:-/tmp}/aidrun-device-test.lock.${DEVICE_ID}"
 dir_lock_try "$LOCK_DIR"
 case $? in
   0) [ -z "$DIR_LOCK_RECLAIMED" ] || say "回收上次异常退出留下的设备锁（持有者 pid ${DIR_LOCK_RECLAIMED} 已不存在）" ;;
-  2) die "建不了设备锁 $LOCK_DIR（所在目录不可写）。" ;;
+  2) die "建不了设备锁 ${LOCK_DIR}（所在目录不可写）。" ;;
   *)
     if [ -z "$DIR_LOCK_OWNER" ]; then
       die "设备 $DEVICE_ID 的锁刚被另一次 device-test 建出、还没写入 pid（正被另一次 device-test 占用，它在启动）。

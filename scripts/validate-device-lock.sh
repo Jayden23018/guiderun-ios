@@ -182,7 +182,7 @@ dd_of() { printf '%s\n' "$1" | sed -n 's/^\[device-test\] derivedDataPath=//p'; 
 DEFAULT_DD="$(dd_of "$(env -u AIDRUN_BUNDLE_ID_PREFIX -u AIDRUN_DERIVED_DATA_PATH -u DERIVED_DATA AIDRUN_DEVICE_ID="$FAKE_ID" AIDRUN_LOCK_SELFTEST=0 bash "$SCRIPT" 2>&1)")"
 PREFIX_DD="$(dd_of "$(AIDRUN_DEVICE_ID="$FAKE_ID" AIDRUN_BUNDLE_ID_PREFIX=com.example.aidrun AIDRUN_LOCK_SELFTEST=0 bash "$SCRIPT" 2>&1)")"
 case "$DEFAULT_DD" in
-  */DerivedData/aidrun-device-_default-*) ok "不设前缀也用独立目录：$DEFAULT_DD（不与编译门禁的默认目录共用）" ;;
+  */DerivedData/aidrun-device-_default-*) ok "不设前缀也用独立目录：${DEFAULT_DD}（不与编译门禁的默认目录共用）" ;;
   *) bad "不设前缀时期望也用独立 DerivedData，实际：'$DEFAULT_DD'" ;;
 esac
 case "$PREFIX_DD" in
@@ -242,7 +242,7 @@ THIRTEENTH_STATUS=$?
 if [ "$THIRTEENTH_STATUS" -eq 0 ]; then
   bad "空 pid 的新锁被当死锁回收了（退出码 0），输出：$THIRTEENTH"
 elif [ -d "$LOCK" ]; then
-  ok "空 pid 新锁被拒（退出码 $THIRTEENTH_STATUS），锁目录原样保留"
+  ok "空 pid 新锁被拒（退出码 ${THIRTEENTH_STATUS}），锁目录原样保留"
 else
   bad "被拒了但锁目录被删掉了，别人刚拿到的锁没了"
 fi
