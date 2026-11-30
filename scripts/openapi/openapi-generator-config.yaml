@@ -55,6 +55,7 @@ filter:
     - /api/orders
     - /api/orders/active
     - /api/orders/available
+    - /api/orders/departures
     - /api/orders/mine
     - /api/orders/mine/run-records
     - /api/orders/nearby-volunteers
@@ -93,6 +94,7 @@ filter:
     - /api/orders/{id}/runner-message
     - /api/orders/{id}/share
     - /api/orders/{id}/start-service
+    - /api/orders/{id}/departure
     - /api/orders/{id}/status-logs
     - /api/orders/{id}/track
     - /api/support/tickets

@@ -28,6 +28,8 @@ struct VolunteerProfileFirstScreen: View {
     @StateObject var incentive = VolunteerHomeIncentiveViewModel()
     /// 最近陪跑卡的跑后记录。不并进上面那份的理由相同。
     @StateObject var recentRun = VolunteerHomeRecentRunModel()
+    /// 「离开过的订单」入口要不要出现（#1035）。只拉一条。
+    @StateObject var departures = VolunteerDeparturesModel()
     /// 「置顶」放哪几张卡、什么顺序（只存在本机）。编辑页拿同一份。
     @StateObject var pinnedStore = VolunteerHomePinnedStore()
 
@@ -56,6 +58,7 @@ struct VolunteerProfileFirstScreen: View {
                 pageHeader
                 todoSection
                 pinnedSection
+                departuresEntry
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, FlowMetrics.pageHorizontalPadding)
@@ -78,6 +81,7 @@ struct VolunteerProfileFirstScreen: View {
             locationService.requestOneTimeLocation()
             await onReload()
             await recentRun.load(appState: appState)
+            await departures.loadPresence(appState: appState)
         }
         // 🔴 **这个 `.task` 挂在一棵永远非空的子树上。**
         //
@@ -91,6 +95,9 @@ struct VolunteerProfileFirstScreen: View {
         }
         .task {
             await recentRun.loadIfNeeded(appState: appState)
+        }
+        .task {
+            await departures.loadPresence(appState: appState)
         }
         // 跑完一单 / 收到评价后补拉一次（#335）。挂在同一棵永远非空的子树上，理由同上。
         .task(id: VolunteerHomeIncentiveViewModel.RefreshKey(viewModel.dispatchSummary)) {

@@ -447,7 +447,7 @@ extension MockAPIClient {
     }
 
     /// 后端 `LocalDateTime` 的无时区串（`2026-08-04T09:05:03`），与 `String.backendLocalDate` 对得上。
-    private static func backendLocalTimestamp() -> String {
+    static func backendLocalTimestamp() -> String {
         DateFormatter.aidRunBackendLocalDateTime.string(from: Date())
     }
 }

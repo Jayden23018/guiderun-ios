@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<title>取消时选原因 + 陪跑员「我是怎么离开的」（2026-12-01，#1035，待确认）</title>
+<style>
+:root{
+  --page:#E9EAEE; --phone:#fff; --ink:#14171F; --ink2:#4A4F5C; --ink3:#6B7080; --line:#E6E7EB;
+  --chip:#EEEFF2; --box:#F4F5F8; --navy:#1B2657; --todo:#C5C8CF; --stop:#6B7080; --link:#2F4BD6;
+  --scrim:rgba(0,0,0,.38); --sheet:#fff; --grab:#C9CCD3; --annoBg:#fff; --sel:#E8ECF8; --selInk:#1B2657;
+}
+body.dark{
+  --page:#2A2B30; --phone:#000; --ink:#F2F2F7; --ink2:#AEAEB2; --ink3:#98989F; --line:#38383A;
+  --chip:#2C2C2E; --box:#1C1C1E; --navy:#203570; --todo:#48484A; --stop:#98989F; --link:#8C9BFF;
+  --scrim:rgba(0,0,0,.6); --sheet:#1C1C1E; --grab:#5A5A5E; --annoBg:#1C1C1E; --sel:#25304F; --selInk:#B8C3E6;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;background:var(--page);color:var(--ink);padding:28px 32px 40px}
+h1{font-size:22px;margin-bottom:6px}
+h2{font-size:19px;margin:36px 0 6px}
+.lead,.h2l{font-size:13px;color:var(--ink2);line-height:1.75;max-width:1700px;margin-bottom:18px}
+.lead b,.h2l b{color:var(--ink)}
+.g{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start}
+.cell{width:390px}
+.cap{font-size:14px;font-weight:600;margin:6px 0 22px}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:4px;padding:2px 8px;margin-bottom:8px;background:var(--navy);color:#fff}
+.tag.alt{background:#8A8F9A}
+.anno{margin-top:6px;padding:12px 14px;background:var(--annoBg);border-radius:12px;font-size:12px;color:var(--ink2);line-height:1.65}
+.anno b{color:var(--ink)}
+code{font-size:12px;background:var(--chip);border-radius:3px;padding:0 3px}
+.ask{color:#C0392B;font-weight:700}
+body.dark .ask{color:#FF8A80}
+
+/* 手机 */
+.ph{width:390px;height:844px;border-radius:44px;overflow:hidden;position:relative;background:var(--phone);box-shadow:0 0 0 10px #111,0 10px 30px rgba(0,0,0,.25)}
+.tp{position:absolute;left:0;right:0;top:0;height:96px;padding:44px 16px 0;display:flex;align-items:center;gap:10px;z-index:5}
+.bk{color:#A8C8FF;font-size:16px}.bk.lt{color:var(--link)}
+.sp{flex:1}
+.rd{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:18px;background:rgba(255,255,255,.12);color:#fff}
+.hero{background:linear-gradient(115deg,#252A38 0%,#2C3243 55%,#353C4F 100%);height:250px;padding:108px 24px 0;color:#fff}
+.hero .k{font-size:15px;color:#C9CFDB;margin-bottom:6px}
+.hero .t{font-size:28px;font-weight:700;color:#A8C8FF;line-height:1.28}
+.sh{position:absolute;left:0;right:0;top:228px;bottom:0;background:var(--phone);border-radius:22px 22px 0 0;padding:24px 24px 0}
+body.dark .sh{background:#000}
+.pl{font-size:20px;font-weight:700}
+.sb{font-size:15px;color:var(--ink2);margin-top:6px;line-height:1.5}
+.tl{margin-top:22px}
+.n{display:flex;gap:14px;position:relative;padding-bottom:18px}
+.n:before{content:"";position:absolute;left:10px;top:24px;bottom:-2px;width:3px;background:var(--navy)}
+.n:last-child:before{display:none}
+.dt{width:23px;height:23px;border-radius:12px;flex:none;background:var(--navy);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;position:relative;z-index:1}
+.n.x .dt{background:var(--phone);border:2.5px solid var(--stop);color:var(--stop);font-size:12px}
+.nl{font-size:17px;font-weight:600;line-height:23px}
+.n.f .nl{font-size:15px;font-weight:500;color:var(--ink2)}
+.nd{font-size:14px;color:var(--ink2);margin-top:2px}
+.box{margin-top:18px;background:var(--box);border-radius:16px;padding:2px 16px}
+.row{display:flex;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);font-size:16px}
+.row:last-child{border-bottom:none}.row span{color:var(--ink2);font-size:15px}
+.bt{position:absolute;left:24px;right:24px;bottom:30px}
+.cta{height:56px;border-radius:28px;background:var(--navy);color:#fff;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.tx{text-align:center;font-size:17px;color:var(--ink2);height:64px;line-height:64px}
+
+/* 底部弹层 */
+.under{position:absolute;inset:0;background:linear-gradient(115deg,#252A38,#353C4F);}
+.under .w{position:absolute;left:0;right:0;top:200px;bottom:0;background:var(--phone);border-radius:22px 22px 0 0}
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sheet);border-radius:22px 22px 0 0;padding:12px 24px 30px}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--grab);margin:0 auto 18px}
+.st{font-size:24px;font-weight:700;line-height:1.3}
+.sm{font-size:16px;color:var(--ink2);line-height:1.55;margin-top:10px}
+.late{font-size:16px;line-height:1.55;margin-top:12px;color:var(--ink)}
+.lnk{font-size:16px;color:var(--link);height:56px;line-height:56px;text-align:center}
+.sheet .cta{margin-top:22px}
+.back{display:flex;align-items:center;gap:6px;font-size:16px;color:var(--link);height:44px;margin:-6px 0 4px}
+.who{font-size:14px;color:var(--ink2);margin-top:6px;line-height:1.5}
+.rs{margin-top:14px;border-radius:16px;overflow:hidden;background:var(--box)}
+.r{display:flex;align-items:center;min-height:64px;padding:0 18px;font-size:18px;font-weight:600;border-bottom:1px solid var(--line)}
+.r:last-child{border-bottom:none}.r i{margin-left:auto;font-style:normal;color:var(--ink3);font-size:20px;font-weight:400}
+body.dark .sheet .rs{background:#2C2C2E}
+.skip{text-align:center;font-size:17px;color:var(--ink2);height:64px;line-height:64px;margin-top:6px}
+/* 方案 B 单选 */
+.r .ck{width:24px;height:24px;border-radius:12px;border:2px solid var(--todo);margin-right:14px;flex:none}
+.r.on{background:var(--sel);color:var(--selInk)}
+.r.on .ck{border:7px solid var(--selInk)}
+.r.b{font-weight:500}
+
+/* 列表 / 我的 */
+.nav{position:absolute;left:0;right:0;top:0;padding:52px 16px 10px;background:var(--phone)}
+.nav .tt{font-size:30px;font-weight:700;margin-top:10px;padding-left:4px}
+.list{position:absolute;left:16px;right:16px;top:150px}
+.lc{background:var(--box);border-radius:16px;overflow:hidden}
+.li{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);min-height:76px}
+.li:last-child{border-bottom:none}
+.li .a{font-size:17px;font-weight:600}.li .b{font-size:15px;color:var(--ink2);margin-top:3px}
+.li i{margin-left:auto;font-style:normal;color:var(--ink3);font-size:20px}
+.foot{font-size:13px;color:var(--ink2);text-align:center;margin-top:14px;line-height:1.6}
+.sec{font-size:15px;color:var(--ink2);margin:18px 4px 8px;display:flex;justify-content:space-between}
+.sec a{color:var(--link)}
+.rec{background:var(--box);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.rec .a{font-size:15px;color:var(--ink2)}.rec .b{font-size:22px;font-weight:700;margin-top:2px}
+.hl{outline:3px dashed #E8A33A;outline-offset:3px;border-radius:16px}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:84px;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding-top:10px;font-size:11px;color:var(--ink3);background:var(--phone)}
+.tabs b{color:var(--navy)}body.dark .tabs b{color:#8C9BFF}
+table{border-collapse:collapse;font-size:13px;background:var(--annoBg);border-radius:12px;overflow:hidden}
+td,th{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.55}
+th{font-weight:700;background:var(--chip)}
+</style>
+</head>
+<body>
+<h1>取消时选原因 + 陪跑员「我是怎么离开的」（2026-12-01，#1035，待确认）</h1>
+<p class="lead">
+两件事，都是后端已上线、iOS 只差界面：<b>① 取消订单时选一个预设原因</b>（跑者 5 个、陪跑员 5 个，后端 #1051，服务层 iOS #1034 已接好）；<b>② 陪跑员离开一单后看得到「我是怎么离开的」</b>（后端 #1045 的 <code>GET /api/orders/{id}/departure</code> 与列表 <code>/api/orders/departures</code>）。<br>
+版式、颜色全部沿用已定稿的 v7（藏青主按钮、灰色深头 + 白抽屉 + 竖线、底部弹层），<b>不新增颜色</b>。演示数据是假的，地点用公共地点。<br>
+<span class="ask">请负责人选：第一部分 A / B 方案选一个；第二部分「离开过的订单」入口放哪里（E1 / E2）。另有三处我替你定的，见每屏说明，可以否决。</span>
+</p>
+
+<!-- ============ 第一部分 ============ -->
+<h2>第一部分　取消时选原因</h2>
+<p class="h2l">
+<b>关键事实（契约原文）</b>：选的原因会<b>写进对方收到的取消通知</b>，正文末尾多一句「，原因：身体不舒服」。所以弹层上必须写明「对方会看到」。原因<b>可以不选</b>，不选时和现在完全一样。<br>
+<b>现状</b>：跑者端是系统的确认对话框（「确认取消」红字 + 「不取消」）；陪跑员端是底部弹层（藏青「保留这次陪跑」+ 灰字「仍然取消」）。跑者端那个对话框里还挂着法规要求的「匹配规则说明」链接（只在匹配中 / 重新匹配中出现），改版后要留着。
+</p>
+
+<div class="g" id="p1"></div>
+
+<!-- ============ 第二部分 ============ -->
+<h2>第二部分　陪跑员「我是怎么离开的」</h2>
+<p class="h2l">
+<b>现状</b>：陪跑员自己取消、或被系统换掉之后，这一单的详情对他返回 403。点通知进来，页面闪一下就自己关了，他不知道发生了什么。<br>
+<b>后端给的只有这几样</b>：离开原因（6 种）、离开时刻、离开那一刻订单走到哪一步、订单当时是否同时结束、原定开跑时间。<b>没有</b>跑者姓名、地点、订单后来怎样 —— 页面上也不画这些。<br>
+<b>什么时候出现</b>：① 点一条带订单号的通知（例如「你没有点出发，此订单已转给其他陪跑员」）而详情 403；② 订单页开着时被系统换掉（现在是静默关页，改成原地换成这一页）；③ 从「离开过的订单」列表点进来。<b>自己按的取消不跳这一页</b>：他刚做完决定，现在的「念一句 + 关页」已经够了。
+</p>
+
+<div class="g" id="p2"></div>
+
+<h2>文案表（第二部分深头标题与说明，按后端原因逐个对）</h2>
+<div class="g"><table id="copy"></table></div>
+
+<script>
+const dark=new URLSearchParams(location.search).get('theme')==='dark';
+if(dark)document.body.classList.add('dark');
+
+const TOP=(dk=true)=>`<div class="tp"><div class="bk${dk?'':' lt'}">‹ 返回</div><div class="sp"></div></div>`;
+const under=()=>`<div class="under"><div class="w"></div></div><div class="scrim"></div>`;
+
+/* ---- 第一部分 ---- */
+const B_STEP1=`<div class="ph">${under()}<div class="sheet"><div class="grab"></div>
+<div class="st">取消这次预约？</div>
+<div class="sm">系统还在为你找陪跑员。取消后不会再找。</div>
+<div class="cta">保留预约</div>
+<div class="tx">仍然取消</div>
+<div class="lnk" style="height:44px;line-height:44px">匹配规则说明</div>
+</div></div>`;
+
+const B_STEP2=`<div class="ph">${under()}<div class="sheet"><div class="grab"></div>
+<div class="back">‹ 上一步</div>
+<div class="st">为什么取消？</div>
+<div class="who">选一个原因，陪跑员收到的取消通知里会带上这句。也可以不说。</div>
+<div class="rs">
+<div class="r">安排有变</div><div class="r">身体不舒服</div><div class="r">天气不合适</div><div class="r">已经另外安排好了</div><div class="r">其他</div>
+</div>
+<div class="skip">不说原因，直接取消</div>
+</div></div>`;
+
+const V_STEP1=`<div class="ph">${under()}<div class="sheet"><div class="grab"></div>
+<div class="st">取消这次陪跑？</div>
+<div class="late">离开始不到 12 小时。现在取消会记一次临时取消，系统会马上为跑者重新找人。</div>
+<div class="sm">此订单将转给其他陪跑员，之后不一定还能接回来。</div>
+<div class="cta">保留这次陪跑</div>
+<div class="tx">仍然取消</div>
+</div></div>`;
+
+const V_STEP2=`<div class="ph">${under()}<div class="sheet"><div class="grab"></div>
+<div class="back">‹ 上一步</div>
+<div class="st">为什么取消？</div>
+<div class="who">选一个原因，跑者收到的通知里会带上这句。也可以不说。</div>
+<div class="rs">
+<div class="r">时间冲突了</div><div class="r">身体不舒服</div><div class="r">天气不合适</div><div class="r">路上耽搁，赶不过去</div><div class="r">其他</div>
+</div>
+<div class="skip">不说原因，直接取消</div>
+</div></div>`;
+
+const B_ONE=`<div class="ph">${under()}<div class="sheet"><div class="grab"></div>
+<div class="st">取消这次预约？</div>
+<div class="who">可以选一个原因，陪跑员收到的通知里会带上这句。不选也行。</div>
+<div class="rs">
+<div class="r b"><span class="ck"></span>安排有变</div><div class="r b on"><span class="ck"></span>身体不舒服</div><div class="r b"><span class="ck"></span>天气不合适</div><div class="r b"><span class="ck"></span>已经另外安排好了</div><div class="r b"><span class="ck"></span>其他</div>
+</div>
+<div class="cta">保留预约</div>
+<div class="tx" style="height:56px;line-height:56px">仍然取消</div>
+</div></div>`;
+
+const p1=[
+ {tag:'方案 A（推荐）',c:'A1 跑者 · 第一步：确认要不要取消',h:B_STEP1,a:`把系统对话框换成和陪跑员端同一种<b>底部弹层</b>：默认动作是<b>保留</b>（藏青），「仍然取消」是灰字。<b>不用红色</b>（红只给求助）。<br>说明句按状态取现有文案：匹配中「系统还在为你找陪跑员…」（本图）；约好后「确认取消本次预约？」；已到达等满后沿用「陪跑员会收到通知」那句。<br>「匹配规则说明」只在匹配中 / 重新匹配中出现，位置和现在一样排在破坏性动作之后。<br><b>我替你定的</b>：跑者端换成弹层。不换也能做（系统对话框里塞不下 5 个原因，只能第二步再弹一次），但两端会长得不一样。`},
+ {tag:'方案 A（推荐）',c:'A2 跑者 · 第二步：选原因（点哪行就用哪个原因取消）',h:B_STEP2,a:`按「仍然取消」后同一个弹层换成这一屏。<b>每一行就是一个取消按钮</b>，点下去立刻带这个原因取消；最下面「不说原因，直接取消」不带原因（和现在一样）。「上一步」回到 A1，不取消。<br>读屏念法：「身体不舒服，按钮。取消预约，并告诉陪跑员这个原因」。一次点击完成，不用先选再找确认键。<br>行高 64pt，字号跟随系统放大。取消成功后念「已取消预约」，<b>不念「已告诉陪跑员」</b>（通知发没发到我们不知道）。`},
+ {tag:'方案 A（推荐）',c:'A3 陪跑员 · 第一步：现有弹层不变',h:V_STEP1,a:`陪跑员现有弹层<b>一字不改</b>：临期提示、「转给其他陪跑员」说明、「保留这次陪跑」。只改「仍然取消」的去向：先进 A4 选原因。<br>首页预约卡上的「我去不了」走同一个弹层，同样多出第二步。`},
+ {tag:'方案 A（推荐）',c:'A4 陪跑员 · 第二步：选原因',h:V_STEP2,a:`和 A2 同一个组件，换成陪跑员的 5 个原因。跑者会在「陪跑员取消 → 重新找人」的通知里听到这句。<br>原因的中文名直接用后端契约给的名字（服务层里已经有 <code>OrderCancelReason.displayName</code>），不自己改写。`},
+ {tag:'方案 B',alt:1,c:'B 一屏：单选 + 确认（跑者为例）',h:B_ONE,a:`一屏放下：先选（可不选），再按「仍然取消」。好处是少一屏。<br><b>不推荐的原因</b>：读屏用户要先找到并选中一行，再往下滑找「仍然取消」，选没选中要靠「已选定」提示，多一层判断；而且「保留预约」夹在原因和「仍然取消」之间，容易按错顺序。弹层也更高，最大字号下要滚动。`}
+];
+document.getElementById('p1').innerHTML=p1.map(x=>`<div class="cell"><span class="tag${x.alt?' alt':''}">${x.tag}</span><div class="cap">${x.c}</div>${x.h}<div class="anno">${x.a}</div></div>`).join('');
+
+/* ---- 第二部分 ---- */
+const steps=['邀请','约好','出发','汇合'];
+function line(stopAt,stopText){ // stopAt: 1..4
+  let h='';
+  if(stopAt>=3){h+=`<div class="n f"><div class="dt">✓</div><div><div class="nl">已完成 ${stopAt-1} 步 ›</div></div></div>`;}
+  else for(let i=0;i<stopAt-1;i++)h+=`<div class="n"><div class="dt">✓</div><div><div class="nl">${steps[i]}</div></div></div>`;
+  h+=`<div class="n x"><div class="dt">✕</div><div><div class="nl">${steps[stopAt-1]}</div><div class="nd">${stopText}</div></div></div>`;
+  return `<div class="tl">${h}</div>`;
+}
+const DEP=(k,t,pl,sb,stop,stopTxt,rows,btn='回到首页')=>`<div class="ph">${TOP()}<div class="hero"><div class="k">${k}</div><div class="t">${t}</div></div>
+<div class="sh"><div class="pl">${pl}</div><div class="sb">${sb}</div>${stop?line(stop,stopTxt):''}<div class="box">${rows}</div></div>
+<div class="bt"><div class="cta">${btn}</div></div></div>`;
+const R=(a,b)=>`<div class="row"><span>${a}</span>${b}</div>`;
+
+const D1=DEP('已离开这一单','过了开跑时间还没出发','12 月 3 日 周三 7:00 的陪跑','系统已为跑者重新找陪跑员，之后的结果不会再通知你。',2,'你在这一步离开',R('离开时间','12 月 3 日 7:20')+R('原定开跑','12 月 3 日 7:00'));
+const D2=DEP('已离开这一单','出发后很久收不到你的位置','12 月 3 日 周三 7:00 的陪跑','重新找人的次数已经用完，这一单已经取消。',3,'你在这一步离开',R('离开时间','12 月 3 日 6:58')+R('原定开跑','12 月 3 日 7:00'));
+const D3=DEP('已离开这一单','你已不是这一单的陪跑员','这一单','系统已为跑者重新找陪跑员，之后的结果不会再通知你。',0,'',R('离开时间','12 月 3 日 7:20'),'回到首页');
+
+const LIST=`<div class="ph"><div class="nav"><div class="bk lt">‹ 我的</div><div class="tt">离开过的订单</div></div>
+<div class="list"><div class="lc">
+<div class="li"><div><div class="a">12 月 3 日 周三 7:00</div><div class="b">没点出发 · 已转给别人</div></div><i>›</i></div>
+<div class="li"><div><div class="a">11 月 28 日 周五 18:30</div><div class="b">你取消了 · 已转给别人</div></div><i>›</i></div>
+<div class="li"><div><div class="a">11 月 20 日 周四 6:30</div><div class="b">没按时确认 · 这一单已取消</div></div><i>›</i></div>
+</div><div class="foot">只记录你离开那一刻的情况，订单之后怎样这里看不到。<br>滑到底自动加载更早的记录。</div></div></div>`;
+
+const ME=(opt)=>`<div class="ph"><div class="nav"><div class="tt" style="margin-top:0">我的</div></div>
+<div class="list" style="top:110px">
+<div class="sec"><span>最近陪跑</span><a>全部 ›</a></div>
+<div class="rec"><div class="a">11 月 30 日 周日</div><div class="b">5.2 公里</div></div>
+${opt==1?`<div class="lc hl"><div class="li" style="min-height:56px"><div class="a" style="font-weight:500">离开过的订单</div><i>›</i></div></div>`:''}
+<div class="sec" style="margin-top:22px"><span>徽章</span><a>全部 ›</a></div>
+<div class="rec" style="height:90px"></div>
+${opt==2?`<div class="sec" style="margin-top:22px"><span>账号与设置</span></div><div class="lc hl"><div class="li" style="min-height:56px"><div class="a" style="font-weight:500">个人资料</div><i>›</i></div><div class="li" style="min-height:56px"><div class="a" style="font-weight:500">离开过的订单</div><i>›</i></div></div>`:''}
+</div><div class="tabs"><span>首页</span><span>星火</span><b>我的</b></div></div>`;
+
+const p2=[
+ {tag:'D1',c:'系统换掉 · 订单转去重新找人',h:D1,a:`深头说<b>他是怎么离开的</b>（后端原因，见文案表），抽屉第一行说<b>哪一单</b>（原定开跑时间，后端快照），第二行说<b>这一单当时去了哪</b>（<code>orderClosed</code>）。<br>竖线和订单页终态同一套：停在<b>离开那一刻走到的那一步</b>（<code>statusAtDeparture</code>），空心圆 + ✕。<br><b>不写</b>「会不会记临时取消」：这个接口不给，写了就是猜。`},
+ {tag:'D2',c:'出发后联系不上 · 订单同时结束',h:D2,a:`<code>orderClosed = true</code> 时第二行换成「这一单已经取消」。走过 ≥ 2 步时前面收成「✓ 已完成 N 步 ›」，和 v7 规则一样。<br>出发后被换掉的情况，跑者那边可能身边没人了 —— 但这页<b>不催他做什么</b>：后端只告诉他「你已不在这一单」，安全由跑者端和客服接。`},
+ {tag:'D3',c:'认不出的原因 / 当时状态',h:D3,a:`后端以后加新原因、或当时状态认不出：标题退回「你已不是这一单的陪跑员」，<b>不画竖线</b>（画错比不画糟）。<code>plannedStartTime</code> 为空时抽屉第一行写「这一单」，信息卡只留离开时间。`},
+ {tag:'D4',c:'离开过的订单（列表）',h:LIST,a:`一次离开一行，按离开时间倒序（后端排好）。第一行原定时间，第二行「原因短语 · 去向」。点进去是 D1 那一页（数据直接用列表这一行，不再请求）；从列表进来时底部不放「回到首页」，左上角返回列表。<br>每页 10 条，滑到底加载下一页。空的时候一句「还没有离开过的订单」。拉取失败：一句「没拉到，下拉重试」。`},
+ {tag:'E1（推荐）',c:'入口 E1：「我的」最近陪跑下面一行',h:ME(1),a:`<b>只在有记录时出现</b>（进「我的」时顺带拉一条判断）。理由：和「最近陪跑」挨着，都是「我陪过的单」；绝大多数人从没离开过，平时看不到这一行。`},
+ {tag:'E2',alt:1,c:'入口 E2：账号与设置里一行（常驻）',h:ME(2),a:`常驻一行，不用额外请求。缺点：藏在设置里，和「个人资料」放一起意思不搭；没离开过的人点进去是空页。`}
+];
+document.getElementById('p2').innerHTML=p2.map(x=>`<div class="cell"><span class="tag${x.alt?' alt':''}">${x.tag}</span><div class="cap">${x.c}</div>${x.h}<div class="anno">${x.a}</div></div>`).join('');
+
+const copy=[
+ ['后端 reason','深头标题','列表短语'],
+ ['VOLUNTEER_CANCELLED','你取消了这次陪跑','你取消了'],
+ ['DEPARTURE_NOT_CONFIRMED','临近开跑，你没有按时确认还会去','没按时确认'],
+ ['DEPARTURE_STALLED','过了开跑时间还没出发','没点出发'],
+ ['SIGNAL_LOST','出发后很久收不到你的位置','联系不上'],
+ ['NOT_ARRIVED_IN_TIME','出发后超时还没到集合点','超时没到'],
+ ['ACCOUNT_SUSPENDED','你的账号被平台停用，这一单已释放','账号停用'],
+ ['认不出的值','你已不是这一单的陪跑员','已离开'],
+ ['orderClosed','false：系统已为跑者重新找陪跑员，之后的结果不会再通知你。<br>true：重新找人的次数已经用完，这一单已经取消。','已转给别人 / 这一单已取消'],
+];
+document.getElementById('copy').innerHTML=copy.map((r,i)=>`<tr>${r.map(c=>i?`<td>${c}</td>`:`<th>${c}</th>`).join('')}</tr>`).join('');
+</script>
+</body>
+</html>

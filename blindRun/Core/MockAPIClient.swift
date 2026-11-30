@@ -150,6 +150,10 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     /// 编一份假的转移史只会让「空列表」这条分支在开发期永远走不到。
     /// 想看有内容的样子，用页面底部的 Mock 状态测试按钮推一遍流程即可。
     var orderStatusLogs: [Int64: [OrderStatusLog]] = [:]
+
+    /// 陪跑员离开过的单，`/api/orders/departures` 与 `/{id}/departure` 的回放源（后端 #1045）。新的在前。
+    /// 只有 Mock 里陪跑员自己取消会写进来；系统转走在 Mock 里没有对应流程。
+    var volunteerDepartures: [VolunteerDepartureResponse] = []
     var nextStatusLogId: Int64 = 5000
 
     /// 已生成的行程分享链接，按订单号存 —— `POST /api/orders/{id}/share` 的幂等性载体。

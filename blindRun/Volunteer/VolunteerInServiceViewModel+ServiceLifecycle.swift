@@ -16,14 +16,14 @@ extension VolunteerInServiceViewModel {
         }
     }
 
-    func cancel() async {
+    func cancel(reason: OrderCancelReason? = nil) async {
         guard let order, let appState else { return }
         let orders = appState.orders
         let orderID = order.orderId
         await submitTransition(target: .rematching, orderID: orderID, appState: appState) { [weak self] in
             // 真发请求时才标「我自己取消的」。
             await self?.beginCancellation()
-            let response = try await orders.cancel(orderId: orderID)
+            let response = try await orders.cancel(orderId: orderID, reason: reason)
             await self?.recordCancelResponse(response)
         }
         if case .failed = transitionState {

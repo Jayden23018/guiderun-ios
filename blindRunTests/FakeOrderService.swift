@@ -82,6 +82,8 @@ final class FakeOrderService: OrderServing, @unchecked Sendable {
     var submitReviewResult: Result<Void, Error> = .failure(NotStubbed(method: "submitReview"))
     var reviewsResult: Result<OrderReviewEnvelope, Error> = .failure(NotStubbed(method: "reviews"))
     var statusLogsResult: Result<[OrderStatusLog], Error> = .failure(NotStubbed(method: "statusLogs"))
+    var departureResult: Result<VolunteerDepartureResponse, Error> = .failure(NotStubbed(method: "departure"))
+    var departuresResult: Result<PageVolunteerDepartureResponse, Error> = .failure(NotStubbed(method: "departures"))
     var introCallViewResult: Result<IntroCallView, Error> = .failure(NotStubbed(method: "introCallView"))
     var submitIntroCallDecisionResult: Result<Void, Error> = .failure(NotStubbed(method: "submitIntroCallDecision"))
     var notifyIntroCallIncomingResult: Result<Void, Error> = .failure(NotStubbed(method: "notifyIntroCallIncoming"))
@@ -377,5 +379,19 @@ extension FakeOrderService {
 
     private func next<T>(_ queue: inout [Result<T, Error>], fallback: Result<T, Error>) -> Result<T, Error> {
         queue.isEmpty ? fallback : queue.removeFirst()
+    }
+}
+
+// 离开记录（#1035）。放在扩展里：类体有 SwiftLint 长度棘轮。
+extension FakeOrderService {
+    func departure(orderId: Int64) async throws -> VolunteerDepartureResponse {
+        record()
+        lastOrderId = orderId
+        return try departureResult.get()
+    }
+
+    func departures(page: Int, size: Int) async throws -> PageVolunteerDepartureResponse {
+        record()
+        return try departuresResult.get()
     }
 }

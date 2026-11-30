@@ -21,10 +21,15 @@ extension AccessibilityAuditTests {
         XCTAssertTrue(cancel.waitForExistence(timeout: 5), "通话页菜单里没有「取消这次预约」")
         walkthroughAttach(app, "W1-intro-call-menu")
         cancel.tap()
-        let confirm = app.buttons["确认取消"].firstMatch
+        // #1035：取消确认是两步弹层，第一步「仍然取消」，第二步选原因。
+        let confirm = app.buttons["blindCancelSheetConfirm"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), "取消没有二次确认")
         walkthroughAttach(app, "W1-cancel-confirmation")
         confirm.tap()
+        let skip = app.buttons["cancelReasonSkip"].firstMatch
+        XCTAssertTrue(skip.waitForExistence(timeout: 5), "按「仍然取消」后没有进选原因那一步")
+        walkthroughAttach(app, "W1-cancel-reason")
+        skip.tap()
         // 原因行并进了头卡这一个读屏元素（头卡的 identifier 盖住了原因行自己的），按头卡的读屏文字认。
         let header = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "blindOrderFlowStatusCard", "你取消了"))

@@ -102,7 +102,9 @@ struct VolunteerInServiceView: View {
 
     var body: some View {
         Group {
-            if let order = viewModel.order, isRunning {
+            if let departure = viewModel.departure {
+                VolunteerDepartureView(departure: departure, showsHomeButton: true, onClose: { dismiss() })
+            } else if let order = viewModel.order, isRunning {
                 runningPage(order: order)
             } else if let order = viewModel.order, flowPresentation != nil {
                 // 每秒一拍：解锁时刻、结束等待时刻、「N 分钟后出发」都是 `(订单, 现在)` 的函数，不存。
@@ -183,20 +185,21 @@ struct VolunteerInServiceView: View {
             showsLocalHelp = false
             showEmergencyConfirm = false
             viewModel.offersLocalCallAfterUnsentSOS = false
-            guard hadPresentation else {
-                dismiss()
-                return
-            }
+            // #1035：先读「我是怎么离开的」，读到就原地换成离开结果页（`body` 第一支），读不到照旧关页。
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: Self.sheetDismissalDelayNanoseconds)
+                if await viewModel.loadDeparture(orderID: orderId) { return }
+                if hadPresentation {
+                    try? await Task.sleep(nanoseconds: Self.sheetDismissalDelayNanoseconds)
+                }
                 dismiss()
             }
         }
         // 自己按的取消、而 `REMATCHING` 推送晚于取消响应到达：取消面板的回调那时看到的还是 `false`、没关页，
         // 确认拉取又因为已不是参与者被后端 403，页面就停在兜底页转圈。推送先到的那一种面板还开着，
         // 由面板的回调关页，这里不抢。
+        // 系统转走的 `REMATCHING` 会同时置 `didLoseOrder`：那一路要先读离开结果、可能留在本页（#1035），这里不抢着关。
         .onChange(of: viewModel.didCancelOrder) { cancelled in
-            if cancelled, activeSheet == nil { dismiss() }
+            if cancelled, activeSheet == nil, !viewModel.didLoseOrder { dismiss() }
         }
         .volunteerFirstRunHelp(status: viewModel.order?.status, isBlocked: activeSheet != nil)
         .task(id: viewModel.order?.status) {
@@ -234,15 +237,16 @@ struct VolunteerInServiceView: View {
                     copy: cancelSheetCopy,
                     isSubmitting: viewModel.isPerformingAction,
                     onKeep: { activeSheet = nil },
-                    onCancelOrder: {
+                    onCancelOrder: { reason in
                         Task {
-                            await viewModel.cancel()
+                            await viewModel.cancel(reason: reason)
                             activeSheet = nil
                             if viewModel.didCancelOrder { dismiss() }
                         }
                     }
                 )
-                .presentationDetents([.medium])
+                // 第二步（选原因）超过半屏，给 `.large`，与首页预约卡那处一致（#1035）。
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             case .runHelp:
                 if let order = viewModel.order {

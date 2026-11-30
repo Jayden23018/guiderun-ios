@@ -31,6 +31,8 @@ final class VolunteerInServiceViewModel: ObservableObject {
     /// 这一单被系统转走了（#456）：失联事件 `ORDER_VOLUNTEER_LOST`，或不是自己按的取消却收到 `REMATCHING`。
     /// 宿主据此收起面板并关页。与 `didCancelOrder` 分开：那条是「我自己退掉的」，由取消面板的回调关页。
     @Published var didLoseOrder = false
+    /// 被系统换掉后读到的「我是怎么离开的」（#1035）。非 nil 时页面原地换成离开结果页，不再关页。
+    @Published var departure: VolunteerDepartureResponse?
     @Published var latestBlindSample: LocatedCoordinate?
     /// 与盲人同步的里程 / 时长 / 配速。只在 `IN_PROGRESS` 有值。
     @Published private(set) var blindStats: TrackStats?

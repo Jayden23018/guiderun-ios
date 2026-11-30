@@ -23,7 +23,8 @@ struct VolunteerScheduledOrdersSection: View {
     let submittingOrderID: Int64?
     let message: String?
     let onConfirm: (Int64) -> Void
-    let onRelease: (Int64) -> Void
+    /// 第二个参数是取消原因，`nil` = 不说原因（#1035）。
+    let onRelease: (Int64, OrderCancelReason?) -> Void
     /// `PENDING_ACCEPT` 的卡：打开这一单的订单页（`CardAction.openOrder`）。
     let onOpen: (OrderDetailResponse) -> Void
     /// 「我去不了」确认层里「会记一次临时取消」那句的窗口，取自 `AppState.ruleParams`。
@@ -70,9 +71,9 @@ struct VolunteerScheduledOrdersSection: View {
                     ),
                     isSubmitting: submittingOrderID == order.orderId,
                     onKeep: { pendingReleaseOrder = nil },
-                    onCancelOrder: {
+                    onCancelOrder: { reason in
                         pendingReleaseOrder = nil
-                        onRelease(order.orderId)
+                        onRelease(order.orderId, reason)
                     }
                 )
                 .presentationDetents([.medium, .large])

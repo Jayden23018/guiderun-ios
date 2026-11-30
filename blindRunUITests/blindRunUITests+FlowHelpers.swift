@@ -114,9 +114,13 @@ extension blindRunUITests {
         XCTAssertTrue(cancelButton.waitForExistence(timeout: 5), "Cloud smoke test should clean up its pending order")
         cancelButton.tap()
 
-        let confirmButton = app.buttons["确认取消"].firstMatch
+        // #1035：两步弹层，第一步「仍然取消」，第二步不带原因取消。
+        let confirmButton = app.buttons["blindCancelSheetConfirm"].firstMatch
         XCTAssertTrue(confirmButton.waitForExistence(timeout: 5), "Cancellation should require confirmation")
         confirmButton.tap()
+        let skipButton = app.buttons["cancelReasonSkip"].firstMatch
+        XCTAssertTrue(skipButton.waitForExistence(timeout: 5), "Cancellation should offer the reason step")
+        skipButton.tap()
 
         // #946：已取消页的深色头是一个合成元素（identifier `blindOrderFlowStatusCard`），念「已取消。明天 7:00 的约跑已取消」，
         // 不再有单独的「已取消」静态文字。匹配页的头部 identifier 相同，所以还要认文案。

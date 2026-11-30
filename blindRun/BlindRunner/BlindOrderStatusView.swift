@@ -295,9 +295,6 @@ struct BlindOrderStatusView: View {
     @State var showEmergencyCallOptions = false
     /// 陪跑中那块红色安全锚点打开的求助中心。
     @State var showSafetyHub = false
-    /// 「匹配规则说明」。骨架态从取消确认弹窗里进（设计稿 §3.5），
-    /// 只读退路那条列表仍走自己的 `NavigationLink`。
-    @State private var showDispatchAlgorithmNotice = false
     /// 屏 3 / 屏 3b 的全屏呈现。**由显式动作打开，不由 coordinator 状态推导** ——
     /// 推导的话恢复路径以外的状态变化也会弹出这一屏。
     @State private var showEmergencyCountdown = false
@@ -431,49 +428,30 @@ struct BlindOrderStatusView: View {
         .onChange(of: counterpartSafetyTarget?.userId) { userId in
             if userId != nil { counterpartSafety.reset() }
         }
-        .confirmationDialog("取消订单", isPresented: $showCancelConfirmation) {
-            Button("确认取消", role: .destructive) {
-                Task {
-                    await viewModel.cancelOrder()
-                    if let order = viewModel.order {
-                        onOrderUpdated(order)
+        // 取消确认（#1035）：两步底部弹层，第二步选原因。取代原系统对话框；
+        // 「匹配规则说明」随之搬进弹层第一步（法规要求，理由见 `BlindCancelSheet`）。
+        .sheet(isPresented: $showCancelConfirmation) {
+            BlindCancelSheet(
+                status: viewModel.order?.status,
+                isSubmitting: viewModel.isPerformingAction,
+                onKeep: { showCancelConfirmation = false },
+                onCancelOrder: { reason in
+                    // 先收起弹层再发请求：请求回来到重拉订单之间弹层若还开着，原因行又能点，会发第二次取消。
+                    showCancelConfirmation = false
+                    Task {
+                        await viewModel.cancelOrder(reason: reason)
+                        if let order = viewModel.order {
+                            onOrderUpdated(order)
+                        }
                     }
                 }
-            }
-            // 设计稿 §3.5 的迁移：「匹配规则说明 → 「取消匹配」二次确认弹窗中附带说明链接」。
-            //
-            // 🔴 **为什么必须迁，不能就这么丢掉**：《互联网信息服务算法推荐管理规定》
-            // 第十六条要求「以显著方式告知」，而骨架替换掉的那条滚动列表里就挂着它
-            // （`dispatchAlgorithmNoticeSection`）。四步骨架的两个固定版位与四行信息列表
-            // 都排满了，这个二次确认弹窗是唯一一个**恰好只在被算法排序的那两态弹出**的
-            // 落点（`offersDispatchAlgorithmNotice` = `PENDING_MATCH` + `REMATCHING`，
-            // 与 `lastRowTitle` 说「取消匹配」的那两态逐字重合）。
-            //
-            // ⚠️ 排在破坏性按钮**之后**：读屏从上往下念，把一条信息性链接放在
-            // 「确认取消」前面会让要看说明的人先滑过那枚红字。
-            if viewModel.order?.status.offersDispatchAlgorithmNotice == true {
-                Button(DispatchAlgorithmNoticeCopy.entryTitle) {
-                    showDispatchAlgorithmNotice = true
-                }
-            }
-            Button("不取消", role: .cancel) {}
-        } message: {
-            // 汇合态取消的是一次见面，不是一个预约（后端 #682）。
-            Text(viewModel.order?.status == .driverArrived
-                 ? BlindArrivalCancelCopy.confirmationMessage
-                 : "确认取消本次预约？")
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
-        // 不是 `NavigationLink`：`confirmationDialog` 的按钮只能跑闭包，塞不进导航。
-        // 用 sheet 而不是 push 还有一个好处 —— 看完说明关掉就回到原地，
-        // 而 push 会把用户留在一页深处，返回键在左上角（管状视力用户的盲区）。
         .sheet(isPresented: $showRunnerMessage) {
             RunnerMessageSheet(initialText: viewModel.order?.messageToVolunteer ?? "") { text in
                 await viewModel.saveRunnerMessage(text)
-            }
-        }
-        .sheet(isPresented: $showDispatchAlgorithmNotice) {
-            NavigationStack {
-                DispatchAlgorithmNoticeView()
             }
         }
         .confirmationDialog(

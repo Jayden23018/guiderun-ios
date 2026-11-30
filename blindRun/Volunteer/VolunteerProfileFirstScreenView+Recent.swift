@@ -52,6 +52,36 @@ extension VolunteerProfileFirstScreen {
         }
     }
 
+    /// 「离开过的订单」（#1035 设计稿 E1）：只在有记录时出现，绝大多数人从没离开过，平时看不到这一行。
+    /// 不放进「最近陪跑」那一节：那张卡可以取消置顶，入口会跟着消失。挂在页面 `body` 里置顶区后面。
+    /// 加载挂在页面那棵永远非空的子树上（`VolunteerProfileFirstScreenView` 的 `.task`）：挂在这里，
+    /// 没有记录时这一支是空的，`.task` 永远不触发（记忆 `task-on-empty-view-never-fires`）。
+    @ViewBuilder
+    var departuresEntry: some View {
+        if !departures.items.isEmpty {
+            NavigationLink {
+                VolunteerDeparturesView()
+            } label: {
+                VolunteerSecondaryCard {
+                    HStack {
+                        Text(VolunteerDeparturesCopy.title)
+                            .font(AppFonts.body())
+                            .foregroundColor(AppColors.textPrimary)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .foregroundColor(AppColors.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.top, 10)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(VolunteerDeparturesCopy.title)
+            .accessibilityHint(VolunteerDeparturesCopy.entryHint)
+            .accessibilityIdentifier("volunteerProfileDeparturesEntry")
+        }
+    }
+
     /// 成就数据说跑过至少一次。拿不到成就数据时按「没跑过」处理 —— 那只影响空态的措辞，两句都是真话。
     private var hasCompletedRuns: Bool {
         (incentive.summary?.achievements?.totalCompleted ?? 0) > 0

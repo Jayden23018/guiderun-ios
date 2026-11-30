@@ -71,6 +71,10 @@ enum OrderEndpoint {
     case review(orderId: Int64)
     case reviews(orderId: Int64)
     case statusLogs(orderId: Int64)
+    /// 离开过这一单的陪跑员读自己是怎么离开的（后端 #1045）。
+    case departure(orderId: Int64)
+    /// 陪跑员离开过的订单列表（后端 #1045），分页。
+    case departures
 
     // 行程实时分享
     case startLiveShare(orderId: Int64)
@@ -143,6 +147,10 @@ enum OrderEndpoint {
             return EndpointRequest(.get, "/api/orders/\(orderId)/reviews")
         case .statusLogs(let orderId):
             return EndpointRequest(.get, "/api/orders/\(orderId)/status-logs")
+        case .departure(let orderId):
+            return EndpointRequest(.get, "/api/orders/\(orderId)/departure")
+        case .departures:
+            return EndpointRequest(.get, "/api/orders/departures")
         case .startLiveShare(let orderId):
             return EndpointRequest(.post, "/api/orders/\(orderId)/share")
         case .stopLiveShare(let orderId):

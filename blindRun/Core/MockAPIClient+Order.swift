@@ -312,6 +312,16 @@ extension MockAPIClient {
         let countedAsLateCancel = role == .volunteer
             && Self.isWithinLateCancelWindow(plannedStart: orders[index].plannedStart?.backendTimestamp)
         let nextStatus: RunOrderStatus = role == .volunteer ? .rematching : .cancelled
+        if role == .volunteer {
+            volunteerDepartures.insert(VolunteerDepartureResponse(
+                orderId: orderId,
+                reason: .volunteerCancelled,
+                statusAtDeparture: orders[index].status,
+                departedAt: Self.backendLocalTimestamp(),
+                orderClosed: false,
+                plannedStartTime: orders[index].plannedStart
+            ), at: 0)
+        }
         orders[index] = updateOrderStatus(orders[index], to: nextStatus)
         return CancelOrderResponse(success: true, countedAsLateCancel: countedAsLateCancel)
     }
