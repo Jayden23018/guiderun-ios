@@ -46,13 +46,20 @@ final class XinghuoViewModel: ObservableObject {
     /// 本市各区、全国各省的边界（高德，`XinghuoBoundaryService`）。查到一个多一个，地图逐个上色。
     @Published private(set) var cityBoundaries: [XinghuoBoundary] = []
     @Published private(set) var provinceBoundaries: [XinghuoBoundary] = []
-    /// 区界查齐了（不是一个个到的半截）。地图取景只在查齐后按区界算。
+    /// 区界查齐了（每个区都有）。卡片「9 个区里」的总数只在查齐时说。
     @Published private(set) var cityBoundariesComplete = false
+    /// 这座城市的范围（查完一轮后区界的外接框，缺个别区也算）。本市的初始镜头和拖动边界按它算；没查完时为 nil。
+    /// **不拿接口的区列表顶替**：契约里它只列有人的区，按它取景会把镜头收紧到那几个区，别的区全在画外（backend#378 真机问题 2）。
+    @Published private(set) var cityExtent: XinghuoBounds?
     /// 省界查齐了。半截失败（查到一半断网）时为 false，下次进页面重查。
     private var provincesComplete = false
-    /// `cityBoundaries` 属于哪座城市：快照换了城市（人走到别的城市）要重查。
+    /// 已查齐或正在查的城市。快照换了城市（人走到别的城市）要重查；没查齐时清掉，下次补查。
     private var cityBoundaryCode: String?
-    private var isLoadingProvinces = false
+    /// `cityBoundaries` 属于哪座城市。补查同一座城市时不先清空，地图不闪。
+    private var cityBoundaryOwner: String?
+    /// 正在跑的那一轮。一次只跑一轮、先本市后全国：以前本市和全国两轮同时排队等高德，
+    /// 先抢到的那一轮一口气查完别人才轮得到，本市要等全国 35 次查完（backend#378）。
+    private var boundaryLoad: Task<Void, Never>?
 
     private var loadedAt: Date?
     /// 每次请求加一。回来的响应不是最新那次就丢掉：进页面时先发了不带坐标的一次，定位到了又发一次，
@@ -129,33 +136,64 @@ final class XinghuoViewModel: ObservableObject {
     // MARK: - 区界和省界
 
     /// 查本市区界（换了城市才重查）和全国省界（只查一次）。查不到（没有高德 key、没网）就不上色，卡片和排行照常。
+    /// 同时被叫两次（进页面一次、快照到了一次）时，后来的等前一轮跑完再看还缺什么，不会两轮交错。
     func loadBoundaries(using provider: any XinghuoBoundaryProviding) async {
-        if let code = snapshot?.city?.adcode, code != cityBoundaryCode {
-            cityBoundaryCode = code
+        while let running = boundaryLoad { await running.value }
+        let task = Task { [weak self] in
+            await self?.loadCityBoundaries(using: provider)
+            await self?.loadProvinceBoundaries(using: provider)
+            self?.boundaryLoad = nil
+        }
+        boundaryLoad = task
+        await task.value
+    }
+
+    private func loadCityBoundaries(using provider: any XinghuoBoundaryProviding) async {
+        guard let code = snapshot?.city?.adcode, code != cityBoundaryCode else { return }
+        cityBoundaryCode = code
+        if cityBoundaryOwner != code {
+            cityBoundaryOwner = code
             cityBoundaries = []
+            cityExtent = nil
             cityBoundariesComplete = false
-            do {
-                let found = try await provider.districts(ofCity: code) { [weak self] partial in
-                    guard self?.cityBoundaryCode == code else { return }
-                    self?.cityBoundaries = partial
-                }
-                if cityBoundaryCode == code {
-                    cityBoundaries = found
-                    cityBoundariesComplete = true
-                }
-            } catch {
-                // 下次进页面再试。
-                if cityBoundaryCode == code { cityBoundaryCode = nil }
+        }
+        do {
+            let found = try await provider.districts(ofCity: code) { [weak self] partial in
+                guard let self, self.cityBoundaryOwner == code else { return }
+                self.cityBoundaries = Self.merged(self.cityBoundaries, partial)
             }
+            guard cityBoundaryOwner == code else { return }
+            cityBoundaries = Self.merged(cityBoundaries, found.boundaries)
+            cityBoundariesComplete = found.isComplete
+            // 下次进页面补查缺的区。
+            if !found.isComplete { cityBoundaryCode = nil }
+        } catch {
+            // 整轮失败（没有高德 key、没网）：已经到的留着，下次进页面再试。
+            if cityBoundaryCode == code { cityBoundaryCode = nil }
         }
-        guard !provincesComplete, !isLoadingProvinces, snapshot != nil else { return }
-        isLoadingProvinces = true
-        defer { isLoadingProvinces = false }
+        if cityBoundaryOwner == code { cityExtent = XinghuoBounds.enclosing(cityBoundaries) }
+    }
+
+    private func loadProvinceBoundaries(using provider: any XinghuoBoundaryProviding) async {
+        guard !provincesComplete, snapshot != nil else { return }
         // 失败时留着已经到的那几个省（比整张图空着有用），`provincesComplete` 不置位，下次进页面重查。
-        if let found = try? await provider.provinces(onProgress: { [weak self] partial in self?.provinceBoundaries = partial }) {
-            provinceBoundaries = found
-            provincesComplete = true
+        let found = try? await provider.provinces { [weak self] partial in
+            guard let self else { return }
+            self.provinceBoundaries = Self.merged(self.provinceBoundaries, partial)
         }
+        if let found {
+            provinceBoundaries = Self.merged(provinceBoundaries, found.boundaries)
+            provincesComplete = found.isComplete
+        }
+    }
+
+    /// 补查同一座城市（或全国）时，新到的按编码顶替旧的，没再查到的留着：补查时已经画出来的区不先消失再一个个长回来，
+    /// 补查整轮失败时也不清空。
+    static func merged(_ existing: [XinghuoBoundary], _ arrived: [XinghuoBoundary]) -> [XinghuoBoundary] {
+        let fresh = Dictionary(arrived.map { ($0.adcode, $0) }, uniquingKeysWith: { _, last in last })
+        let kept = existing.map { fresh[$0.adcode] ?? $0 }
+        let known = Set(existing.map(\.adcode))
+        return kept + arrived.filter { !known.contains($0.adcode) }
     }
 
     /// 你所在的区：请求坐标落在哪个区界里。没定位、区界还没查到时为 nil。
@@ -193,7 +231,7 @@ final class XinghuoViewModel: ObservableObject {
             return XinghuoCopy.nearbyCard(snapshot, nearby: nearby, role: role, origin: origin)
         case .city:
             return XinghuoCopy.cityCard(snapshot, metric: metric, mine: mineDistrict, selected: selected,
-                                        districtCount: cityBoundaries.isEmpty ? nil : cityBoundaries.count, hasLocation: origin != nil)
+                                        districtCount: cityBoundariesComplete ? cityBoundaries.count : nil, hasLocation: origin != nil)
         case .nation:
             return XinghuoCopy.nationCard(snapshot, metric: metric, selected: selected)
         }

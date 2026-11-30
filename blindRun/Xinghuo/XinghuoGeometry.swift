@@ -121,15 +121,15 @@ struct XinghuoRandom: RandomNumberGenerator {
 // MARK: - 本市 / 全国：经纬度 → 屏幕
 
 /// 经纬度外接框（度）。
-struct XinghuoBounds {
+struct XinghuoBounds: Equatable {
     let minLng: Double
     let maxLng: Double
     let minLat: Double
     let maxLat: Double
 }
 
-/// 本市和全国那两档的投影：底图是高德（负责人 2026-11-30 定，backend#378），柱子画在它上面，
-/// 所以用和高德底图同一套 Web Mercator。缩放大到一座城、小到全国，纬度跨度大，不能像附近那样当平面算。
+/// 本市和全国那两档的投影。本市底图是高德，区界画在它上面，所以用和高德底图同一套 Web Mercator；
+/// 全国不铺底图（只画省界，负责人 2026-11-30），沿用同一套投影。缩放大到一座城、小到全国，纬度跨度大，不能像附近那样当平面算。
 ///
 /// `center` 显示在屏幕上的 `anchor` 处（就是高德的 `screenAnchor`）。
 struct XinghuoMercatorProjection {
@@ -137,28 +137,25 @@ struct XinghuoMercatorProjection {
     let anchor: CGPoint
     let zoomLevel: Double
 
-    /// 高德 3D 地图默认最小缩放级别。全国那一档按框算出来的缩放比它还小，地图会停在这一级。
-    /// 柱子用的是地图回报的比例尺（`zoomLevel(metersPerPoint:latitude:)`），所以这个值即使和 SDK 不一致，柱子也照样落在底图上。
-    static let minimumZoomLevel = 3.0
+    /// 缩放 `zoomLevel` 时整个世界有多少点宽（256 点一块瓦片）。
+    var worldPoints: Double { 256 * pow(2, zoomLevel) }
 
     func point(for coordinate: CLLocationCoordinate2D) -> CGPoint {
-        let worldPoints = 256 * pow(2, zoomLevel)
         let origin = Self.world(center)
         let target = Self.world(coordinate)
         return CGPoint(x: anchor.x + (target.x - origin.x) * worldPoints, y: anchor.y + (target.y - origin.y) * worldPoints)
     }
 
-    /// 让 `bounds` 整个装进 `rect` 的投影：框的中心落在 `rect` 中心。缩放向下取到 0.1 级（同一个框反复算出同一个值，
-    /// 地图不会被 `.id` 反复重建），且不小于 `minimumZoomLevel`。
+    /// 让 `bounds` 整个装进 `rect` 的投影：框的中心落在 `rect` 中心。缩放向下取到 0.1 级（保证装得下）。
     static func fitting(_ bounds: XinghuoBounds, in rect: CGRect) -> XinghuoMercatorProjection {
         let topLeft = world(CLLocationCoordinate2D(latitude: bounds.maxLat, longitude: bounds.minLng))
         let bottomRight = world(CLLocationCoordinate2D(latitude: bounds.minLat, longitude: bounds.maxLng))
         let width = max(bottomRight.x - topLeft.x, 1e-9)
         let height = max(bottomRight.y - topLeft.y, 1e-9)
         let fit = log2(min(Double(rect.width) / width, Double(rect.height) / height) / 256)
-        let zoom = max((fit * 10).rounded(.down) / 10, minimumZoomLevel)
         let middle = CGPoint(x: (topLeft.x + bottomRight.x) / 2, y: (topLeft.y + bottomRight.y) / 2)
-        return XinghuoMercatorProjection(center: coordinate(world: middle), anchor: CGPoint(x: rect.midX, y: rect.midY), zoomLevel: zoom)
+        return XinghuoMercatorProjection(center: coordinate(world: middle), anchor: CGPoint(x: rect.midX, y: rect.midY),
+                                         zoomLevel: (fit * 10).rounded(.down) / 10)
     }
 
     /// 同一个中心和锚点，换成地图实际回报的缩放。
@@ -183,28 +180,149 @@ struct XinghuoMercatorProjection {
     }
 }
 
+// MARK: - 本市 / 全国：镜头（单指拖动、双指缩放，backend#378）
+
+/// 本市 / 全国那两档地图看哪里、看多大。中心显示在可见区域（标题和卡片之间）的正中。
+struct XinghuoCamera: Equatable {
+    var center: CLLocationCoordinate2D
+    var zoom: Double
+
+    /// 拖动和缩放的边界：中心留在 `bounds` 里（拖不出这座城市 / 中国），缩放留在 `zoom` 里。
+    struct Limits: Equatable {
+        let bounds: XinghuoBounds
+        let zoom: ClosedRange<Double>
+    }
+
+    static func == (lhs: XinghuoCamera, rhs: XinghuoCamera) -> Bool {
+        lhs.center.latitude == rhs.center.latitude && lhs.center.longitude == rhs.center.longitude && lhs.zoom == rhs.zoom
+    }
+
+    func projection(in visible: CGRect) -> XinghuoMercatorProjection {
+        XinghuoMercatorProjection(center: center, anchor: CGPoint(x: visible.midX, y: visible.midY), zoomLevel: zoom)
+    }
+
+    /// 手指拖了 `translation` 点：地图跟着手指走（往右拖，看到的是西边）。
+    func panned(by translation: CGSize, limits: Limits) -> XinghuoCamera {
+        let worldPoints = 256 * pow(2, zoom)
+        let world = XinghuoMercatorProjection.world(center)
+        let moved = CGPoint(x: world.x - translation.width / worldPoints, y: world.y - translation.height / worldPoints)
+        return XinghuoCamera(center: XinghuoMercatorProjection.coordinate(world: moved), zoom: zoom).clamped(to: limits)
+    }
+
+    /// 双指缩放 `scale` 倍：两指中间（`pivot`）下面那一点不动。`anchor` 是镜头中心在屏幕上的位置。
+    func zoomed(by scale: Double, about pivot: CGPoint, anchor: CGPoint, limits: Limits) -> XinghuoCamera {
+        guard scale > 0, scale.isFinite else { return self }
+        let target = min(max(zoom + log2(scale), limits.zoom.lowerBound), limits.zoom.upperBound)
+        let before = 256 * pow(2, zoom)
+        let after = 256 * pow(2, target)
+        let world = XinghuoMercatorProjection.world(center)
+        let underX = world.x + (pivot.x - anchor.x) / before
+        let underY = world.y + (pivot.y - anchor.y) / before
+        let moved = CGPoint(x: underX - (pivot.x - anchor.x) / after, y: underY - (pivot.y - anchor.y) / after)
+        return XinghuoCamera(center: XinghuoMercatorProjection.coordinate(world: moved), zoom: target).clamped(to: limits)
+    }
+
+    func clamped(to limits: Limits) -> XinghuoCamera {
+        XinghuoCamera(
+            center: CLLocationCoordinate2D(latitude: min(max(center.latitude, limits.bounds.minLat), limits.bounds.maxLat),
+                                           longitude: min(max(center.longitude, limits.bounds.minLng), limits.bounds.maxLng)),
+            zoom: min(max(zoom, limits.zoom.lowerBound), limits.zoom.upperBound)
+        )
+    }
+
+    /// 回到初始镜头的「飞行」：中心和缩放一起按 `progress`（0…1，已经缓动过）从 `self` 走到 `target`。
+    func interpolated(to target: XinghuoCamera, progress: Double) -> XinghuoCamera {
+        let from = XinghuoMercatorProjection.world(center)
+        let to = XinghuoMercatorProjection.world(target.center)
+        let world = CGPoint(x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress)
+        return XinghuoCamera(center: XinghuoMercatorProjection.coordinate(world: world), zoom: zoom + (target.zoom - zoom) * progress)
+    }
+}
+
 // MARK: - 本市 / 全国：取景
 
-/// 本市和全国两档地图放在屏幕哪一块、取多大的范围。区和省的色块画在这一块里（设计稿 v3）。
+/// 本市和全国两档地图的可见区域、初始镜头和边界（设计稿 v3；初始镜头的规则是调度会话 2026-11-30 定的，backend#378）。
 enum XinghuoRegionLayout {
     /// 全国那一档的取景范围：东经 73°–135°、北纬 18°–53°。
     static let nationBounds = XinghuoBounds(minLng: 73, maxLng: 135, minLat: 18, maxLat: 53)
-    /// 本市取景框四周补的经纬度：区界还没查到、只有各区代表点时，外接框太紧（只有一个区时还会退化成一个点）。
-    static let cityPadding = 0.025
+    /// 以你为中心装下整座城市时，最多比「整座城市刚好放满」小这么多级；再小就让远处的区出画（调度会话定的值）。
+    static let maxZoomOutForCentering = 0.6
+    /// 区界还没查完时，以你为中心先看这一级（约 40 公里宽；深圳东西约 80 公里）。查完再换成按区界算的初始镜头。
+    static let pendingCityZoom = 10.5
+    /// 区界还没查完时，拖动的范围：你周围这么多度（约 40 公里）。
+    static let pendingCitySpan = 0.4
+    /// 缩放的上下限：比「整座城市 / 全国刚好放满」最多再缩小半级；本市最多放大 4 级（看得清街道），全国 3 级（看得清一个省）。
+    static let zoomOutAllowance = 0.5
+    static let cityZoomInAllowance = 4.0
+    static let nationZoomInAllowance = 3.0
+    /// 可见区域上下各留的空：上面离标题 8pt，下面留给图例（图例画在可见区域下面 14pt，见 `XinghuoScene.drawLegend`）。
+    static let visibleTopGap: CGFloat = 8
+    static let legendSpace: CGFloat = 30
+    static let horizontalInset: CGFloat = 16
+    /// 可见区域至少占屏高这么多。最大字号时标题区和卡片都很高，夹出来的带子可能只剩几点，按它取景整张图会缩成一个点：
+    /// 这时退回设计稿的比例（地图被卡片盖住一部分，卡片本身能滚）。
+    static let minimumVisibleShare: CGFloat = 0.25
 
-    /// 标题和范围按钮下面、卡片上面那一块（设计稿 v3 地图从屏高约 20% 处开始，一直铺到卡片上沿）。
-    /// 高度 38%：默认字号下卡片约从 68% 处开始，图例画在这块下面 14pt，正好在卡片上面。
-    static func mapRect(in size: CGSize) -> CGRect {
-        CGRect(x: 16, y: size.height * 0.23, width: max(size.width - 32, 1), height: size.height * 0.38)
+    /// 地图那一块：标题区（`headerBottom`）和卡片顶边（`cardTop`）之间，扣掉图例那一行。坐标是地图层自己的（从屏幕顶算）。
+    /// 还没量到时（第一帧）按设计稿 v3 的比例：从屏高 23% 处开始，高 38%。
+    static func mapRect(in size: CGSize, headerBottom: CGFloat? = nil, cardTop: CGFloat? = nil) -> CGRect {
+        var top = headerBottom.map { $0 + visibleTopGap } ?? size.height * 0.23
+        var bottom = cardTop.map { $0 - legendSpace } ?? size.height * 0.61
+        if bottom - top < size.height * minimumVisibleShare {
+            top = size.height * 0.23
+            bottom = size.height * 0.61
+        }
+        return CGRect(x: horizontalInset, y: top, width: max(size.width - 2 * horizontalInset, 1), height: max(bottom - top, 1))
     }
 
-    /// 本市的取景范围：区界查到了就用区界的外接框，没查到用各区代表点的外接框（四周补 `cityPadding`）。都没有时为 nil。
-    static func cityBounds(boundaries: [XinghuoBoundary], districts: [XinghuoSnapshot.Region]) -> XinghuoBounds? {
-        if let bounds = XinghuoBounds.enclosing(boundaries) { return bounds }
-        guard let minLng = districts.map(\.lng).min(), let maxLng = districts.map(\.lng).max(),
-              let minLat = districts.map(\.lat).min(), let maxLat = districts.map(\.lat).max() else { return nil }
-        return XinghuoBounds(minLng: minLng - cityPadding, maxLng: maxLng + cityPadding,
-                             minLat: minLat - cityPadding, maxLat: maxLat + cityPadding)
+    /// 本市的初始镜头。`cityBounds` 只认查完了的区界（不认接口的区列表：契约里它只列有人的区，按它取景会把镜头收紧到那几个区）。
+    /// - 有你的坐标：以你为中心，缩放取「整座城市都装得下」的那一级，但不比「整座城市刚好放满」小超过 `maxZoomOutForCentering`；
+    /// - 没有你的坐标：整座城市居中放满；
+    /// - 区界还没查完：以你为中心，先看 `pendingCityZoom`。
+    static func cityCamera(cityBounds: XinghuoBounds?, origin: CLLocationCoordinate2D?, in visible: CGRect) -> XinghuoCamera? {
+        guard let cityBounds else { return origin.map { XinghuoCamera(center: $0, zoom: pendingCityZoom) } }
+        let fit = XinghuoMercatorProjection.fitting(cityBounds, in: visible)
+        guard let origin else { return XinghuoCamera(center: fit.center, zoom: fit.zoomLevel) }
+        let me = XinghuoMercatorProjection.world(origin)
+        let topLeft = XinghuoMercatorProjection.world(CLLocationCoordinate2D(latitude: cityBounds.maxLat, longitude: cityBounds.minLng))
+        let bottomRight = XinghuoMercatorProjection.world(CLLocationCoordinate2D(latitude: cityBounds.minLat, longitude: cityBounds.maxLng))
+        let halfWidth = max(me.x - topLeft.x, bottomRight.x - me.x, 1e-9)
+        let halfHeight = max(me.y - topLeft.y, bottomRight.y - me.y, 1e-9)
+        let centered = log2(min(Double(visible.width) / 2 / halfWidth, Double(visible.height) / 2 / halfHeight) / 256)
+        return XinghuoCamera(center: origin, zoom: max((centered * 10).rounded(.down) / 10, fit.zoomLevel - maxZoomOutForCentering))
+    }
+
+    /// 本市的边界：中心不出这座城市（区界的外接框；还没查完时是你周围 `pendingCitySpan`）。
+    static func cityLimits(cityBounds: XinghuoBounds?, initial: XinghuoCamera, in visible: CGRect) -> XinghuoCamera.Limits {
+        let around = XinghuoBounds(minLng: initial.center.longitude - pendingCitySpan / 2,
+                                   maxLng: initial.center.longitude + pendingCitySpan / 2,
+                                   minLat: initial.center.latitude - pendingCitySpan / 2,
+                                   maxLat: initial.center.latitude + pendingCitySpan / 2)
+        // 你站在区界外接框外（海边、城市边上）时也把你圈进来：初始镜头本身在边界里，一碰不会跳。
+        let bounds = cityBounds.map {
+            XinghuoBounds(minLng: min($0.minLng, initial.center.longitude), maxLng: max($0.maxLng, initial.center.longitude),
+                          minLat: min($0.minLat, initial.center.latitude), maxLat: max($0.maxLat, initial.center.latitude))
+        } ?? around
+        let fit = cityBounds.map { XinghuoMercatorProjection.fitting($0, in: visible).zoomLevel } ?? initial.zoom
+        let lowest = min(initial.zoom, fit) - zoomOutAllowance
+        return XinghuoCamera.Limits(bounds: bounds, zoom: lowest...(fit + cityZoomInAllowance))
+    }
+
+    /// 全国的初始镜头：整个中国在可见区域里居中放满，不以你为中心。
+    static func nationCamera(in visible: CGRect) -> XinghuoCamera {
+        let fit = XinghuoMercatorProjection.fitting(nationBounds, in: visible)
+        return XinghuoCamera(center: fit.center, zoom: fit.zoomLevel)
+    }
+
+    /// 全国的边界：中心不出中国（`nationBounds`，再并上高德省界实际到的范围，省界里有更南的岛也拖得到）。
+    static func nationLimits(provinces: [XinghuoBoundary], initial: XinghuoCamera) -> XinghuoCamera.Limits {
+        let drawn = XinghuoBounds.enclosing(provinces)
+        let bounds = XinghuoBounds(minLng: min(nationBounds.minLng, drawn?.minLng ?? .infinity),
+                                   maxLng: max(nationBounds.maxLng, drawn?.maxLng ?? -.infinity),
+                                   minLat: min(nationBounds.minLat, drawn?.minLat ?? .infinity),
+                                   maxLat: max(nationBounds.maxLat, drawn?.maxLat ?? -.infinity))
+        return XinghuoCamera.Limits(bounds: bounds,
+                                    zoom: (initial.zoom - zoomOutAllowance)...(initial.zoom + nationZoomInAllowance))
     }
 
     /// 一个边界投到屏幕上：每个环一串点。

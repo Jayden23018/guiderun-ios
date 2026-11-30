@@ -65,6 +65,26 @@ extension XinghuoSnapshot {
         )
     }
 
+    /// 线上刚开始时的样子（2026-11-30 真机）：深圳只有宝安、南山两个区有人，全国只有三座城市。
+    /// 契约里 `city.districts`、`nation.cities` 只列有人的，所以别的区和省要靠区界、省界的全集画成灰色（backend#378 问题 2）。
+    static func sampleFewPlaces(around origin: CLLocationCoordinate2D) -> XinghuoSnapshot {
+        let districts = [
+            Region(name: "宝安区", adcode: "440306", lat: 22.555, lng: 113.884, volunteers: 2, runners: 0),
+            Region(name: "南山区", adcode: "440305", lat: 22.533, lng: 113.930, volunteers: 3, runners: 0),
+        ]
+        return XinghuoSnapshot(
+            generatedAt: "2026-11-30T09:41:00+08:00",
+            nearby: Nearby(radiusKm: 10, volunteers: 2, runners: 1, areas: sampleAreas(around: origin, count: 3)),
+            activity: Activity(pairsRunning: 0, completedToday: 1, kmToday: 5),
+            city: City(name: "深圳", adcode: "440300", volunteers: 5, runners: 0, rankInNation: 1, districts: districts),
+            nation: Nation(volunteers: 9, runners: 0, citiesLit: 3, cities: [
+                Region(name: "深圳", adcode: "440300", lat: 22.5, lng: 114.1, volunteers: 5, runners: 0),
+                Region(name: "北京", adcode: "110000", lat: 39.9, lng: 116.4, volunteers: 3, runners: 0),
+                Region(name: "成都", adcode: "510100", lat: 30.7, lng: 104.1, volunteers: 1, runners: 0),
+            ])
+        )
+    }
+
     /// 网格中心按固定偏移（米）摆在 `origin` 周围。偏移按 500 米取整，只是样例；后端真实格子约 1 公里。
     private static func sampleAreas(around origin: CLLocationCoordinate2D, count: Int) -> [Area] {
         let offsets: [(east: Double, north: Double, kind: Kind, level: Int)] = [

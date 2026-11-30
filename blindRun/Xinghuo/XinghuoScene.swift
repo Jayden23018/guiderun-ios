@@ -2,7 +2,7 @@ import CoreLocation
 import SwiftUI
 
 /// 星火页地图上自己画的那一层：附近的柔光、绳、半径圈、「你」；本市各区、全国各省的分档色块（设计稿 v3）。
-/// 三档的底图都是高德（`XinghuoMapView`）。
+/// 附近和本市的底图是高德，全国不铺底图（`XinghuoMapView`）。
 ///
 /// 只用 SwiftUI（`GraphicsContext`），不碰 UIKit 和高德：同一份代码在 UI 测试的占位图构建里照样画得出来，Mac 上也能渲染截图。
 /// 对读屏隐藏（`XinghuoMapView`）：同样的数字全在摘要句和卡片的排行里。
@@ -332,6 +332,32 @@ extension XinghuoScene {
             }
         }
         context.draw(context.resolve(text(color)), at: point, anchor: anchor)
+    }
+
+    /// 本市各区：**区界的全集**投到屏幕上（接口的 `city.districts` 只列有人的区，不在里面的区是 0 人、画灰色只写名字）。
+    /// 上色先后按人数从多到少。
+    static func cityRegions(_ boundaries: [XinghuoBoundary], city: XinghuoSnapshot.City, metric: XinghuoMetric,
+                            projection: XinghuoMercatorProjection) -> [Region] {
+        var totals = Dictionary(XinghuoChoropleth.districts(city).map { ($0.adcode, $0) }, uniquingKeysWith: { first, _ in first })
+        // 不设区的城市整块是一个边界，编码就是城市自己的：按全市的数上色。
+        if totals[city.adcode] == nil {
+            totals[city.adcode] = XinghuoAreaTotal(adcode: city.adcode, name: city.name, volunteers: city.volunteers, runners: city.runners)
+        }
+        return regions(boundaries, code: { $0.adcode }, totals: totals, metric: metric, projection: projection) { region, _ in
+            Double(region.count)
+        }
+    }
+
+    /// 全国各省：**省界的全集**（`nation.cities` 只列有人的城市，同省相加后分档，没有城市的省画灰色只写简称）。
+    /// 上色先后按离你所在城市多远（从你所在的省向外）；不知道你在哪时按人数。
+    static func nationRegions(_ boundaries: [XinghuoBoundary], cities: [XinghuoSnapshot.Region], metric: XinghuoMetric,
+                              projection: XinghuoMercatorProjection, me: CGPoint?) -> [Region] {
+        let totals = Dictionary(XinghuoChoropleth.provinces(cities).map { ($0.adcode, $0) }, uniquingKeysWith: { first, _ in first })
+        return regions(boundaries, code: { XinghuoChoropleth.provinceCode($0.adcode) }, totals: totals, metric: metric,
+                       projection: projection) { region, label in
+            guard let me else { return Double(region.count) }
+            return -Double(hypot(label.x - me.x, label.y - me.y))
+        }
     }
 
     /// 区界 / 省界投到屏幕上，按 `metric` 分档；`priority` 越大越先上色（只给有人的排先后，排第一的 `order` = 0）。

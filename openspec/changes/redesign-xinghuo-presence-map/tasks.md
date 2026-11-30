@@ -12,6 +12,7 @@
 - [x] 1.8 Docs: design-direction §2, mockups INDEX row, design files archived, old change marked superseded.
 - [x] 1.9 City and nation scopes on the AMap base map (owner, 2026-11-30): `XinghuoMercatorProjection`, one map per scope.
 - [x] 1.10 Design v3 (owner, 2026-11-30): pillars removed; `XinghuoChoropleth` (tiers, province sums, ranking rows, point in district); `XinghuoBoundaryService` (AMap outlines, simplify, cache); district / province fills, metric capsules, ranking card, staggered fill; `XinghuoChoroplethTests`; mockup archived under `docs/ui/mockups/xinghuo-city-nation-20261130/`.
+- [x] 1.11 Device fixes (owner, 2026-11-30): nation without base map; every district and province drawn from the outline set; city camera no longer framed on `city.districts`; outline runs serialized, city first, partial failures kept; initial camera centered in the visible band; pan, pinch, limits and 「回到原位」 (`XinghuoCamera`, `XinghuoMapGestures`, `AMapContainer.isCameraDriven`); `XinghuoCameraTests`.
 
 ## 2. Verification (owner, on device)
 
@@ -23,3 +24,6 @@
 - [ ] 2.6 Real-key build: district and province outlines sit on the base map, light and dark; read the `xinghuo-boundary` log line (queries, seconds, points before and after simplification) for one city and for the nation.
 - [ ] 2.7 Real-key build: province queries return outlines (AMap guide says outlines are district-level only); a municipality (Beijing) and a city without districts (Dongguan) load.
 - [ ] 2.8 Run `XinghuoChoroplethTests` on iPhone 111.
+- [ ] 2.9 Real-key build: drag and pinch on city and nation; fills, labels and the 「你」 dot stay on the base map without visible lag; limits hold; 「回到原位」 appears and works (VoiceOver too); a drag never selects a district.
+- [ ] 2.10 Real-key build: read the `extent` log lines for 100000, 460000 and 710000 (South China Sea islands, Taiwan) and report them to the owner.
+- [ ] 2.11 Run `XinghuoCameraTests` on iPhone 111.

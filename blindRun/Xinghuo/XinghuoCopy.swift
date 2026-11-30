@@ -392,4 +392,8 @@ extension XinghuoCopy {
 
     /// 跑者为 0 时的说明（契约：不到服务端门槛，默认 3 位，给 0）。
     static let runnerThresholdText = "跑者不到 3 位的地方不单独显示人数"
+
+    /// 本市 / 全国拖过、缩放过之后出现的按钮（backend#378）。
+    static let resetCameraButton = "回到原位"
+    static let resetCameraHint = "轻点两下，地图回到刚打开时的样子"
 }

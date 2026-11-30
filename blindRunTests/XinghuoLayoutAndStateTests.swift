@@ -32,20 +32,6 @@ final class XinghuoLayoutAndStateTests: XCTestCase {
 
     // MARK: - 本市 / 全国的取景
 
-    /// 区界查到了就按区界取景；没查到按各区代表点，四周补一圈（只有一个区时外接框不能退化成一个点）。
-    func testCityBoundsPreferDistrictOutlinesOverRepresentativePoints() throws {
-        let square = XinghuoBoundary(adcode: "440305", name: "南山区", centerLat: 22.5, centerLng: 113.9,
-                                     rings: [[113.8, 22.4, 114.0, 22.4, 114.0, 22.6, 113.8, 22.6]])
-        let fromOutline = try XCTUnwrap(XinghuoRegionLayout.cityBounds(boundaries: [square], districts: []))
-        XCTAssertEqual(fromOutline.minLng, 113.8, accuracy: 1e-9, "有区界时不该再补边")
-        XCTAssertEqual(fromOutline.maxLat, 22.6, accuracy: 1e-9)
-        let district = XinghuoSnapshot.Region(name: "南山区", adcode: "440305", lat: 22.5, lng: 113.9, volunteers: 3, runners: 0)
-        let fromPoint = try XCTUnwrap(XinghuoRegionLayout.cityBounds(boundaries: [], districts: [district]))
-        XCTAssertEqual(fromPoint.maxLng - fromPoint.minLng, 2 * XinghuoRegionLayout.cityPadding, accuracy: 1e-9,
-                       "只有一个代表点时框不能是一个点")
-        XCTAssertNil(XinghuoRegionLayout.cityBounds(boundaries: [], districts: []))
-    }
-
     /// 区界按取景投下来，整个落在地图那一块里（和高德底图同一套投影）。
     func testDistrictOutlineProjectsInsideTheMapRect() {
         let size = CGSize(width: 393, height: 852)
@@ -81,21 +67,15 @@ final class XinghuoLayoutAndStateTests: XCTestCase {
         XCTAssertEqual(projection.zoomLevel, 9.0, accuracy: 0.001, "一座城该缩放到市一级，不是全国")
     }
 
-    /// 真实屏幕上全国那一档按框算的缩放小于 3，被抬到 3、两边各溢出一点；「你在深圳」那个点和各城市仍要都在屏幕里。
+    /// 真实屏幕上全国那一档整个装进可见区域：各城市都在可见区域里（全国不铺底图，不再受高德最小缩放限制）。
     func testNationCitiesStayOnScreenAtTheRealScreenSize() {
         let size = CGSize(width: 393, height: 852)
-        let projection = XinghuoMercatorProjection.fitting(XinghuoRegionLayout.nationBounds, in: XinghuoRegionLayout.mapRect(in: size))
-        XCTAssertEqual(projection.zoomLevel, XinghuoMercatorProjection.minimumZoomLevel, "这个尺寸下全国该触到最小缩放")
+        let rect = XinghuoRegionLayout.mapRect(in: size)
+        let projection = XinghuoMercatorProjection.fitting(XinghuoRegionLayout.nationBounds, in: rect)
         for city in XinghuoSnapshot.sample(.medium, around: shenzhenBay).nation.cities {
             let point = projection.point(for: CLLocationCoordinate2D(latitude: city.lat, longitude: city.lng))
-            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(point), "\(city.name) 落在屏幕外：\(point)")
+            XCTAssertTrue(rect.insetBy(dx: -0.5, dy: -0.5).contains(point), "\(city.name) 落在可见区域外：\(point)")
         }
-    }
-
-    /// 屏幕装不下全国时，地图停在最小缩放级别，不能算出比它还小的值（高德不认）。
-    func testFitNeverZoomsOutPastTheMapMinimum() {
-        let projection = XinghuoMercatorProjection.fitting(XinghuoRegionLayout.nationBounds, in: CGRect(x: 0, y: 0, width: 120, height: 90))
-        XCTAssertEqual(projection.zoomLevel, XinghuoMercatorProjection.minimumZoomLevel)
     }
 
     /// 地图回报的比例尺反算回缩放级别，和选缩放的公式互为逆运算。
@@ -194,7 +174,8 @@ final class XinghuoLayoutAndStateTests: XCTestCase {
         viewModel.select(scope: .city)
         let card = try XCTUnwrap(viewModel.card(role: .blind))
         XCTAssertEqual(card.ranking?.mine, "440305")
-        XCTAssertTrue(card.eyebrow.contains("2 个区里"), "区数来自区界：\(card.eyebrow)")
+        // 假区界只有两个、有人的区有九个：总数对不上时不说「N 个区里」（总数用区界全集的那条在 `XinghuoCameraTests`）。
+        XCTAssertFalse(card.eyebrow.contains("个区里"), "区界比有人的区还少时不该说一共几个区：\(card.eyebrow)")
         XCTAssertTrue(viewModel.summary(role: .blind, canOpenSettings: false).contains("你在南山区"))
         viewModel.select(metric: .runners)
         XCTAssertEqual(viewModel.scope, .city)
@@ -261,18 +242,19 @@ private struct SlowWithoutLocationService: XinghuoServing {
 /// 两个方框当区界：南山（含深圳湾那个坐标）和福田；省界给广东一个大框。
 @MainActor
 private final class FakeBoundaryProvider: XinghuoBoundaryProviding {
-    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
-        [
+    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet {
+        XinghuoBoundarySet(boundaries: [
             XinghuoBoundary(adcode: "440305", name: "南山区", centerLat: 22.53, centerLng: 113.93,
                             rings: [[113.85, 22.45, 113.99, 22.45, 113.99, 22.6, 113.85, 22.6]]),
             XinghuoBoundary(adcode: "440304", name: "福田区", centerLat: 22.54, centerLng: 114.05,
                             rings: [[113.99, 22.5, 114.1, 22.5, 114.1, 22.6, 113.99, 22.6]]),
-        ]
+        ], isComplete: true)
     }
 
-    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
-        [XinghuoBoundary(adcode: "440000", name: "广东省", centerLat: 23.1, centerLng: 113.3,
-                         rings: [[109.6, 20.2, 117.3, 20.2, 117.3, 25.5, 109.6, 25.5]])]
+    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet {
+        XinghuoBoundarySet(boundaries: [XinghuoBoundary(adcode: "440000", name: "广东省", centerLat: 23.1, centerLng: 113.3,
+                                                        rings: [[109.6, 20.2, 117.3, 20.2, 117.3, 25.5, 109.6, 25.5]])],
+                           isComplete: true)
     }
 }
 
@@ -282,17 +264,18 @@ private final class FlakyProvinceProvider: XinghuoBoundaryProviding {
     private(set) var provinceCalls = 0
     private let square = [109.6, 20.2, 117.3, 20.2, 117.3, 25.5, 109.6, 25.5]
 
-    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
-        []
+    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet {
+        XinghuoBoundarySet(boundaries: [], isComplete: true)
     }
 
-    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
+    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet {
         provinceCalls += 1
         let guangdong = XinghuoBoundary(adcode: "440000", name: "广东省", centerLat: 23, centerLng: 113, rings: [square])
         if provinceCalls == 1 {
             onProgress([guangdong])
             throw XinghuoBoundaryError.failed("断网")
         }
-        return [guangdong, XinghuoBoundary(adcode: "450000", name: "广西壮族自治区", centerLat: 23, centerLng: 108, rings: [square])]
+        return XinghuoBoundarySet(boundaries: [guangdong, XinghuoBoundary(adcode: "450000", name: "广西壮族自治区", centerLat: 23,
+                                                                          centerLng: 108, rings: [square])], isComplete: true)
     }
 }

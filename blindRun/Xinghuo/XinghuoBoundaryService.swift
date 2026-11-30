@@ -5,18 +5,25 @@ import os
 /// 星火页「本市」「全国」要上色的区界和省界。
 ///
 /// 🔒 **边界只能来自高德**（`AMapDistrictSearchRequest`，负责人 2026-11-30）。设计稿用的阿里云 DataV 边界数据不能进 App，
-/// 自带国界数据有审图问题；国界本身由高德底图画（底图带审图号）。
+/// 也不换别的数据源。全国一档不铺底图、只画这里查到的省界（负责人 2026-11-30，backend#378）：
+/// 高德给不给南海诸岛、台湾的边界，看真机日志里的 `extent` 行；缺什么由负责人拍板，不从别处补。
 ///
 /// 查到后存本机（`Caches`），之后不再查：行政区划一年难得变一次。存档文件名带版本号，改了抽稀参数就换版本。
 ///
-/// 配额（高德计费页，2026-11-30 查）：个人认证开发者行政区划查询 QPS 3、月 15 万次。首次进页面查约 45 次（全国 35 + 本市约 10），
+/// 配额（高德计费页，2026-11-30 查）：个人认证开发者行政区划查询 QPS 3、月 15 万次。首次进页面查约 45 次（本市约 10 + 全国 35，先本市后全国，见 `XinghuoViewModel.loadBoundaries`），
 /// 之后读存档不再查。查询间隔 0.35 秒，低于 QPS 3。
 @MainActor
 protocol XinghuoBoundaryProviding: AnyObject {
     /// 一座城市下面各区县的边界。`cityAdcode` 是快照里的城市编码（直辖市是 `110000` 这种）。
-    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary]
+    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet
     /// 34 个省级行政区的边界。一个个查，每查到一个回调一次，地图上的省份逐个出现。
-    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary]
+    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet
+}
+
+/// 一轮查询的结果。`isComplete == false`：有区 / 省没查到边界（单次失败可能是偶发的），结果照用，但不写存档，下次进页面补查。
+struct XinghuoBoundarySet: Sendable, Equatable {
+    let boundaries: [XinghuoBoundary]
+    let isComplete: Bool
 }
 
 enum XinghuoBoundaryError: Error, Equatable {
@@ -37,7 +44,8 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
     /// 两次查询之间至少隔这么久（秒）：高德行政区查询按 key 限 QPS，34 个省连着发会被拒。
     static let requestSpacing: TimeInterval = 0.35
     /// 存档版本。改了抽稀容差、解析规则就加一，旧存档自动作废。
-    static let cacheVersion = 1
+    /// 2：负责人手机上已有 v1 存档，不会再查；加一让下次真机重查一遍，日志里才有南海诸岛、台湾那几行 `extent`（backend#378）。
+    static let cacheVersion = 2
 
     private static let logger = Logger(subsystem: "com.culiu-tech.blindrun", category: "xinghuo-boundary")
 
@@ -46,13 +54,8 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
     /// 有一个查询占着高德（从等间隔到回调）。检查和置位之间没有挂起点，两个调用者不会同时拿到。
     private var isBusy = false
     private var memory: [String: [XinghuoBoundary]] = [:]
-    private var inFlight: [String: Task<Fetched, Error>] = [:]
+    private var inFlight: [String: Task<XinghuoBoundarySet, Error>] = [:]
     private var lastRequestAt = Date.distantPast
-    /// 一轮查询的结果。`complete == false`：有区 / 省查不到边界，结果照用，但不写存档，下次进页面补查（单次查不到可能是偶发的）。
-    struct Fetched: Sendable {
-        let boundaries: [XinghuoBoundary]
-        let complete: Bool
-    }
 
     /// 从高德结果里抄出来的部分。`AMapDistrict` 不是 `Sendable`，在代理回调里就地抄成值类型再回主线程。
     struct DistrictInfo: Sendable {
@@ -69,11 +72,11 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
         search?.delegate = nil
     }
 
-    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
+    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet {
         try await cached("city-\(cityAdcode)", onProgress: onProgress) { [unowned self] progress in
             // 先查下级列表（不带边界）；直辖市下面先是「北京城区」这一级市，再往下一层才是区。
             guard let city = try await query(cityAdcode, subdistrict: 1, withBoundary: false).first else {
-                return Fetched(boundaries: [], complete: false)
+                return XinghuoBoundarySet(boundaries: [], isComplete: false)
             }
             var children = city.children
             if !children.isEmpty, children.allSatisfy({ $0.level == "city" }) {
@@ -89,10 +92,16 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
         }
     }
 
-    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
+    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet {
         try await cached("nation", onProgress: onProgress) { [unowned self] progress in
-            let provinces = try await query("100000", subdistrict: 1, withBoundary: false).first?.children ?? []
-            return try await boundaries(of: provinces, tolerance: Self.nationTolerance, progress: progress)
+            // 「中国」这一级带边界查一次，只为在日志里记下它给了多少块、最南到哪（南海诸岛和九段线在不在，backend#378 待负责人拍板）；
+            // 地图不画这一层。只在首次查询时发生，之后读存档。
+            // 带边界的这一次失败（响应大、超时）不能连累省界：退回不带边界再查一次下级列表。
+            let withOutline = try? await query("100000", subdistrict: 1, withBoundary: true).first
+            if let withOutline { Self.logExtent(of: withOutline) }
+            var country = withOutline
+            if country == nil { country = try await query("100000", subdistrict: 1, withBoundary: false).first }
+            return try await boundaries(of: country?.children ?? [], tolerance: Self.nationTolerance, progress: progress)
         }
     }
 
@@ -100,22 +109,22 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
 
     /// 先看内存，再看本机存档，都没有才去查；同一个键同时只查一次（来回切范围不会发两遍）。
     private func cached(_ key: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void,
-                        fetch: @MainActor @escaping (@MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> Fetched)
-        async throws -> [XinghuoBoundary] {
-        if let hit = memory[key] { return hit }
+                        fetch: @MainActor @escaping (@MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet)
+        async throws -> XinghuoBoundarySet {
+        if let hit = memory[key] { return XinghuoBoundarySet(boundaries: hit, isComplete: true) }
         if let stored = Self.load(key) {
             memory[key] = stored
-            return stored
+            return XinghuoBoundarySet(boundaries: stored, isComplete: true)
         }
-        if let running = inFlight[key] { return try await running.value.boundaries }
+        if let running = inFlight[key] { return try await running.value }
         let task = Task { @MainActor in try await fetch(onProgress) }
         inFlight[key] = task
         defer { inFlight[key] = nil }
         let result = try await task.value
-        guard result.complete else { return result.boundaries }
+        guard result.isComplete else { return result }
         memory[key] = result.boundaries
         Self.save(result.boundaries, key: key)
-        return result.boundaries
+        return result
     }
 
     private static func fileURL(_ key: String) -> URL? {
@@ -137,7 +146,7 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
 
     /// 每个区 / 省单独查一次边界：高德带边界查询只返回被查的那一个的边界，不返回下级的。
     private func boundaries(of districts: [DistrictInfo], tolerance: Double,
-                            progress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> Fetched {
+                            progress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> XinghuoBoundarySet {
         var result: [XinghuoBoundary] = []
         var complete = true
         let started = Date()
@@ -147,14 +156,24 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
             do {
                 guard let first = try await query(district.adcode, subdistrict: 0, withBoundary: true).first else { continue }
                 found = first
-            } catch XinghuoBoundaryError.notFound {
-                // 个别区查不到边界（新设的区之类）：这个区不上色，别的照画，这一轮不写存档。网络失败等其他错误往外抛。
+            } catch XinghuoBoundaryError.searchUnavailable {
+                throw XinghuoBoundaryError.searchUnavailable
+            } catch {
+                // 个别区查不到边界（新设的区）或这一次失败（超了每秒次数、网络抖动）：这个区先不画，别的照查照画，
+                // 这一轮不写存档、下次进页面整轮重查。以前任何一次失败都让整轮作废，镜头一直停在「区界没查完」（backend#378）。
                 complete = false
+                Self.logger.error("boundary \(district.adcode, privacy: .public) failed: \(String(describing: error), privacy: .public)")
                 continue
             }
             rawPoints += found.polylines.reduce(0) { $0 + $1.filter { $0 == ";" }.count + 1 }
             let rings = XinghuoBoundary.rings(fromAMap: found.polylines, tolerance: tolerance)
-            guard !rings.isEmpty else { continue }
+            guard !rings.isEmpty else {
+                // 高德没给这一块的边界（iOS 文档写着边界「仅支持区县级别」）：这是高德的确定答复，不是偶发失败，
+                // 不算「没查齐」—— 否则每次进页面都整轮重查。记下来，真机日志里看得到是哪个。
+                Self.logger.error("boundary \(district.adcode, privacy: .public) \(district.name, privacy: .public): no polylines")
+                continue
+            }
+            if tolerance == Self.nationTolerance { Self.logExtent(of: found) }
             result.append(XinghuoBoundary(adcode: district.adcode, name: district.name,
                                           centerLat: district.centerLat, centerLng: district.centerLng, rings: rings))
             progress(result)
@@ -162,7 +181,21 @@ final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
         let kept = result.reduce(0) { $0 + $1.rings.reduce(0) { $0 + $1.count / 2 } }
         // 真机补测时在「控制台」按 xinghuo-boundary 过滤，读这一行：查询次数、总耗时、抽稀前后点数。
         Self.logger.info("boundaries: \(districts.count, privacy: .public) queries, \(Date().timeIntervalSince(started), privacy: .public)s, points \(rawPoints, privacy: .public) -> \(kept, privacy: .public)")
-        return Fetched(boundaries: result, complete: complete)
+        return XinghuoBoundarySet(boundaries: result, isComplete: complete)
+    }
+
+    /// 真机日志：一块边界有几段、最南最北到哪。海南给没给南海诸岛（最南约北纬 3.8°）、台湾有没有边界，都看这一行（backend#378）。
+    private static func logExtent(of district: DistrictInfo) {
+        var minLat = Double.infinity, maxLat = -Double.infinity
+        for line in district.polylines {
+            for pair in line.split(whereSeparator: { $0 == ";" || $0 == "|" }) {
+                guard let lat = pair.split(separator: ",").last.flatMap({ Double($0) }) else { continue }
+                minLat = min(minLat, lat)
+                maxLat = max(maxLat, lat)
+            }
+        }
+        let segments = district.polylines.reduce(0) { $0 + $1.split(separator: "|").count }
+        logger.info("extent \(district.adcode, privacy: .public) \(district.name, privacy: .public): \(segments, privacy: .public) segments, lat \(minLat, privacy: .public)...\(maxLat, privacy: .public)")
     }
 
     private func query(_ keywords: String, subdistrict: Int, withBoundary: Bool) async throws -> [DistrictInfo] {
