@@ -131,9 +131,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor func testTour_B32_RecordDetail() {
         let app = launchBlind(emptyOrders: false, env: ["AIDRUN_UI_TEST_SEED_HISTORY": "1"])
-        tapTab(app, "记录")
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "月", "公里")).firstMatch
-        if row.waitForExistence(timeout: 15) { row.tap() }
+        openFirstRecord(app)
         shoot(app, "B32-record-detail", anchor: "runnerRunRecordHeader", scroll: true)
     }
 
@@ -208,9 +206,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor func testTour_V31_RecordDetail() {
         let app = launchVolunteer(env: ["AIDRUN_UI_TEST_SEED_HISTORY": "1"])
-        tapTab(app, "记录")
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "月", "公里")).firstMatch
-        if row.waitForExistence(timeout: 15) { row.tap() }
+        openFirstRecord(app)
         shoot(app, "V31-record-detail", anchor: "runRecordDistance", scroll: true)
     }
 
@@ -230,9 +226,7 @@ final class ScreenTourTests: XCTestCase {
 
     @MainActor func testTour_Z02_RecordDetailWithMap() {
         let app = launchBlind(emptyOrders: false, env: ["AIDRUN_UI_TEST_SEED_HISTORY": "1", "AIDRUN_UI_TEST_DISABLE_MAP": "0"])
-        tapTab(app, "记录")
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "月", "公里")).firstMatch
-        if row.waitForExistence(timeout: 15) { row.tap() }
+        openFirstRecord(app)
         sleep(4)
         shoot(app, "Z02-map-record-detail", anchor: "runnerRunRecordHeader")
     }
@@ -375,5 +369,26 @@ final class ScreenTourTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+// 放在类体外：`ScreenTourTests` 的类体已到 SwiftLint 上限。
+extension ScreenTourTests {
+    /// 列表每行 88pt 小图的取景（#1004）只有真地图看得出：UI 测试默认关地图，占位图上没有缩放级别。
+    /// 看图标准：每行小图里整条路线都在，四边留白，不是只露出一段。
+    @MainActor func testTour_Z03_RecordsListWithMap() {
+        let app = launchBlind(emptyOrders: false, env: ["AIDRUN_UI_TEST_SEED_HISTORY": "1", "AIDRUN_UI_TEST_DISABLE_MAP": "0"])
+        tapTab(app, "记录")
+        app.showRunRecordMonthWithRecords()
+        sleep(4)
+        shoot(app, "Z03-map-records-list", anchor: "runRecordHistorySummary")
+    }
+
+    /// 进「记录」，停到有记录的月份（月初那张单在上个月，#639），点开第一条记录。
+    @MainActor fileprivate func openFirstRecord(_ app: XCUIApplication) {
+        tapTab(app, "记录")
+        app.showRunRecordMonthWithRecords()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "月", "公里")).firstMatch
+        if row.waitForExistence(timeout: 15) { row.tap() }
     }
 }
