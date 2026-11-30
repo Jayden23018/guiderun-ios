@@ -195,7 +195,9 @@ extension AccessibilityAuditTests {
     /// 顶部导航栏：页面上推后，滚到栏下面的内容被滚动边缘模糊盖住，审计取到的是模糊后的颜色（#700，「我的」上推后的「类别」）。
     /// 借 `OccludingBar` 存，`top` 存的是栏的**下沿**；`ownFrames` 是栏自己的标题、按钮，照常审。
     private static func navigationBarOcclusion(in app: XCUIApplication) -> OccludingBar? {
-        let bar = app.navigationBars.firstMatch
+        // 订单页 v7 藏了系统导航栏，顶栏是页面自绘的（`BlindOrderStageScaffold`，#931）。
+        var bar = app.navigationBars.firstMatch
+        if !bar.exists { bar = app.descendants(matching: .any)["orderStageTopBar"].firstMatch }
         guard bar.exists, !bar.frame.isEmpty else { return nil }
         return OccludingBar(top: bar.frame.maxY, ownFrames: bar.descendants(matching: .any).allElementsBoundByIndex.map(\.frame))
     }

@@ -309,7 +309,8 @@ final class AccessibilityAuditTests: XCTestCase {
             attachScreenshot(app, name: "availability-list-bottom-\(variant.name)")
             // 滚到底再审一遍（#480 加回）：AX5 下最上面那一行只露 1.3pt，`.contrast` 拿这一条像素
             // 判失败。`audit` 现在把这种被屏幕边缘切掉的元素滚到整个露出再判，这一步就是它的回归门。
-            try audit(app)
+            // 滚到底后最上面的「周六」压在导航栏后面（#673，11-30 AX5 亮 / 暗的元素截图里只有栏的毛玻璃）。
+            try audit(app, contentScrolledUnderNavigationBar: true)
 
             // 每周时段的编辑页：同一个编辑视图，日期一行换成「星期」。新增时没有「删除这一段」。
             for _ in 0..<6 where !addWeekly.isHittable { app.swipeDown() }
