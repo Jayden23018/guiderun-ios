@@ -1,9 +1,13 @@
 import Foundation
 
-// MARK: - 7 枚徽章的目录
+// MARK: - 16 枚徽章的目录
 
 /// 徽章所属的一类。每类一种形状和材质（照健身 App 奖章：挑战 = 金属边六边形、
 /// 训练 = 金边深色圆章、竞赛 = 盾形），负责人 2026-11-04 批准。
+///
+/// 后三类是 #1045（后端 #923）新增的，形状与面色照同一份稿子的「④+ 提议新增的奖章种类」
+/// （`docs/ui/mockups/volunteer-secondary-pages-20261104/secondary-pages-v3.html`）。
+/// **声明顺序 = 徽章页上各块的顺序**，与后端 `VolunteerBadge` 的类别顺序一致。
 enum VolunteerBadgeCategory: String, CaseIterable, Equatable {
     /// 银边蓝面六边形，正中刻次数。
     case runs
@@ -11,6 +15,12 @@ enum VolunteerBadgeCategory: String, CaseIterable, Equatable {
     case hours
     /// 银边琥珀盾形，刻一颗心。
     case rating
+    /// 银边橙面圆章，刻周数（#1045）。
+    case streak
+    /// 银边绿面六边形，刻公里数（#1045）。
+    case distance
+    /// 银边青面盾形，刻人数（#1045）。
+    case partners
     /// 服务端返回了目录里没有的 code（后端加了新徽章、App 还没跟上）。
     case other
 
@@ -19,6 +29,9 @@ enum VolunteerBadgeCategory: String, CaseIterable, Equatable {
         case .runs: return "陪跑次数"
         case .hours: return "陪伴时长"
         case .rating: return "评价"
+        case .streak: return "连续陪跑"
+        case .distance: return "累计里程"
+        case .partners: return "固定搭档"
         case .other: return "其他"
         }
     }
@@ -46,10 +59,10 @@ struct VolunteerBadgeCatalogEntry: Equatable {
     let condition: String
 }
 
-/// **客户端写死的 7 枚**（#697）。
+/// **客户端写死的 16 枚**（#697 的 7 枚 + #1045 的 9 枚）。
 ///
 /// 为什么要写死：后端 `badges` 只含已解锁的，`nextBadge` 只有一枚 —— 要把没获得的也画出来，
-/// 客户端必须知道一共有哪些。顺序 = 后端 `VolunteerBadge` 的声明顺序。
+/// 客户端必须知道一共有哪些。顺序 = 后端 `VolunteerBadge` 的声明顺序（新 code 只追加在末尾）。
 ///
 /// ⚠️ 后端加徽章时这里要同步（PR #697 交接里写了）。没同步时新徽章走 `.other`，
 /// 照常显示服务端给的名字，不会丢、也不会让整页解码失败。
@@ -89,8 +102,45 @@ enum VolunteerBadgeCatalog {
             code: "HIGH_RATED", name: "好评", category: .rating,
             engraving: nil, engravingUnit: nil, glyph: "heart.fill",
             condition: "评价条数和评分都达到要求后获得。"
-        )
+        ),
+        // #1045：连续周数取「和任一位跑者历史最长的那一段」，断了也不收回。
+        streak(weeks: 4),
+        streak(weeks: 12),
+        streak(weeks: 26),
+        // #1045：里程来自 `totalDistanceMeters`，只增不减。
+        distance(kilometres: 50),
+        distance(kilometres: 200),
+        distance(kilometres: 500),
+        // #1045：固定搭档是现算的，对方取消收藏或你退出搭档后人数会降，徽章会收回。
+        partners(count: 1),
+        partners(count: 3),
+        partners(count: 5)
     ]
+
+    private static func streak(weeks: Int) -> VolunteerBadgeCatalogEntry {
+        VolunteerBadgeCatalogEntry(
+            code: "STREAK_\(weeks)W", name: "连续陪跑 \(weeks) 周", category: .streak,
+            engraving: "\(weeks)", engravingUnit: "周", glyph: nil,
+            condition: "和同一位跑者连续 \(weeks) 周都一起跑步。"
+        )
+    }
+
+    private static func distance(kilometres: Int) -> VolunteerBadgeCatalogEntry {
+        VolunteerBadgeCatalogEntry(
+            code: "DISTANCE_\(kilometres)K", name: "累计 \(kilometres) 公里", category: .distance,
+            engraving: "\(kilometres)", engravingUnit: "公里", glyph: nil,
+            condition: "陪跑里程累计满 \(kilometres) 公里。2026 年 8 月 14 日之前的陪跑没有记里程，不算在内。"
+        )
+    }
+
+    /// 🔴 **不写「永久」「一直保留」**：这三枚是按当前固定搭档人数现算的，人数降下来就会从已获得里消失（后端 #923）。
+    private static func partners(count: Int) -> VolunteerBadgeCatalogEntry {
+        VolunteerBadgeCatalogEntry(
+            code: "PARTNERS_\(count)", name: "\(count) 位固定搭档", category: .partners,
+            engraving: "\(count)", engravingUnit: "位", glyph: nil,
+            condition: "有 \(count) 位跑者把你设为固定搭档时获得。对方取消收藏或你退出搭档后，人数不够就会收回。"
+        )
+    }
 
     static let highRatedCode = "HIGH_RATED"
 
@@ -98,6 +148,36 @@ enum VolunteerBadgeCatalog {
         guard let code else { return nil }
         return entries.first { $0.code == code }
     }
+}
+
+/// 画一枚奖章要的几样东西（形状由 `category` 定）。
+///
+/// 徽章页的格子来自 `VolunteerBadgeBoard.items`，首页那一排拿的是接口原样的 DTO（`code`）——
+/// 两边都换成它再交给 `VolunteerBadgeMedal`，同一枚徽章在两处是同一个形状、同一种刻字（#701）。
+struct VolunteerBadgeFace: Equatable {
+    let category: VolunteerBadgeCategory
+    let engraving: String?
+    let engravingUnit: String?
+    let glyph: String?
+
+    /// 目录里没有的 `code`（后端加了新徽章、App 还没跟上）画「其他」那一类的圆章刻奖花，
+    /// 不留空白（AGENTS.md「枚举遇未知值不许整条崩」）。
+    init(code: String?) {
+        if let entry = VolunteerBadgeCatalog.entry(for: code) {
+            self.init(category: entry.category, engraving: entry.engraving, engravingUnit: entry.engravingUnit, glyph: entry.glyph)
+        } else {
+            self.init(category: .other, engraving: nil, engravingUnit: nil, glyph: Self.unknownGlyph)
+        }
+    }
+
+    init(category: VolunteerBadgeCategory, engraving: String?, engravingUnit: String?, glyph: String?) {
+        self.category = category
+        self.engraving = engraving
+        self.engravingUnit = engravingUnit
+        self.glyph = glyph
+    }
+
+    static let unknownGlyph = "rosette"
 }
 
 // MARK: - 每一枚现在的状态
@@ -134,6 +214,10 @@ struct VolunteerBadgeItem: Identifiable, Equatable {
     let condition: String
     let state: VolunteerBadgeState
 
+    var face: VolunteerBadgeFace {
+        VolunteerBadgeFace(category: category, engraving: engraving, engravingUnit: engravingUnit, glyph: glyph)
+    }
+
     /// 一枚一个焦点：「陪跑 10 次，未获得，已完成 7 次，共需 10 次」（稿子「读屏」那一栏）。
     var spoken: String {
         switch state {
@@ -165,7 +249,7 @@ struct VolunteerBadgeSection: Identifiable, Equatable {
 
 /// 把 `GET /api/volunteer/achievements` 摆成整面徽章墙。纯函数，单测直接打这里。
 enum VolunteerBadgeBoard {
-    /// 目录里 7 枚按声明顺序，后面接服务端返回的、目录里没有的已解锁徽章（`.other`）。
+    /// 目录里 16 枚按声明顺序，后面接服务端返回的、目录里没有的已解锁徽章（`.other`）。
     static func items(_ response: VolunteerAchievementsResponse) -> [VolunteerBadgeItem] {
         let unlocked = response.unlockedBadges
         let unlockedCodes = Set(unlocked.compactMap { $0.code?.nilIfBlank })
@@ -206,7 +290,7 @@ enum VolunteerBadgeBoard {
                     category: .other,
                     engraving: nil,
                     engravingUnit: nil,
-                    glyph: "rosette",
+                    glyph: VolunteerBadgeFace.unknownGlyph,
                     condition: unknownCondition,
                     state: .earned
                 )
@@ -226,7 +310,7 @@ enum VolunteerBadgeBoard {
         items.filter { $0.state.isEarned }.count
     }
 
-    /// 「已获得 2 枚 / 共 7 枚」。
+    /// 「已获得 2 枚 / 共 16 枚」。
     static func countText(_ items: [VolunteerBadgeItem]) -> String {
         "已获得 \(earnedCount(items)) 枚 / 共 \(items.count) 枚"
     }
@@ -243,10 +327,18 @@ enum VolunteerBadgeBoard {
         }
         let shown = unit.display(current)
         let goal = unit.display(target)
-        // 🔴 评价那枚是双条件，「共需 10 条」会被读成「够 10 条就能拿到」，所以只说已有多少。
-        var detail = unit == .ratings
-            ? "已有 \(shown) / \(goal) \(unit.suffix)"
-            : "已完成 \(shown) \(unit.suffix)，共需 \(goal) \(unit.suffix)"
+        var detail: String
+        switch unit {
+        case .ratings, .partners:
+            // 🔴 评价那枚是双条件，「共需 10 条」会被读成「够 10 条就能拿到」，所以只说已有多少。
+            // 固定搭档的人数是别人给的、还会降，「已完成」不合适，同样只说已有多少。
+            detail = "已有 \(shown) / \(goal) \(unit.suffix)"
+        case .weeks:
+            // `current` 是和任一位跑者历史最长的那一段，不是「这一段已经跑了几周」。
+            detail = "最长连续 \(shown) \(unit.suffix)，共需 \(goal) \(unit.suffix)"
+        case .runs, .minutes, .meters:
+            detail = "已完成 \(shown) \(unit.suffix)，共需 \(goal) \(unit.suffix)"
+        }
         if next.isBlockedByRating {
             detail += "，\(VolunteerNextBadgeDto.ratingShortNote)"
         }
@@ -255,8 +347,9 @@ enum VolunteerBadgeBoard {
 
     /// 「加油」卡第二行：「7 / 10 次 · 再陪跑 3 次」。
     ///
-    /// 🔴 只有单条件的次数 / 时长徽章才说「再 …」。`HIGH_RATED` 是双条件，
-    /// 条数够了也可能拿不到，那句话会变成兑现不了的承诺（`VolunteerNextBadgeDto` 顶部）。
+    /// 🔴 只有单条件、只增不减、全靠自己跑出来的次数 / 时长 / 里程徽章才说「再 …」。
+    /// `HIGH_RATED` 是双条件，条数够了也可能拿不到，那句话会变成兑现不了的承诺（`VolunteerNextBadgeDto` 顶部）。
+    /// 连续周数断了要从头来，「再 1 周」不一定对；固定搭档人数是别人给的、还会降 —— 这两类都只写进度。
     static func encouragementText(_ next: VolunteerNextBadgeDto) -> String? {
         guard let unit = next.progressUnit,
               let current = next.current,
@@ -271,12 +364,18 @@ enum VolunteerBadgeBoard {
             return "\(progress) · 再陪跑 \(remaining) 次"
         case .minutes where remaining > 0:
             return "\(progress) · 再陪伴 \(RunRecordHistoryViewModel.serviceDuration(remaining))"
+        case .meters where remaining > 0:
+            // 还差的**向上**进到 0.1 公里：差 40 米时写「再陪跑 0.1 公里」，不写「再陪跑 0 公里」。
+            let tenths = (remaining + metersPerTenthKilometre - 1) / metersPerTenthKilometre
+            return "\(progress) · 再陪跑 \(RunPlanFormat.kilometresValue(Double(tenths) / 10)) 公里"
         case .ratings where next.isBlockedByRating:
             return "\(progress) · \(VolunteerNextBadgeDto.ratingShortNote)"
         default:
             return progress
         }
     }
+
+    private static let metersPerTenthKilometre: Int64 = 100
 
     /// 「加油」卡的名字：目录里的短名字优先，目录里没有时用服务端的名字。
     static func nextName(_ next: VolunteerNextBadgeDto) -> String {

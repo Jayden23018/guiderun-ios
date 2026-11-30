@@ -174,6 +174,27 @@ final class PrimaryButtonContrastTests: XCTestCase {
         XCTAssertNotEqual(FlowActionButton("x", isEnabled: false) {}.fillColor, AppColors.Flow.navy)
     }
 
+    /// `primarySolidSurface`：白字压在上面的主色实心底（接单页说明卡的圆底、注册身份页的序号圈与按钮底，#618）。
+    ///
+    /// #585 加它时以为陪跑员成就页的审计守着，把它改回 `primary` 审计照样通过 —— 成就页早就不用它了。
+    /// 所以这里**解析这个 `Color` 本身**，不读旁边的取值表：定义改回 `primary` 时暗色白字只剩约 3.65:1，这条会红。
+    func testPrimarySolidSurfaceKeepsWhiteTextReadable() {
+        let white: UInt32 = 0xFFFFFF
+        let surface = UIColor(AppColors.primarySolidSurface)
+        let primary = UIColor(AppColors.primary)
+
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let ratio = Self.contrast(white, Self.rgb(surface, style))
+            XCTAssertGreaterThanOrEqual(
+                ratio, Self.bodyText,
+                "\(style == .dark ? "暗" : "亮")色模式下白字压在 primarySolidSurface 上只有 \(String(format: "%.2f", ratio)):1"
+            )
+        }
+        XCTAssertNotEqual(Self.rgb(surface, .dark), Self.rgb(primary, .dark), "primarySolidSurface 暗色档不能等于 primary")
+        // 验红：错误实现（暗色用 `primary`）必须真的算不过 4.5，否则上面的断言可能恒真。
+        XCTAssertLessThan(Self.contrast(white, Self.rgb(primary, .dark)), Self.bodyText, "primary 暗色档压白字本该不达标")
+    }
+
     // MARK: - 辅助
 
     /// 前景色按 `alpha` 不透明度叠在背景色上的结果（逐通道线性混合，与屏幕合成一致）。

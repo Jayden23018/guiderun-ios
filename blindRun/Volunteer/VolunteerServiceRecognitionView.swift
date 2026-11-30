@@ -118,7 +118,7 @@ struct VolunteerServiceRecognitionView: View {
                 VolunteerSecondaryCardHeader(
                     title: VolunteerSecondaryPagesCopy.mileageTitle,
                     symbol: .route,
-                    tint: VolunteerSecondaryTint.blue
+                    tint: AppColors.primary
                 )
                 VolunteerValueText(parts: [(
                     VolunteerSecondaryPagesCopy.kilometres(achievements.totalDistanceMeters),
@@ -132,7 +132,7 @@ struct VolunteerServiceRecognitionView: View {
         .accessibilityIdentifier("volunteerAchievementsMileage")
     }
 
-    /// 评分卡能点，进评分页（新页）。首页那张评分卡可点要等 #696 合并后另开小 PR。
+    /// 评分卡能点，进评分页（新页）。首页那张评分卡也进同一页（#701）。
     private func ratingCard(_ achievements: VolunteerAchievementsResponse) -> some View {
         NavigationLink {
             VolunteerRatingsView(achievements: achievements)
@@ -142,7 +142,7 @@ struct VolunteerServiceRecognitionView: View {
                     VolunteerSecondaryCardHeader(
                         title: VolunteerSecondaryPagesCopy.ratingTitle,
                         symbol: .system("star.fill"),
-                        tint: VolunteerSecondaryTint.rating,
+                        tint: AppColors.VolunteerHome.ratingAmber,
                         showsChevron: true
                     )
                     VStack(alignment: .leading, spacing: 2) {
@@ -190,7 +190,7 @@ struct VolunteerServiceRecognitionView: View {
 
 // MARK: - 徽章块
 
-/// 成就页上的徽章块：顶上「下一枚」进度，下面已获得的几枚 + 「已获得 2 枚 / 共 7 枚」。
+/// 成就页上的徽章块：顶上「下一枚」进度，下面已获得的几枚 + 「已获得 2 枚 / 共 16 枚」。
 /// 整块一个焦点，点进徽章页。
 private struct VolunteerBadgeSummaryCard: View {
     let achievements: VolunteerAchievementsResponse
@@ -253,7 +253,7 @@ private struct VolunteerBadgeSummaryCard: View {
                     .foregroundColor(AppColors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let fraction = next.progressFraction {
-                    VolunteerSecondaryProgressBar(fraction: fraction, tint: VolunteerSecondaryTint.blue)
+                    VolunteerSecondaryProgressBar(fraction: fraction, tint: AppColors.primary)
                 }
             }
         }
