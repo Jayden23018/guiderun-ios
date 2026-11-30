@@ -6,12 +6,20 @@
 
 ### 星火页 v2：真实接口、三个范围、跟随明暗（2026-11-29，backend#378）
 
-只过了编译门禁，单测与 UI 测试都没跑。要在 iPhone 111 上补：
-- 单测 suite：`XinghuoSnapshotTests`、`XinghuoLayoutAndStateTests`、`XinghuoColorContrastTests`、`LowVisionChannelTests`。
-- UI 用例：`AccessibilityAuditTests` 的 `testBlindXinghuoPageShowsSummaryAndPassesAudit`（亮 / 暗 / AX5 亮 / AX5 暗）、
-  `testVolunteerXinghuoPageShowsSummaryAndPassesAudit`、`testXinghuoFailureShowsReloadWithoutNumbers`；`ScreenTourTests.testTour_B30_Xinghuo`。
-- 真 key 构建目视：附近那一档柔光、绳、3 公里圈是否和高德底图对齐（亮 / 暗，3 公里和 10 公里各看一次）；范围切换是否顺。
-- 其他地图没被带坏：约跑页选点、两端订单页、轨迹回放、跑步记录（这次删了 `AMapContainer` 里星火专用的代码）。
+2026-11-30 在 iPhone 16 Pro 上补跑了一部分（`2b9b133b`），结果在 backend#378 的 2026-11-30 评论。勾掉的是跑过且通过的。
+
+- [x] 单测 suite：`XinghuoSnapshotTests` 15、`XinghuoLayoutAndStateTests` 13、`XinghuoColorContrastTests` 4，全部通过。
+- [ ] 单测 suite：`LowVisionChannelTests`（这次范围外，没跑）。
+- [ ] `AccessibilityAuditTests.testBlindXinghuoPageShowsSummaryAndPassesAudit`（亮 / 暗 / AX5 亮 / AX5 暗）：跑了，失败，`Contrast failed`；AX5 全国那一档布局重叠。等负责人定怎么改。
+- [ ] `AccessibilityAuditTests.testVolunteerXinghuoPageShowsSummaryAndPassesAudit`：跑了，失败，`Contrast failed`。
+- [x] `AccessibilityAuditTests.testXinghuoFailureShowsReloadWithoutNumbers`：通过（手机亮色）。
+- [ ] `ScreenTourTests.testTour_B30_Xinghuo`（这次范围外，没跑）。
+- [x] 真 key 构建目视：附近那一档柔光、绳、3 公里圈和高德底图对齐（亮 / 暗都看了）。
+- [ ] 真 key 构建目视：10 公里那一档（附近陪跑员不足 3 位时才出现，这次是 3 公里，没看到）。
+- [x] 旁白：摘要句第一个念；本市 / 全国在卡片上逐项念名字和人数，轻点两下切换，末尾有「回到全市」/「回到全国」。
+- [x] 减弱动态效果：三个范围全部静止。
+- [x] 其他地图没被带坏：约跑页选点、订单页地图正常。
+- [ ] 其他地图没被带坏：另一端的订单页、轨迹回放、跑步记录（没看）。
 
 ### 约跑页：定位没回来时不再用演示坐标下单（2026-11-27）
 
