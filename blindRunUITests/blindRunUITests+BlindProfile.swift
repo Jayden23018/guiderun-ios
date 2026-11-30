@@ -75,7 +75,10 @@ extension blindRunUITests {
 
         let field = app.textFields["昵称，必填"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 8), "没进昵称编辑页")
-        tapWhenHittableOrByCoordinate(field, app: app)
+        // 点框里文字右边的空白，同真人「点在字后面」：光标落在末尾，退格才删得到字。
+        // 不用 `tap()`：#796 换成可折行的 `VoiceTextField` 后，点框中间光标落在开头，退格什么都删不掉（#1062 真机录屏）。
+        let tapAfterText = { field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() }
+        tapAfterText()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "测试盲人".count))
         let save = app.buttons["blindProfileTextEditSave"].firstMatch
         tapWhenHittableOrByCoordinate(save, app: app)
@@ -90,7 +93,8 @@ extension blindRunUITests {
 
         tapWhenHittableOrByCoordinate(row, app: app)
         XCTAssertTrue(field.waitForExistence(timeout: 8))
-        replaceText(in: field, with: "新昵称", app: app)
+        tapAfterText()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "测试盲人".count) + "新昵称")
         tapWhenHittableOrByCoordinate(save, app: app)
         XCTAssertTrue(app.navigationBars["个人资料"].waitForExistence(timeout: 10), "存上之后没回到资料页")
         XCTAssertTrue(row.waitForExistence(timeout: 5))
