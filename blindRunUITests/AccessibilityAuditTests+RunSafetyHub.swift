@@ -31,7 +31,8 @@ extension AccessibilityAuditTests {
         XCTAssertGreaterThanOrEqual(endRun.frame.height, Self.minimumBlindPrimaryButtonHeight, "盲人端按钮不得低于 64pt")
         XCTAssertLessThanOrEqual(endRun.frame.maxY, sos.frame.minY, "结束出口压在了红胶囊上")
         attachScreenshot(app, name: "blind-run-safety-hub-end-run")
-        if #available(iOS 17.0, *) { try auditRunSafetyHub(app) }
+        // #688 方格换成常驻容器后整页严格审计，不再挂 `XCTExpectFailure`。
+        if #available(iOS 17.0, *) { try audit(app) }
 
         endRun.tap()
         let alert = app.alerts["结束本次陪跑？"].firstMatch
@@ -49,34 +50,6 @@ extension AccessibilityAuditTests {
         expectation(for: finished, evaluatedWith: done)
         waitForExpectations(timeout: 15)
         attachScreenshot(app, name: "blind-run-finished-by-runner")
-    }
-
-    /// 求助中心原有方格过不了 `.dynamicType`（#688，2026-11-04 首次整页审计报出）。整页那遍非严格地挂着；
-    /// 新加的指引与结束按钮另审一遍，只认它们自己的问题 —— 挂着的那遍挡不住它们变红。修完 #688 换回 `try audit(app)`。
-    @available(iOS 17.0, *)
-    private func auditRunSafetyHub(_ app: XCUIApplication) throws {
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        try XCTExpectFailure("#688：求助中心原有方格的字号审计红灯", options: options) {
-            try audit(app)
-        }
-        // 按位置认，不按文字认：指引里写着「拨打120」，按文字会把原有那一格也认成新元素。
-        let newFrames = [
-            app.descendants(matching: .any)["blindSafetyHubVolunteerUnwellGuide"].firstMatch.frame,
-            app.buttons["blindSafetyHubEndRunWithoutVolunteer"].firstMatch.frame,
-        ]
-        try app.performAccessibilityAudit(
-            for: [
-                .contrast, .dynamicType, .elementDetection, .hitRegion,
-                .sufficientElementDescription, .textClipped, .trait,
-            ]
-        ) { issue in
-            guard let element = issue.element else { return true }
-            let frame = element.frame
-            let isNew = newFrames.contains { !$0.isEmpty && $0.insetBy(dx: -1, dy: -1).contains(frame) }
-            if isNew { print("[AUDIT-new] \(issue.auditType) label=\(element.label) \(issue.compactDescription)") }
-            return !isNew
-        }
     }
 
     /// 跑步前的求助中心（本地拨号档）既没有指引也没有结束出口：后端不收，指引也不适用。
