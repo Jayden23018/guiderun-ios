@@ -229,7 +229,7 @@ struct VolunteerEmergencyWindowContent: View {
             .foregroundColor(.white)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(AppColors.destructive)
+            .background(AppColors.ButtonPalette.helpFill)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("跑者的求助还没结束")

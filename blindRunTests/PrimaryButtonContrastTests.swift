@@ -87,6 +87,21 @@ final class PrimaryButtonContrastTests: XCTestCase {
         XCTAssertLessThan(Self.contrast(0xFFFFFF, 0x4082D5), Self.bodyText)
     }
 
+    /// 求助按钮上的白字不算大字，红底亮暗都要过 4.5:1（11-26 真机深色审计报）。亮色沿用各处原值，外观不变。
+    func testHelpButtonFillsKeepSmallWhiteLabelsReadableInBothAppearances() throws {
+        let white: UInt32 = 0xFFFFFF
+        let palette = AppColors.ButtonPalette.self
+        for (name, tone) in [("helpFill", palette.helpFillTone), ("helpPanelFill", palette.helpPanelFillTone)] {
+            XCTAssertGreaterThanOrEqual(Self.contrast(white, tone.light), Self.bodyText, "\(name) 亮")
+            XCTAssertGreaterThanOrEqual(Self.contrast(white, tone.dark), Self.bodyText, "\(name) 暗")
+        }
+        let destructive = try XCTUnwrap(AppColors.tones.first { $0.name == "destructive" }?.tone)
+        XCTAssertEqual(palette.helpFillTone.light, destructive.light, "亮色要和原来的 destructive 一样")
+        XCTAssertEqual(palette.helpPanelFillTone.light, AppColors.Flow.helpTextTone.light, "亮色要和原来的 helpText 一样")
+        // 验红：原来暗色用的 `#FF453A` 白字约 3.4:1，公式必须拒它。
+        XCTAssertLessThan(Self.contrast(white, 0xFF453A), Self.bodyText)
+    }
+
     func testSecondaryAndNeutralButtonsKeepTheirLabelsReadable() {
         let palette = AppColors.ButtonPalette.self
         let ink = palette.secondaryInkTone

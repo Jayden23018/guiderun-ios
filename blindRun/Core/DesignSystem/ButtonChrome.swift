@@ -44,6 +44,13 @@ extension AppColors {
         /// 按下：底色加深约 20%。原来是整块变 75% 透明，白字掉到 3.91:1（暗色 3.15:1）。
         static let primaryFillPressedTone = AppColors.Tone(light: 0x00469F, dark: 0x0859B3)
         static let destructiveFillPressedTone = AppColors.Tone(light: 0xA01810, dark: 0xCC372E)
+        /// 求助按钮的红底，上面是不够大、要 4.5:1 的白字（11-26 真机深色审计报）。暗色不用 `#FF453A`（白字约 3.4:1），
+        /// 换按下态那一档 `#CC372E`：白字约 5.1:1，压暗色卡面 `#1C1C1E` 约 3.4:1；压订单页藏青深色头只有约 2.2–2.8:1，
+        /// 和亮色原本的水平相当（按钮里有字，外形不靠这条边界认）。亮色保持各处原值不变。
+        /// 两端订单页顶栏的云端「求助」胶囊、陪跑员「求助中 · 回到警报」条（亮色同 `destructive`）。
+        static let helpFillTone = AppColors.Tone(light: 0xC81E14, dark: 0xCC372E)
+        /// 陪跑员跑步页的红色求助按钮与「登录已过期」时的本地拨号按钮，副标题 13pt（亮色同 `Flow.helpTextTone`）。
+        static let helpPanelFillTone = AppColors.Tone(light: 0xB42318, dark: 0xCC372E)
 
         /// 次按钮：浅蓝底 + 同色细描边 + 蓝字（照健康「请求他人共享」，描边是我们加的：
         /// 浅底压页面只有约 1.2:1，低视力用户靠轮廓认出这是按钮）。
@@ -62,6 +69,8 @@ extension AppColors {
         static let primaryFill = color(primaryFillTone)
         static let primaryFillPressed = color(primaryFillPressedTone)
         static let destructiveFillPressed = color(destructiveFillPressedTone)
+        static let helpFill = color(helpFillTone)
+        static let helpPanelFill = color(helpPanelFillTone)
         static let secondaryFill = color(secondaryFillTone)
         static let secondaryFillPressed = color(secondaryFillPressedTone)
         static let secondaryInk = color(secondaryInkTone)

@@ -374,7 +374,7 @@ struct VolunteerRunHelpPanel: View {
             .frame(minHeight: 72)
             .background(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(AppColors.Flow.helpText.opacity(pressStartedAt == nil ? 1 : 0.8))
+                    .fill(AppColors.ButtonPalette.helpPanelFill.opacity(pressStartedAt == nil ? 1 : 0.8))
             )
         }
         .safetyLongPress(
@@ -419,7 +419,7 @@ struct VolunteerRunHelpPanel: View {
             .foregroundColor(.white)
             .padding(.horizontal, 16)
             .frame(minHeight: 72)
-            .background(AppColors.Flow.helpText, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(AppColors.ButtonPalette.helpPanelFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
