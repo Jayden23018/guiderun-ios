@@ -10,7 +10,7 @@ import UIKit
 /// 通过记录上次播报状态，避免轮询时重复播报。
 final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
-    private nonisolated(unsafe) let synthesizer = AVSpeechSynthesizer()
+    nonisolated(unsafe) let synthesizer = AVSpeechSynthesizer()
     @Published private(set) var isSpeaking = false
     @Published private(set) var lastSpokenText: String?
     @Published private(set) var latestRepeatableText: String?
@@ -25,10 +25,10 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// `didCancel` —— 如果不对身份就清标志，这次迟到的回调会把**新**那条的播放状态抹成「没在播」，
     /// 而 `VoiceOrderWizard` 正靠这个标志决定什么时候开麦：抹掉就等于当场截断读回，
     /// 也就是 2026-08-06 报障的那个现象，只不过变成偶发。
-    private nonisolated(unsafe) var currentUtterance: AVSpeechUtterance?
+    nonisolated(unsafe) var currentUtterance: AVSpeechUtterance?
 
     /// 正在播的那条是哪一档。`nil` = 此刻没在播。与 `currentUtterance` 同生同灭。
-    private nonisolated(unsafe) var currentPriority: AnnouncementPriority?
+    nonisolated(unsafe) var currentPriority: AnnouncementPriority?
 
     /// 正在播的那条最晚算到什么时候。
     ///
@@ -37,20 +37,24 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 没有这道兜底的话，一次丢失的 `didFinish` 会让 `currentPriority` 永远停在某一档，
     /// 此后每一条更低档的播报都被静默排队或丢弃，表现是「App 从某一刻起就不说话了」，
     /// 而屏幕上一个字都不会变 —— 正是本仓库反复出事的那种静默降级。
-    private nonisolated(unsafe) var currentDeadline: Date?
+    nonisolated(unsafe) var currentDeadline: Date?
 
     /// 排队中的播报。规则全在 `AnnouncementQueue`（纯结构，单测钉着）。
     ///
     /// 与 `currentUtterance` 用同一套 `nonisolated(unsafe)`：`speak` 的调用点散在轮询回调、
     /// WebSocket 回调和 `Task` 里，线程不确定，而合成器代理回调回主线程。
     /// 这是本类既有的做法，不在这一轮里另起一套加锁方案。
-    private nonisolated(unsafe) var queue = AnnouncementQueue()
+    nonisolated(unsafe) var queue = AnnouncementQueue()
 
     /// 「此刻是不是在通话中」。默认走 CallKit，**测试可以替换**——
     /// 单测里真的去打一通电话是做不到的，而「通话中只保留警示」是一条必须能回归的规则。
     nonisolated(unsafe) var isCallActive: () -> Bool = { CallStateMonitor.shared.hasActiveCall }
     /// 陪跑员关了 App 语音时为真（`VolunteerVoicePreference`）。默认照念。
     nonisolated(unsafe) var isRoutineSpeechSilenced: () -> Bool = { false }
+
+    /// 录音期间的播报闸（#571），规则在 `SpeechService+MicrophoneGate.swift`。合成器、当前播报与 `play` 等几项
+    /// 因此不是 private，只给那个文件用。
+    var microphoneGate = MicrophoneGateState()
 
     override init() {
         super.init()
@@ -102,6 +106,9 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         let normalizedText = text.trimmed
         guard !normalizedText.isEmpty else { return }
         clearStaleUtteranceIfNeeded()
+        if holdForMicrophoneIfNeeded(
+            HeldAnnouncement(text: normalizedText, priority: priority, channel: .speech(essential: essential), heldAt: Date())
+        ) { return }
         // 静音挡在入队之前：进了队列会打断或顶掉要照念的那句。通告照发；有话正在念时让读屏排在它后面。
         if !essential, priority < .alert, isRoutineSpeechSilenced() {
             if !isCallActive() { postVoiceOverAnnouncement(normalizedText, queued: currentPriority != nil) }
@@ -128,7 +135,8 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 🔴 写在这里而不是 `speak` 里：排队中的那条**可能永远不会播**
     /// （每公里档排够 10 秒就丢）。在入队时就记成「说过了」，会让「重复当前状态」
     /// 念出一句用户从来没听到过的话 —— 而那个按钮存在的全部意义就是复述刚才那句。
-    private func play(_ announcement: PendingAnnouncement) {
+    func play(_ announcement: PendingAnnouncement) {
+        microphoneGate.isPlayingHeld = false
         lastSpokenText = announcement.text
         latestRepeatableText = announcement.text
         #if DEBUG
@@ -206,6 +214,12 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 「不插入遍历顺序、不移动焦点」，所以它不能改走合成器；这一道闸是它认优先级的唯一方式。
     func announce(_ text: String, priority: AnnouncementPriority = .counterpartAction) {
         clearStaleUtteranceIfNeeded()
+        let normalizedText = text.trimmed
+        guard !normalizedText.isEmpty else { return }
+        // 读屏通告同样从扬声器出来，同样会被录进去（#571）。
+        if holdForMicrophoneIfNeeded(
+            HeldAnnouncement(text: normalizedText, priority: priority, channel: .voiceOverOnly, heldAt: Date())
+        ) { return }
         guard AnnouncementQueue.allowsAnnouncement(
             priority, speaking: currentPriority, isCallActive: isCallActive()
         ) else { return }
@@ -256,22 +270,23 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 而「这道兜底根本没接上」和「它工作正常」在耳朵里同样是一片安静。不是给生产调用的。
     func clearStaleUtteranceIfNeeded(now: Date = Date()) {
         guard currentPriority != nil, let currentDeadline, now >= currentDeadline else { return }
+        microphoneGate.isPlayingHeld = false
         currentUtterance = nil
         currentPriority = nil
         self.currentDeadline = nil
-        if let next = queue.next(now: now, isCallActive: isCallActive()) {
-            play(next)
-        }
+        playNextWhenIdle(now: now, markIdleWhenEmpty: false)
     }
 
     /// 停止播报
     func stop() {
+        microphoneGate.isPlayingHeld = false
         currentUtterance = nil
         currentPriority = nil
         currentDeadline = nil
         // 排着的也一起清掉。留着的后果是「按了停止，三秒后又自己念起来」——
         // 对看不见屏幕的人，那看起来像 App 不听指挥。
         queue.removeAll()
+        microphoneGate.held.removeAll()
         synthesizer.stopSpeaking(at: .immediate)
         markSpeaking(false)
     }
@@ -286,7 +301,7 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// `isSpeaking` 的唯一写入口。主线程上同步写，别的线程派发过去 ——
     /// 与 `postVoiceOverAnnouncement` 同一套线程处理，理由也一样：
     /// 等待方（`VoiceOrderWizard.waitForSpeechToSettle`）在主线程上轮询，异步置位会被它读空。
-    private func markSpeaking(_ speaking: Bool) {
+    func markSpeaking(_ speaking: Bool) {
         if Thread.isMainThread {
             isSpeaking = speaking
         } else {
@@ -294,7 +309,7 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
         }
     }
 
-    private func postVoiceOverAnnouncement(_ text: String, queued: Bool = false) {
+    func postVoiceOverAnnouncement(_ text: String, queued: Bool = false) {
         let normalizedText = text.trimmed
         guard !normalizedText.isEmpty else { return }
         lastVoiceOverAnnouncement = normalizedText
@@ -372,14 +387,11 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 靠这个标志决定什么时候开麦；中间闪一次 false 会让它在队列还没排干时就把麦克风打开。
     private func finish(_ utterance: AVSpeechUtterance) {
         guard utterance === currentUtterance else { return }
+        microphoneGate.isPlayingHeld = false
         currentUtterance = nil
         currentPriority = nil
         currentDeadline = nil
-        if let next = queue.next(now: Date(), isCallActive: isCallActive()) {
-            play(next)
-        } else {
-            markSpeaking(false)
-        }
+        playNextWhenIdle(now: Date(), markIdleWhenEmpty: true)
     }
 }
 

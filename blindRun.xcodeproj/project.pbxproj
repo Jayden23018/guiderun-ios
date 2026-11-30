@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0A0E0A0100000000000000C3 /* AidRunAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0E0A0100000000000000B3 /* AidRunAPI */; };
 		1C059396A3E75AD40C512BE9 /* Pods_blindRun.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 069303316284F792AF3C8631 /* Pods_blindRun.framework */; };
 		C490E3102FC1000000807A54 /* AidRunWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C490E30C2FC1000000807A54 /* AidRunWidgetBundle.swift */; };
 		C490E3112FC1000000807A54 /* RunLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C490E30D2FC1000000807A54 /* RunLiveActivityWidget.swift */; };
@@ -136,7 +135,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				0A0E0A0100000000000000C3 /* AidRunAPI in Frameworks */,
 				1C059396A3E75AD40C512BE9 /* Pods_blindRun.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -263,9 +261,6 @@
 				C490E0792FBB552800807A54 /* blindRun */,
 			);
 			name = blindRun;
-			packageProductDependencies = (
-				0A0E0A0100000000000000B3 /* AidRunAPI */,
-			);
 			productName = blindRun;
 			productReference = C490E0772FBB552800807A54 /* blindRun.app */;
 			productType = "com.apple.product-type.application";
@@ -366,9 +361,6 @@
 			);
 			mainGroup = C490E06E2FBB552800807A54;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				0A0E0A0100000000000000A3 /* XCLocalSwiftPackageReference "Packages/AidRunAPI" */,
-			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = C490E0782FBB552800807A54 /* Products */;
 			projectDirPath = "";
@@ -1156,20 +1148,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCLocalSwiftPackageReference section */
-		0A0E0A0100000000000000A3 /* XCLocalSwiftPackageReference "Packages/AidRunAPI" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/AidRunAPI;
-		};
-/* End XCLocalSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		0A0E0A0100000000000000B3 /* AidRunAPI */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = AidRunAPI;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = C490E06F2FBB552800807A54 /* Project object */;
 }
