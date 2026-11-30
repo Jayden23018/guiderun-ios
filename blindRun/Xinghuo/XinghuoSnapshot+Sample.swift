@@ -28,11 +28,16 @@ extension XinghuoSnapshot {
             )
         }
         let cityVolunteers = pick([9, 86, 412])
-        let districtShares = [0.14, 0.03, 0.12, 0.26, 0.19, 0.09, 0.10, 0.02, 0.03, 0.02]
-        let districts = zip(shenzhenDistricts, districtShares).map { district, share in
+        // 九个区的占比和设计稿 v3 的 `SHARES` 一致，顺序同 `shenzhenDistricts`。契约：`districts` 只列有人的区。
+        // 跑者少于后端门槛（3）时后端给 0，这里照做；陪跑员和跑者都是 0 的区不放进样例。
+        let districtShares = [0.14, 0.03, 0.12, 0.26, 0.19, 0.09, 0.12, 0.02, 0.03]
+        let districts = zip(shenzhenDistricts, districtShares).compactMap { district, share -> Region? in
             let volunteers = scale == .sparse && share < 0.1 ? 0 : Int((Double(cityVolunteers) * share).rounded())
+            let rawRunners = Int((Double(volunteers) * 0.27).rounded())
+            let runners = rawRunners >= 3 ? rawRunners : 0
+            guard volunteers > 0 || runners > 0 else { return nil }
             return Region(name: district.name, adcode: district.adcode, lat: district.lat, lng: district.lng,
-                          volunteers: volunteers, runners: Int((Double(volunteers) * 0.27).rounded()))
+                          volunteers: volunteers, runners: runners)
         }
         let city = origin.map { _ in
             City(name: "深圳", adcode: "440300", volunteers: cityVolunteers, runners: pick([3, 23, 97]),
@@ -45,9 +50,12 @@ extension XinghuoSnapshot {
             let volunteers = sample.name == "深圳"
                 ? cityVolunteers
                 : (isLit ? max(1, Int((Double(nationVolunteers) * Double(sample.weight * sample.weight) / 1040).rounded())) : 0)
+            let rawRunners = Int((Double(volunteers) * 0.26).rounded())
             return Region(name: sample.name, adcode: sample.adcode, lat: sample.lat, lng: sample.lng,
-                          volunteers: volunteers, runners: Int((Double(volunteers) * 0.26).rounded()))
+                          volunteers: volunteers, runners: rawRunners >= 3 ? rawRunners : 0)
         }
+        // 契约：`nation.cities` 只列有人的城市。
+        .filter { $0.volunteers > 0 || $0.runners > 0 }
         return XinghuoSnapshot(
             generatedAt: "2026-11-29T09:41:00+08:00",
             nearby: nearby,
@@ -82,7 +90,7 @@ extension XinghuoSnapshot {
         ("龙华区", "440309", 22.697, 114.045), ("南山区", "440305", 22.533, 113.930),
         ("福田区", "440304", 22.541, 114.055), ("罗湖区", "440303", 22.548, 114.131),
         ("龙岗区", "440307", 22.721, 114.247), ("盐田区", "440308", 22.557, 114.236),
-        ("坪山区", "440310", 22.708, 114.346), ("大鹏新区", "440307", 22.594, 114.480),
+        ("坪山区", "440310", 22.708, 114.346),
     ]
 
     /// 名字、行政区编码、经纬度、热度（1…9，只用来分样例人数）。顺序决定「人少」时先点亮哪几座。

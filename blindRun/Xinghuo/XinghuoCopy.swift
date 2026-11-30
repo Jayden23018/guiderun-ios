@@ -1,7 +1,13 @@
 import CoreLocation
 import Foundation
 
-/// 星火页卡片上看得见的字。一张卡对应一个范围（或点中的一根柱子）。
+/// 你所在的区或城市：编码和名字。
+struct XinghuoPlace: Equatable {
+    let adcode: String
+    let name: String
+}
+
+/// 星火页卡片上看得见的字。一张卡对应一个范围。
 struct XinghuoCard: Equatable {
     enum Tone: Equatable {
         case volunteer
@@ -24,6 +30,19 @@ struct XinghuoCard: Equatable {
     /// 青色那一行（附近范围才有）：正在同行与今天跑完的。
     let rope: String?
     let tiles: [Tile]
+    /// 本市 / 全国的排行条（设计稿 v3）。附近没有。
+    var ranking: Ranking?
+    /// 卡片底下那一行小字。
+    var footer: String?
+
+    struct Ranking: Equatable {
+        let metric: XinghuoMetric
+        let rows: [XinghuoRankRow]
+        /// 条长按这个数算（排行第一名的人数）。
+        let maxCount: Int
+        let mine: String?
+        let selected: String?
+    }
 
     /// 卡片合成一个读屏元素时念的话：看得见的字原样连起来。
     var spokenLabel: String {
@@ -118,96 +137,116 @@ enum XinghuoCopy {
         return joined(sentences)
     }
 
-    // MARK: - 本市
+    // MARK: - 本市（设计稿 v3：一句结论 + 前 4 个区的排行条）
 
-    static func cityCard(_ snapshot: XinghuoSnapshot, selected: XinghuoSnapshot.Region?, hasLocation: Bool) -> XinghuoCard {
-        let tiles = [
-            XinghuoCard.Tile(label: "全国陪跑员", value: snapshot.nation.volunteers, tone: .volunteer),
-            XinghuoCard.Tile(label: "全国跑者", value: snapshot.nation.runners, tone: .runner),
-        ]
+    /// `mine` = 你所在的区（手机坐标对区界判断，`XinghuoChoropleth.district`）；`districtCount` = 本市一共几个区（来自区界，还没查到时为 nil）。
+    static func cityCard(_ snapshot: XinghuoSnapshot, metric: XinghuoMetric, mine: XinghuoPlace?, selected: String?,
+                         districtCount: Int?, hasLocation: Bool) -> XinghuoCard {
         guard let city = snapshot.city else {
             let (title, detail) = cityMissing(hasLocation: hasLocation)
-            return XinghuoCard(eyebrow: "本市", number: nil, headline: title, detail: detail, rope: nil, tiles: tiles)
+            return XinghuoCard(eyebrow: "本市", number: nil, headline: title, detail: detail, rope: nil, tiles: [])
         }
-        if let district = selected {
-            return regionCard(district, eyebrow: "\(city.name) · \(district.name)",
-                              hint: "点别的柱子看其他区，点空白处回到全市", tiles: tiles)
+        let ranking = XinghuoChoropleth.ranking(XinghuoChoropleth.districts(city), by: metric)
+        let lit = ranking.count
+        let eyebrow: String
+        if let districtCount, districtCount >= lit, lit > 0 {
+            eyebrow = "\(city.name) · \(districtCount) 个区里 \(lit) 个有\(metric.noun)"
+        } else {
+            eyebrow = lit > 0 ? "\(city.name) · \(lit) 个区有\(metric.noun)" : "\(city.name) · 本市"
         }
-        let detail = [topDistrictText(city, separator: "最多，"), ratioText(city)].compactMap { $0 }
         return XinghuoCard(
-            eyebrow: "\(city.name) · 本市",
-            number: city.volunteers > 0 ? city.volunteers : nil,
-            headline: city.volunteers > 0 ? "位陪跑员" : "\(city.name)还没有陪跑员",
-            detail: detail.isEmpty ? nil : detail.joined(separator: " · "),
+            eyebrow: eyebrow,
+            number: nil,
+            headline: topText(ranking.first, metric: metric) ?? nobodyText(city.name, metric: metric),
+            detail: mineText(mine, in: city, metric: metric) ?? (lit == 0 && metric == .runners ? runnerThresholdText : nil),
             rope: nil,
-            tiles: tiles
+            tiles: [],
+            ranking: ranking.isEmpty ? nil : XinghuoCard.Ranking(
+                metric: metric,
+                rows: XinghuoChoropleth.rows(ranking, limit: XinghuoChoropleth.cityRows, pinned: selected ?? mine?.adcode),
+                maxCount: ranking[0].area.count(metric),
+                mine: mine?.adcode,
+                selected: selected
+            ),
+            footer: compactActivity(snapshot.activity)
         )
     }
 
-    static func citySummary(_ snapshot: XinghuoSnapshot, hasLocation: Bool) -> String {
+    static func citySummary(_ snapshot: XinghuoSnapshot, metric: XinghuoMetric, mine: XinghuoPlace?, hasLocation: Bool) -> String {
         guard let city = snapshot.city else {
             let (title, detail) = cityMissing(hasLocation: hasLocation)
             return overlaySummary(title: title, detail: detail)
         }
         var first = tally(city.name, volunteers: city.volunteers, runners: city.runners)
         if let ratio = ratioText(city) { first += "，\(ratio)" }
-        var sentences = [first]
-        if let top = topDistrictText(city, separator: "陪跑员最多，") { sentences.append(top) }
-        return joined(sentences)
+        let ranking = XinghuoChoropleth.ranking(XinghuoChoropleth.districts(city), by: metric)
+        let threshold = ranking.isEmpty && metric == .runners ? runnerThresholdText : nil
+        return joined([first, topText(ranking.first, metric: metric), mineText(mine, in: city, metric: metric), threshold].compactMap { $0 })
     }
 
-    // MARK: - 全国
+    // MARK: - 全国（设计稿 v3：已点亮几座城市、几个省份 + 前 5 个省的排行条）
 
-    static func nationCard(_ snapshot: XinghuoSnapshot, selected: XinghuoSnapshot.Region?) -> XinghuoCard {
+    static func nationCard(_ snapshot: XinghuoSnapshot, metric: XinghuoMetric, selected: String?) -> XinghuoCard {
         let nation = snapshot.nation
-        var tiles = [XinghuoCard.Tile(label: "全国跑者", value: nation.runners, tone: .runner)]
-        if let city = snapshot.city {
-            tiles.append(XinghuoCard.Tile(label: "\(city.name)陪跑员", value: city.volunteers, tone: .volunteer))
-        }
-        if let city = selected {
-            return regionCard(city, eyebrow: "全国 · \(city.name)",
-                              hint: "点别的柱子看其他城市，点空白处回到全国", tiles: tiles)
-        }
+        let provinces = XinghuoChoropleth.ranking(XinghuoChoropleth.provinces(nation.cities), by: metric)
+        let mine = snapshot.city.map { XinghuoChoropleth.provinceCode($0.adcode) }
         return XinghuoCard(
-            eyebrow: "全国 · 截至今天",
-            number: nation.volunteers > 0 ? nation.volunteers : nil,
-            headline: nation.volunteers > 0 ? "位陪跑员" : "全国还没有陪跑员",
-            detail: ["已点亮 \(nation.citiesLit) 座城市", rankText(snapshot.city)].compactMap { $0 }.joined(separator: " · "),
+            eyebrow: (["全国"] + [rankText(snapshot, provinces: provinces, metric: metric)].compactMap { $0 }).joined(separator: " · "),
+            number: nil,
+            headline: litText(snapshot, provinces: provinces.count, metric: metric, separator: " · "),
+            detail: nil,
             rope: nil,
-            tiles: tiles
+            tiles: [],
+            ranking: provinces.isEmpty ? nil : XinghuoCard.Ranking(
+                metric: metric,
+                rows: XinghuoChoropleth.rows(provinces, limit: XinghuoChoropleth.nationRows, pinned: selected ?? mine),
+                maxCount: provinces[0].area.count(metric),
+                mine: mine,
+                selected: selected
+            ),
+            footer: "全国 \(nation.volunteers.formatted(.number)) 位陪跑员 · \(nation.runners.formatted(.number)) 位跑者"
         )
     }
 
-    static func nationSummary(_ snapshot: XinghuoSnapshot) -> String {
+    static func nationSummary(_ snapshot: XinghuoSnapshot, metric: XinghuoMetric) -> String {
         let nation = snapshot.nation
-        var first = tally("全国", volunteers: nation.volunteers, runners: nation.runners) + "，已点亮 \(nation.citiesLit) 座城市"
-        if let rank = rankText(snapshot.city) { first += "，\(rank)" }
-        return joined([first])
+        let provinces = XinghuoChoropleth.ranking(XinghuoChoropleth.provinces(nation.cities), by: metric)
+        return joined([
+            tally("全国", volunteers: nation.volunteers, runners: nation.runners),
+            litText(snapshot, provinces: provinces.count, metric: metric, separator: "、"),
+            rankText(snapshot, provinces: provinces, metric: metric),
+        ].compactMap { $0 })
     }
 
-    // MARK: - 读屏逐个听区和城市
+    // MARK: - 排行的一行
 
-    /// 地图对读屏隐藏。看得见的人点柱子看每个区 / 每座城市；读屏用户在卡片的「操作」里逐项听，轻点两下等同点那根柱子。
-    /// 每一项念名字和人数，口径和摘要句一样（`tally`）：陪跑员为 0 说「还没有陪跑员」，跑者为 0 不提跑者。
-    static func regionAction(_ region: XinghuoSnapshot.Region) -> String {
-        tally(region.name, volunteers: region.volunteers, runners: region.runners)
-    }
-
-    /// 点中了一个区 / 一座城市之后多一项，等同点空白处。
-    static func backToWholeAction(_ scope: XinghuoScope) -> String {
-        scope == .nation ? "回到全国" : "回到全市"
-    }
-
-    /// 卡片上有这些操作时的提示。附近范围没有柱子，返回 `nil`。
-    static func regionActionsHint(_ scope: XinghuoScope) -> String? {
-        switch scope {
-        case .nearby: return nil
-        case .city: return "上下轻扫，逐个听各区的人数。轻点两下，看那个区"
-        case .nation: return "上下轻扫，逐个听各城市的人数。轻点两下，看那座城市"
+    /// 读屏念一行：「第 1 名，南山区，22 位陪跑员，跑者 6 位，你在这里」。另一种人是 0 时：陪跑员说「还没有陪跑员」，
+    /// 跑者不提（后端把不到 3 位压成 0，见 `tally`）。
+    static func rowLabel(_ row: XinghuoRankRow, metric: XinghuoMetric, isMine: Bool) -> String {
+        var parts = ["第 \(row.rank) 名", row.area.name, "\(row.area.count(metric)) 位\(metric.noun)"]
+        let other = row.area.count(metric.other)
+        if other > 0 {
+            parts.append("\(metric.other.noun) \(other) 位")
+        } else if metric.other == .volunteers {
+            parts.append("还没有陪跑员")
         }
+        if isMine { parts.append("你在这里") }
+        return parts.joined(separator: "，")
     }
 
-    // MARK: - 方向
+    /// 右上角两个胶囊（「陪跑员 86」「跑者 23」）。
+    static func metricChip(_ metric: XinghuoMetric, count: Int) -> String {
+        "\(metric.noun) \(count.formatted(.number))"
+    }
+
+    static func metricChipHint(_ metric: XinghuoMetric) -> String {
+        "轻点两下，排行换成\(metric.noun)"
+    }
+
+    /// 跑者为 0 时的说明（契约：不到服务端门槛，默认 3 位，给 0）。
+    static let runnerThresholdText = "跑者不到 3 位的地方不单独显示人数"
+
+        // MARK: - 方向
 
     /// 「最密的一片在你西北方向」：取最深一档的陪跑员片区，多个同档时取它们的平均位置。
     /// 没有陪跑员片区时不说方向。离「你」不超过 `nearbyMeters` 时说「就在你身边」—— 这时说方向没有意义。
@@ -249,16 +288,11 @@ enum XinghuoCopy {
         return now + separator + today
     }
 
-    private static func regionCard(_ region: XinghuoSnapshot.Region, eyebrow: String, hint: String,
-                                   tiles: [XinghuoCard.Tile]) -> XinghuoCard {
-        XinghuoCard(
-            eyebrow: eyebrow,
-            number: region.volunteers > 0 ? region.volunteers : nil,
-            headline: region.volunteers > 0 ? "位陪跑员" : "\(region.name)还没有陪跑员",
-            detail: ((region.runners > 0 ? ["还有 \(region.runners) 位跑者"] : []) + [hint]).joined(separator: " · "),
-            rope: nil,
-            tiles: tiles
-        )
+    /// 「此刻 3 对正在同行 · 今天 9 对跑完」（本市卡片底下那一行，设计稿 v3 不带公里数）。
+    private static func compactActivity(_ activity: XinghuoSnapshot.Activity) -> String {
+        let now = activity.pairsRunning > 0 ? "此刻 \(activity.pairsRunning) 对正在同行" : "此刻没有人在同行"
+        let today = activity.completedToday > 0 ? "今天 \(activity.completedToday) 对跑完" : "今天还没有跑完的"
+        return "\(now) · \(today)"
     }
 
     /// `city` 为 null 时的说法。带了坐标仍是 null，是后端暂时归不到城市（高德调用失败、额度用完、坐标在国外等），
@@ -269,10 +303,53 @@ enum XinghuoCopy {
             : ("还不知道你在哪座城市", "打开定位后，才能看到本市各区的人数。全国不需要定位。")
     }
 
-    /// 陪跑员最多的那个区。全市没有陪跑员时不说。
-    private static func topDistrictText(_ city: XinghuoSnapshot.City, separator: String) -> String? {
-        guard let top = city.districts.max(by: { $0.volunteers < $1.volunteers }), top.volunteers > 0 else { return nil }
-        return "\(top.name)\(separator)\(top.volunteers) 位"
+    /// 「南山区陪跑员最多，22 位」。没有人时为 nil。
+    private static func topText(_ top: XinghuoRankRow?, metric: XinghuoMetric) -> String? {
+        top.map { "\($0.area.name)\(metric.noun)最多，\($0.area.count(metric)) 位" }
+    }
+
+    /// 一个区都没有人时的大字。跑者是 0 时不说「还没有跑者」（见 `tally`）。
+    private static func nobodyText(_ city: String, metric: XinghuoMetric) -> String {
+        metric == .volunteers ? "\(city)还没有陪跑员" : "\(city)的跑者人数暂不显示"
+    }
+
+    /// 「你在南山区，这里有 22 位陪跑员」。不知道你在哪个区时为 nil。
+    private static func mineText(_ mine: XinghuoPlace?, in city: XinghuoSnapshot.City, metric: XinghuoMetric) -> String? {
+        guard let mine else { return nil }
+        let count = city.districts.first { $0.adcode == mine.adcode }.map { metric == .volunteers ? $0.volunteers : $0.runners } ?? 0
+        if count > 0 { return "你在\(mine.name)，这里有 \(count) 位\(metric.noun)" }
+        return metric == .volunteers ? "你在\(mine.name)，这里还没有陪跑员" : "你在\(mine.name)"
+    }
+
+    /// 「已点亮 24 座城市 · 20 个省份」。陪跑员看后端的 `citiesLit`（`cities` 可能暂时比它短，契约）；
+    /// 跑者数列表里有跑者的城市。
+    private static func litText(_ snapshot: XinghuoSnapshot, provinces: Int, metric: XinghuoMetric, separator: String) -> String {
+        let nation = snapshot.nation
+        switch metric {
+        case .volunteers:
+            guard nation.citiesLit > 0 else { return "全国还没有陪跑员" }
+            return "已点亮 \(nation.citiesLit) 座城市\(separator)\(provinces) 个省份"
+        case .runners:
+            let cities = nation.cities.filter { $0.runners > 0 }.count
+            guard cities > 0 else { return runnerThresholdText }
+            return "跑者来自 \(cities) 座城市\(separator)\(provinces) 个省份"
+        }
+    }
+
+    /// 「广东排第 1，深圳在城市里排第 3」：省份按当前这种人的省份合计排，城市按 `nation.cities` 里同一种人排。
+    /// 不知道你在哪座城市、或那里还没有这种人时不说。
+    private static func rankText(_ snapshot: XinghuoSnapshot, provinces: [XinghuoRankRow], metric: XinghuoMetric) -> String? {
+        guard let city = snapshot.city else { return nil }
+        let code = XinghuoChoropleth.provinceCode(city.adcode)
+        guard let province = provinces.first(where: { $0.area.adcode == code }) else { return nil }
+        var text = "\(province.area.name)排第 \(province.rank)"
+        let cities = XinghuoChoropleth.ranking(snapshot.nation.cities.map {
+            XinghuoAreaTotal(adcode: $0.adcode, name: $0.name, volunteers: $0.volunteers, runners: $0.runners)
+        }, by: metric)
+        if let row = cities.first(where: { $0.area.adcode == city.adcode }) {
+            text += "，\(city.name)在城市里排第 \(row.rank)"
+        }
+        return text
     }
 
     /// 「每位跑者身边约有 4 位陪跑员」。陪跑员比跑者少时不说（「约有 0 位」听起来像没人）。
@@ -280,11 +357,6 @@ enum XinghuoCopy {
         guard city.runners > 0, city.volunteers >= city.runners else { return nil }
         let ratio = Int((Double(city.volunteers) / Double(city.runners)).rounded())
         return "每位跑者身边约有 \(ratio) 位陪跑员"
-    }
-
-    private static func rankText(_ city: XinghuoSnapshot.City?) -> String? {
-        guard let city, let rank = city.rankInNation, city.volunteers > 0 else { return nil }
-        return "\(city.name)排第 \(rank)"
     }
 
     /// 「深圳一共 86 位陪跑员、23 位跑者」。陪跑员是 0 时说「还没有陪跑员」，不念「0 位」。

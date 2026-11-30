@@ -17,6 +17,15 @@ final class XinghuoColorContrastTests: XCTestCase {
         assertReadable("ropeText", AppColors.Xinghuo.ropeTextTone, on: AppColors.Flow.surfaceTone)
     }
 
+    /// 地图上的区名、人数、省名（设计稿 v3）：字外面描一圈底色（亮色 `Flow.surface` 白、暗色 `Flow.page` 黑），
+    /// 不管压在哪一档颜色上，读到的都是「字对描边」。所以对描边色算 4.5:1。
+    func testRegionLabelsAreReadableOnTheirHalo() {
+        let halo = AppColors.Tone(light: AppColors.Flow.surfaceTone.light, dark: AppColors.Flow.pageTone.dark)
+        assertReadable("regionLabel", AppColors.Xinghuo.regionLabelTone, on: halo)
+        assertReadable("emptyLabel", AppColors.Xinghuo.emptyLabelTone, on: halo)
+        assertReadable("highlight", AppColors.Xinghuo.highlightTone, on: halo)
+    }
+
     /// 验红一：地图图形那一档（饱和橙蓝）当字用是不达标的 —— 卡片里的数字必须用加深的一档，
     /// 有人图省事把 `volunteerGlowTone` 拿去给数字上色时这条会提醒他。
     func testMapGraphicColoursAreTooLightForText() {

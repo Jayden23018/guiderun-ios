@@ -6,14 +6,15 @@ import UIKit
 /// 差别只在附近那一档的说法（`XinghuoCopy`）。设计稿在 `docs/ui/mockups/xinghuo-presence-20261129/`。
 ///
 /// 三个范围：附近 = 真实高德地图上的柔光（哪一片人多）加「绳」（正在同行的一对，示意）；
-/// 本市 = 高德地图上每个区一根光柱；全国 = 高德地图上每座城市一根光柱。跟随系统明暗。
+/// 本市 = 各区真实轮廓按人数分四档上色；全国 = 各省按人数分四档上色（设计稿 v3，负责人 2026-11-30 定稿，不再立光柱）。
+/// 右上角「陪跑员 / 跑者」两个胶囊切换两种人。跟随系统明暗。
 ///
 /// 画法：三档的底图都是高德（装饰、不可拖），各自一张；图形都由 `XinghuoScene` 用 Canvas 画在上面。
 /// 本市和全国加底图是负责人 2026-11-30 定的（backend#378）：全国那一档因此带国界，上线前要送审、标审图号。
 /// 取舍理由见 OpenSpec `redesign-xinghuo-presence-map`。
 ///
 /// 读屏：地图整层隐藏。第一个元素是标题那一行，念的是一句完整的摘要（`XinghuoViewModel.summary`）；
-/// 之后是三个范围按钮，再之后是卡片。本市和全国的每个区 / 每座城市挂在卡片的「操作」上（`regionActions`）。
+/// 之后是陪跑员 / 跑者两个胶囊（本市、全国才有）、三个范围按钮，再之后是卡片；本市和全国的排行每一行是一个元素，可以逐个听。
 struct XinghuoMapView: View {
     let role: UserRole
 
@@ -22,6 +23,7 @@ struct XinghuoMapView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @StateObject private var viewModel = XinghuoViewModel()
     @State private var isVisible = false
@@ -76,13 +78,18 @@ struct XinghuoMapView: View {
         }
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
-        .task { await refreshIfNeeded() }
+        .task {
+            await refreshIfNeeded()
+            await viewModel.loadBoundaries(using: XinghuoBoundaryService.shared)
+        }
         .onChange(of: locationService.currentLocation != nil) { hasFix in
             guard hasFix else { return }
             Task { await refreshIfNeeded() }
         }
         .onChange(of: viewModel.snapshot) { snapshot in
             if snapshot != nil, entryStart == nil { entryStart = Date() }
+            // 定位后才拿到城市、或换了城市：区界跟着查。
+            Task { await viewModel.loadBoundaries(using: XinghuoBoundaryService.shared) }
         }
         // 先拿到的快照没有附近（还没定位）、后来才有：光团的浮现从有附近的那一刻算，不然直接蹦出来。
         .onChange(of: viewModel.snapshot?.nearby != nil) { hasNearby in
@@ -187,17 +194,18 @@ struct XinghuoMapView: View {
         )
     }
 
-    /// 交给地图的中心、锚点和缩放（只由数据和屏幕尺寸决定，不随地图回报变：变了地图会被 `.id` 重建）。
+    /// 交给地图的中心、锚点和缩放（只由数据、区界和屏幕尺寸决定，不随地图回报变：变了地图会被 `.id` 重建）。
     private func cityRequest(_ size: CGSize) -> XinghuoMercatorProjection? {
-        XinghuoPillarLayout.cityBounds(viewModel.regions(in: .city)).map { XinghuoMercatorProjection.fitting($0, in: XinghuoPillarLayout.cityRect(in: size)) }
+        XinghuoRegionLayout.cityBounds(boundaries: viewModel.cityBoundaries, districts: viewModel.snapshot?.city?.districts ?? [])
+            .map { XinghuoMercatorProjection.fitting($0, in: XinghuoRegionLayout.mapRect(in: size)) }
     }
 
     private func nationRequest(_ size: CGSize) -> XinghuoMercatorProjection? {
         guard viewModel.snapshot != nil else { return nil }
-        return XinghuoMercatorProjection.fitting(XinghuoPillarLayout.nationBounds, in: XinghuoPillarLayout.nationRect(in: size))
+        return XinghuoMercatorProjection.fitting(XinghuoRegionLayout.nationBounds, in: XinghuoRegionLayout.mapRect(in: size))
     }
 
-    /// 画柱子用的投影：地图回报了比例尺就按它算（地图实际停在哪一级就按哪一级），没回报前按交给地图的缩放算。
+    /// 画色块用的投影：地图回报了比例尺就按它算（地图实际停在哪一级就按哪一级），没回报前按交给地图的缩放算。
     private func drawn(_ request: XinghuoMercatorProjection?, scope: XinghuoScope) -> XinghuoMercatorProjection? {
         guard let request else { return nil }
         guard let reported = reportedScales[scope], reported.zoom == request.zoomLevel else { return request }
@@ -205,7 +213,7 @@ struct XinghuoMapView: View {
                                                                           latitude: request.center.latitude))
     }
 
-    /// 本市 / 全国的底图。只在这一档正显示、或正从这一档切走时才建，同一时刻最多两张高德地图（加附近那张）。
+    /// 本市 / 全国的底图。只在这一档正显示、或正从这一档切走时才建，`from` 要到下一次切换才变，所以切走的那张会留到那时：加上附近那张，最多同时三张高德地图。
     @ViewBuilder
     private func regionMap(_ scope: XinghuoScope, projection: XinghuoMercatorProjection?, size: CGSize) -> some View {
         if let projection, viewModel.scope == scope || transition.from == scope {
@@ -221,8 +229,8 @@ struct XinghuoMapView: View {
                 isDecorative: true,
                 onMetersPerPoint: { record($0, zoom: projection.zoomLevel, for: scope) }
             )
-            // 地图组件只在创建时设缩放：数据换了城市、缩放变了时换一张。
-            .id(projection.zoomLevel)
+            // 地图组件只在创建时设缩放：换了城市、区界查到后取景变了，换一张。
+            .id("\(projection.zoomLevel)|\(projection.center.latitude)|\(projection.center.longitude)")
             .allowsHitTesting(false)
             .opacity(isShown ? 1 : 0)
             .animation(.easeInOut(duration: reduceMotion ? Self.reducedTransitionDuration : Self.transitionDuration),
@@ -230,11 +238,24 @@ struct XinghuoMapView: View {
         }
     }
 
-    /// 柱子立在平铺的底图上，不再倾斜（倾斜后柱脚就离开了地图上的坐标）。
-    private func pillars(_ scope: XinghuoScope, request: XinghuoMercatorProjection?, size: CGSize) -> [XinghuoPillar] {
-        guard let projection = drawn(request, scope: scope) else { return [] }
-        return XinghuoPillarLayout.pillars(viewModel.regions(in: scope), projection: projection,
-                                           maxHeight: XinghuoPillarLayout.maxHeight(scope, in: size))
+    /// 本市各区：区界投到屏幕上，按当前这种人分档。上色先后按人数从多到少。
+    private func cityRegions(_ projection: XinghuoMercatorProjection?) -> [XinghuoScene.Region] {
+        guard let projection, let city = viewModel.snapshot?.city else { return [] }
+        let totals = Dictionary(XinghuoChoropleth.districts(city).map { ($0.adcode, $0) }, uniquingKeysWith: { first, _ in first })
+        return XinghuoScene.regions(viewModel.cityBoundaries, code: { $0.adcode }, totals: totals, metric: viewModel.metric,
+                                    projection: projection) { region, _ in Double(region.count) }
+    }
+
+    /// 全国各省：同省城市相加后分档。上色先后按离你所在城市多远（从你所在的省向外）；不知道你在哪时按人数。
+    private func nationRegions(_ projection: XinghuoMercatorProjection?, me: CGPoint?) -> [XinghuoScene.Region] {
+        guard let projection, let snapshot = viewModel.snapshot else { return [] }
+        let totals = Dictionary(XinghuoChoropleth.provinces(snapshot.nation.cities).map { ($0.adcode, $0) },
+                                uniquingKeysWith: { first, _ in first })
+        return XinghuoScene.regions(viewModel.provinceBoundaries, code: { XinghuoChoropleth.provinceCode($0.adcode) }, totals: totals,
+                                    metric: viewModel.metric, projection: projection) { region, label in
+            guard let me else { return Double(region.count) }
+            return -Double(hypot(label.x - me.x, label.y - me.y))
+        }
     }
 
     /// 循环动效只在页面看得见、App 在前台时走（`FlowLoopingPulse` 同一条规矩）。
@@ -246,11 +267,16 @@ struct XinghuoMapView: View {
     }
 
     private func scene(size: CGSize) -> some View {
-        let city = pillars(.city, request: cityRequest(size), size: size)
-        let nation = pillars(.nation, request: nationRequest(size), size: size)
+        let cityProjection = drawn(cityRequest(size), scope: .city)
+        let nationProjection = drawn(nationRequest(size), scope: .nation)
+        let city = cityRegions(cityProjection)
+        let myCity = viewModel.snapshot.flatMap { snapshot in snapshot.city.flatMap { mine in snapshot.nation.cities.first { $0.adcode == mine.adcode } } }
+        let nationMe = nationProjection.flatMap { projection in
+            myCity.map { (point: projection.point(for: CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng)), city: $0.name) }
+        }
+        let nation = nationRegions(nationProjection, me: nationMe?.point)
+        let cityMe = viewModel.origin.flatMap { origin in cityProjection.map { $0.point(for: origin) } }
         let projection = projection(size: size)
-        let mine = nation.first { $0.region.adcode == viewModel.snapshot?.city?.adcode }
-        let rect = XinghuoPillarLayout.nationRect(in: size)
         let isAnimating = isAnimating
         return TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isAnimating)) { timeline in
             Canvas { context, canvasSize in
@@ -259,10 +285,15 @@ struct XinghuoMapView: View {
                     snapshot: viewModel.snapshot,
                     projection: projection,
                     layers: layers(at: now),
-                    cityPillars: city,
-                    nationPillars: nation,
-                    nationFocus: mine?.base ?? CGPoint(x: rect.midX, y: rect.midY),
+                    metric: viewModel.metric,
+                    cityRegions: city,
+                    nationRegions: nation,
+                    mineDistrict: viewModel.mineDistrict?.adcode,
+                    cityMe: cityMe,
+                    mineProvince: viewModel.snapshot?.city.map { XinghuoChoropleth.provinceCode($0.adcode) },
+                    nationMe: nationMe,
                     selected: viewModel.selected,
+                    mapRect: XinghuoRegionLayout.mapRect(in: canvasSize),
                     isDark: isDark,
                     time: now.timeIntervalSinceReferenceDate,
                     // 数据刚到、`entryStart` 还没记下的那一帧按 0 算（全不显示），不按 nil（全显示），否则光团先闪一下再浮现。
@@ -274,32 +305,27 @@ struct XinghuoMapView: View {
         }
         .contentShape(Rectangle())
         .gesture(SpatialTapGesture().onEnded { value in
-            tapPillar(at: value.location, pillars: viewModel.scope == .city ? city : nation)
+            let regions = viewModel.scope == .city ? city : nation
+            // 点中哪个区 / 省就选它，点在区外（海上、外省）回到全市 / 全国。
+            select(adcode: regions.first { $0.path.contains(value.location, eoFill: true) }?.code)
         }, including: viewModel.scope == .nearby ? .none : .all)
     }
 
-    /// 点一根柱子：卡片换成这个区 / 这座城的数字，柱子变藏青。点空白处回到全市 / 全国。
-    private func tapPillar(at location: CGPoint, pillars: [XinghuoPillar]) {
-        var hit: XinghuoPillar?
-        var best = CGFloat.greatestFiniteMagnitude
-        for pillar in pillars {
-            let dx = location.x - pillar.base.x
-            let dy = location.y - (pillar.base.y - pillar.height / 2)
-            let distance = (dx * dx + dy * dy).squareRoot()
-            // 命中范围：柱身一半高再加 10pt，至少 22pt（矮柱和只剩底座的区也点得中）。
-            if distance < max(22, pillar.height / 2 + 10), distance < best {
-                best = distance
-                hit = pillar
-            }
-        }
-        select(region: hit?.region)
+    /// 点区 / 省：描边加粗，排行里那一行加底色（不在前几名时顶替最后一行）。
+    private func select(adcode: String?) {
+        guard adcode != viewModel.selected else { return }
+        HapticFeedback.play(.tick)
+        viewModel.select(adcode: adcode)
     }
 
-    /// 点柱子和读屏卡片上的「操作」都走这里，两条路径做的事一样。
-    private func select(region: XinghuoSnapshot.Region?) {
-        guard region != viewModel.selected else { return }
+    private func switchMetric(to metric: XinghuoMetric) {
+        guard metric != viewModel.metric else { return }
         HapticFeedback.play(.tick)
-        viewModel.select(region: region)
+        // 换一种人也按「切过来」重新依次上色。
+        let now = Date()
+        transition = Transition(from: viewModel.scope, to: viewModel.scope, start: now, fromProgress: Double(viewModel.scope.rawValue))
+        viewModel.select(metric: metric)
+        if reduceMotion { settledTransition = now }
     }
 
     // MARK: - 范围切换的时间线
@@ -327,18 +353,21 @@ struct XinghuoMapView: View {
                 return scope == transition.from ? 1 - fade : 0
             }
             return XinghuoScene.Layers(nearby: alpha(.nearby), city: alpha(.city), nation: alpha(.nation),
-                                       nearbyCollapse: 0, cityGrow: 1, nationGrow: 1)
+                                       nearbyCollapse: 0, cityFill: 1, nationFill: 1)
         }
         let m = progress(at: date)
-        let cityAlpha = XinghuoScene.clamp(1 - abs(m - 1))
-        let nationAlpha = XinghuoScene.clamp(m - 1)
+        // 附近和全国直接互切时进度会经过 1（本市），但这时本市底图没有建（`regionMap`）：
+        // 本市层保持不显示，不然本市的色块会在没有底图的画面上闪 0.7 秒。
+        let skipsCity = transition.from != .city && transition.to != .city
+        // 依次上色：切到这一档（或在这一档换了陪跑员 / 跑者）那一刻从头来，约 0.7 秒；切走时保持上满。
+        let fill = XinghuoScene.clamp(date.timeIntervalSince(transition.start) / Self.transitionDuration)
         return XinghuoScene.Layers(
             nearby: XinghuoScene.clamp(1 - m),
-            city: cityAlpha,
-            nation: nationAlpha,
+            city: skipsCity ? 0 : XinghuoScene.clamp(1 - abs(m - 1)),
+            nation: XinghuoScene.clamp(m - 1),
             nearbyCollapse: XinghuoScene.clamp(m),
-            cityGrow: cityAlpha,
-            nationGrow: nationAlpha
+            cityFill: transition.to == .city ? fill : 1,
+            nationFill: transition.to == .nation ? fill : 1
         )
     }
 
@@ -355,9 +384,11 @@ struct XinghuoMapView: View {
             }
         }
     }
+}
 
-    // MARK: - 标题、范围按钮、卡片
+// MARK: - 标题、范围按钮、卡片
 
+extension XinghuoMapView {
     /// 标题在上、卡片贴底，中间留给地图。
     ///
     /// 卡片放进按内容定高的滚动容器（`HugContentHeight`）：默认字号下它只有内容那么高，最大字号装不下时才滚。
@@ -376,8 +407,8 @@ struct XinghuoMapView: View {
                 HugContentHeight {
                     ScrollView {
                         XinghuoCardView(card: card)
-                            .accessibilityHint(XinghuoCopy.regionActionsHint(viewModel.scope) ?? "")
-                            .accessibilityActions { regionActions }
+                            // 换范围、换陪跑员 / 跑者时排行条重新伸长（和地图上色同时）。
+                            .id("\(viewModel.scope.rawValue)-\(viewModel.metric.rawValue)")
                     }
                 }
                 .accessibilityIdentifier("xinghuoCardScroll")
@@ -388,40 +419,44 @@ struct XinghuoMapView: View {
         .padding(.bottom, 12)
     }
 
-    /// 读屏用户点不到柱子（地图整层隐藏）：本市和全国范围里，每个区 / 每座城市是卡片上的一项「操作」，
-    /// 上下轻扫逐项听名字和人数，轻点两下等同点那根柱子。顺序就是后端给的顺序（按人数从多到少）。
-    ///
-    /// 用 `accessibilityActions` 挂在已有的卡片上，不另加只给读屏的元素：看得见的版面不变，摘要句仍是第一个元素，
-    /// 附近范围列表为空时卡片上什么也不多。不用可调整（`accessibilityAdjustableAction`）：那个修饰符一挂就带
-    /// 「可调整」特征，附近范围没有柱子也会这么念；条件挂上去又要换一棵子树，卡片上的滚动数字会从 0 重滚。
-    @ViewBuilder
-    private var regionActions: some View {
-        let regions = viewModel.regions(in: viewModel.scope)
-        ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
-            Button(XinghuoCopy.regionAction(region)) { select(region: region) }
-        }
-        if viewModel.selected != nil {
-            Button(XinghuoCopy.backToWholeAction(viewModel.scope)) { select(region: nil) }
-        }
-    }
-
     /// 标题「身边」+ 三个范围。标题这一行念的是整句摘要 —— 它是页面第一个读屏元素。
     ///
     /// ⚠️ **不要给任何文字封字号**（`.dynamicTypeSize(...)`），对读屏隐藏的也不行：真机审计照样检查，
     /// 2026-09-23 旧版加了封顶之后一排文字全被判成「用户改不了字号」。
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("身边")
-                .font(.largeTitle.bold())
-                .foregroundColor(AppColors.Flow.primaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(viewModel.summary(role: role, canOpenSettings: locationService.isDenied))
-                .accessibilityIdentifier("xinghuoSummary")
-                // iOS 27 起叠放层不再按绘制顺序念（#384）：同时用优先级把摘要句钉在最前。
-                .accessibilitySortPriority(1)
+        // 「陪跑员 / 跑者」放在标题那一行的右边（设计稿 v3 是范围按钮右边：我们的范围按钮字更大、盲人端 64pt，同一行放不下）。
+        // 最大字号时竖排。用 `AnyLayout` 不换子树（换子树审计会判「改不了字号」）。
+        let titleRow = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return VStack(alignment: .leading, spacing: 10) {
+            titleRow {
+                Text("身边")
+                    .font(.largeTitle.bold())
+                    .foregroundColor(AppColors.Flow.primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(viewModel.summary(role: role, canOpenSettings: locationService.isDenied))
+                    .accessibilityIdentifier("xinghuoSummary")
+                    // iOS 27 起叠放层不再按绘制顺序念（#384）：同时用优先级把摘要句钉在最前。
+                    .accessibilitySortPriority(1)
+                if let totals = metricTotals {
+                    XinghuoMetricPicker(selection: viewModel.metric, volunteers: totals.volunteers, runners: totals.runners,
+                                        hitHeight: isBlind ? 64 : 44, onSelect: switchMetric)
+                }
+            }
             XinghuoScopePicker(selection: viewModel.scope, hitHeight: isBlind ? 64 : 44, onSelect: switchScope)
         }
         .padding(.horizontal, 6)
+    }
+
+    /// 两个胶囊上的总数：本市是本市的，全国是全国的。附近没有这两个胶囊；本市查不到城市时也没有。
+    private var metricTotals: (volunteers: Int, runners: Int)? {
+        guard let snapshot = viewModel.snapshot, viewModel.overlay(canOpenSettings: locationService.isDenied) == nil else { return nil }
+        switch viewModel.scope {
+        case .nearby: return nil
+        case .city: return snapshot.city.map { ($0.volunteers, $0.runners) }
+        case .nation: return (snapshot.nation.volunteers, snapshot.nation.runners)
+        }
     }
 
     private func overlayBlock(_ overlay: XinghuoViewModel.Overlay) -> some View {

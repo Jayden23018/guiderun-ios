@@ -183,66 +183,36 @@ struct XinghuoMercatorProjection {
     }
 }
 
-// MARK: - 本市 / 全国：光柱
+// MARK: - 本市 / 全国：取景
 
-/// 一根光柱在屏幕上的样子。位置是柱脚（底座中心）。
-struct XinghuoPillar: Equatable {
-    let region: XinghuoSnapshot.Region
-    let base: CGPoint
-    /// 柱高（pt）。0 = 这里还没有人，只画底座。
-    let height: CGFloat
-}
-
-enum XinghuoPillarLayout {
-    /// 全国那一档的取景范围：东经 73°–135°、北纬 18°–53°（设计稿同值）。
+/// 本市和全国两档地图放在屏幕哪一块、取多大的范围。区和省的色块画在这一块里（设计稿 v3）。
+enum XinghuoRegionLayout {
+    /// 全国那一档的取景范围：东经 73°–135°、北纬 18°–53°。
     static let nationBounds = XinghuoBounds(minLng: 73, maxLng: 135, minLat: 18, maxLat: 53)
-    /// 柱子最矮多高（有人时），免得 1 个人的柱子看不见。
-    static let minimumHeight: CGFloat = 14
-    /// 本市取景框四周补的经纬度：只有一个区（或全挤在一处）时外接框退化成一个点，补上它才有缩放可算。
+    /// 本市取景框四周补的经纬度：区界还没查到、只有各区代表点时，外接框太紧（只有一个区时还会退化成一个点）。
     static let cityPadding = 0.025
 
-    /// 本市的各区装进屏幕中部偏下（贴近卡片，设计稿同）。右边多留 64pt 给名字（名字画在柱顶右侧）。
-    static func cityRect(in size: CGSize) -> CGRect {
-        CGRect(x: 28, y: size.height * 0.33, width: size.width - 92, height: size.height * 0.3)
+    /// 标题和范围按钮下面、卡片上面那一块（设计稿 v3 地图从屏高约 20% 处开始，一直铺到卡片上沿）。
+    /// 高度 38%：默认字号下卡片约从 68% 处开始，图例画在这块下面 14pt，正好在卡片上面。
+    static func mapRect(in size: CGSize) -> CGRect {
+        CGRect(x: 16, y: size.height * 0.23, width: max(size.width - 32, 1), height: size.height * 0.38)
     }
 
-    /// 全国比本市低一点，柱子长上去不碰范围按钮。
-    static func nationRect(in size: CGSize) -> CGRect {
-        CGRect(x: 28, y: size.height * 0.36, width: size.width - 92, height: size.height * 0.27)
-    }
-
-    /// 柱子最高多高：本市占屏幕高度的 17%（比设计稿的 13% 高一点，填满标题和卡片之间的空当），全国 12%。
-    static func maxHeight(_ scope: XinghuoScope, in size: CGSize) -> CGFloat {
-        size.height * (scope == .city ? 0.17 : 0.12)
-    }
-
-    /// 本市的取景范围：各区代表点的外接框。没有区时为 nil。
-    static func cityBounds(_ districts: [XinghuoSnapshot.Region]) -> XinghuoBounds? {
+    /// 本市的取景范围：区界查到了就用区界的外接框，没查到用各区代表点的外接框（四周补 `cityPadding`）。都没有时为 nil。
+    static func cityBounds(boundaries: [XinghuoBoundary], districts: [XinghuoSnapshot.Region]) -> XinghuoBounds? {
+        if let bounds = XinghuoBounds.enclosing(boundaries) { return bounds }
         guard let minLng = districts.map(\.lng).min(), let maxLng = districts.map(\.lng).max(),
               let minLat = districts.map(\.lat).min(), let maxLat = districts.map(\.lat).max() else { return nil }
         return XinghuoBounds(minLng: minLng - cityPadding, maxLng: maxLng + cityPadding,
                              minLat: minLat - cityPadding, maxLat: maxLat + cityPadding)
     }
 
-    /// 柱高按陪跑员数的平方根：一座城 400 人、另一座 4 人时，前者不至于把后者压成看不见的一条。
-    static func height(volunteers: Int, maxVolunteers: Int, maxHeight: CGFloat) -> CGFloat {
-        guard volunteers > 0, maxVolunteers > 0 else { return 0 }
-        let share = (Double(volunteers) / Double(maxVolunteers)).squareRoot()
-        return minimumHeight + (maxHeight - minimumHeight) * CGFloat(min(share, 1))
-    }
-
-    /// 柱脚落在每个区 / 每座城的坐标上（和底图同一个投影）。
-    static func pillars(_ regions: [XinghuoSnapshot.Region], projection: XinghuoMercatorProjection,
-                        maxHeight: CGFloat) -> [XinghuoPillar] {
-        let maxVolunteers = regions.map(\.volunteers).max() ?? 0
-        return regions.map { region in
-            XinghuoPillar(
-                region: region,
-                base: projection.point(for: CLLocationCoordinate2D(latitude: region.lat, longitude: region.lng)),
-                height: height(volunteers: region.volunteers, maxVolunteers: maxVolunteers, maxHeight: maxHeight)
-            )
+    /// 一个边界投到屏幕上：每个环一串点。
+    static func screenRings(_ boundary: XinghuoBoundary, projection: XinghuoMercatorProjection) -> [[CGPoint]] {
+        boundary.rings.map { ring in
+            stride(from: 0, to: ring.count - 1, by: 2).map {
+                projection.point(for: CLLocationCoordinate2D(latitude: ring[$0 + 1], longitude: ring[$0]))
+            }
         }
-        // 远的（屏幕上靠上的）先画，近的压在前面。
-        .sorted { $0.base.y < $1.base.y }
     }
 }

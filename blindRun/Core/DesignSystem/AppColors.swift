@@ -322,10 +322,29 @@ enum AppColors {
         static let runnerGlowTone = Tone(light: 0x2F6BFF, dark: 0x6EA0FF)
         /// 地图上绳子那根线：亮色藏青、暗色浅灰蓝（设计稿 `#1B2A5C` / `#DDE3F5`）。
         static let ropeLineTone = Tone(light: 0x1B2A5C, dark: 0xDDE3F5)
-        /// 点中的柱子、「你在 X」那根柱子：亮色藏青（`Flow.navy`），暗色提亮（藏青压黑底看不见，设计稿 `140,165,255`）。
-        static let pillarSelectedTone = Tone(light: 0x1B2657, dark: 0x8CA5FF)
-        /// 柱顶的名字（设计稿 `TH().txt`）。画在地图层里，对读屏隐藏；同样的名字在卡片里读得到。
-        static let pillarLabelTone = Tone(light: 0x333B4A, dark: 0xE6EAF5)
+        /// 你所在的区 / 点中的区或省的描边、「你在 X」：亮色藏青（`Flow.navy`），暗色提亮（藏青压黑底看不见）。
+        static let highlightTone = Tone(light: 0x1B2657, dark: 0x8CA5FF)
+        /// 区名、省名、区里的人数（设计稿 v3 `--lab`）。画在地图层里，对读屏隐藏；字外面描一圈底色（`Flow.surface` / `Flow.page`）。
+        static let regionLabelTone = Tone(light: 0x5A3410, dark: 0xF3E6D8)
+        /// 没有人的区和省的名字：比 `regionLabelTone` 淡一档，同样描底色。
+        static let emptyLabelTone = Tone(light: 0x5B6478, dark: 0xA9B0C0)
+
+        /// 分档色（设计稿 v3 `--t1`…`--t4`，越深人越多）。亮色从浅到深；暗色反过来从暗到亮，最亮那档在黑底上最显眼。
+        /// 第 0 档（没有人）用 `emptyTierTone`。
+        static let volunteerTierTones = [
+            Tone(light: 0xFBE2CA, dark: 0x4A2F17), Tone(light: 0xF6C290, dark: 0x7A4718),
+            Tone(light: 0xEC9B50, dark: 0xB8661D), Tone(light: 0xDD7417, dark: 0xF08A24),
+        ]
+        static let runnerTierTones = [
+            Tone(light: 0xDDE6FB, dark: 0x1D2A4D), Tone(light: 0xB6C8F6, dark: 0x2A438C),
+            Tone(light: 0x7F9BEC, dark: 0x3F63D1), Tone(light: 0x2B4FD8, dark: 0x6E9BFF),
+        ]
+        static let emptyTierTone = Tone(light: 0xE3E6EC, dark: 0x2A2D34)
+        /// 排行条的渐变两端：第 2 档到第 4 档（设计稿 `--barA` → `--vol`）。
+        static let volunteerBarStart = dynamic(volunteerTierTones[1].light, volunteerTierTones[1].dark)
+        static let volunteerBarEnd = dynamic(volunteerTierTones[3].light, volunteerTierTones[3].dark)
+        static let runnerBarStart = dynamic(runnerTierTones[1].light, runnerTierTones[1].dark)
+        static let runnerBarEnd = dynamic(runnerTierTones[3].light, runnerTierTones[3].dark)
     }
 }
 

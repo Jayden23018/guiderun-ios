@@ -2,7 +2,7 @@ import Combine
 import CoreLocation
 import Foundation
 
-/// 星火页的状态：一份快照、当前范围、点中的那根柱子。请求与状态判定都在这里，视图只画。
+/// 星火页的状态：一份快照、当前范围、看陪跑员还是跑者、点中的区或省、区界和省界。请求与状态判定都在这里，视图只画。
 @MainActor
 final class XinghuoViewModel: ObservableObject {
     enum Phase: Equatable {
@@ -39,8 +39,16 @@ final class XinghuoViewModel: ObservableObject {
 
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var scope: XinghuoScope = .nearby
-    /// 本市 / 全国范围里点中的区或城市。切范围、点空白处时清掉。
-    @Published private(set) var selected: XinghuoSnapshot.Region?
+    /// 地图和排行看哪一种人（右上角两个胶囊）。三个范围共用，切范围不重置。
+    @Published private(set) var metric: XinghuoMetric = .volunteers
+    /// 本市范围点中的区、全国范围点中的省（省是编码前两位）。切范围、点空白处时清掉。
+    @Published private(set) var selected: String?
+    /// 本市各区、全国各省的边界（高德，`XinghuoBoundaryService`）。查到一个多一个，地图逐个上色。
+    @Published private(set) var cityBoundaries: [XinghuoBoundary] = []
+    @Published private(set) var provinceBoundaries: [XinghuoBoundary] = []
+    /// `cityBoundaries` 属于哪座城市：快照换了城市（人走到别的城市）要重查。
+    private var cityBoundaryCode: String?
+    private var isLoadingProvinces = false
 
     private var loadedAt: Date?
     /// 每次请求加一。回来的响应不是最新那次就丢掉：进页面时先发了不带坐标的一次，定位到了又发一次，
@@ -78,7 +86,7 @@ final class XinghuoViewModel: ObservableObject {
             guard request == latestRequest else { return }
             phase = .loaded(snapshot, origin: origin)
             loadedAt = now
-            if let selected, !regions(in: scope).contains(selected) { self.selected = nil }
+            if let selected, !areaCodes(in: scope).contains(selected) { self.selected = nil }
         } catch {
             // 切走 tab 时 `.task` 被取消 —— 那不是加载失败，别把「加载失败」留在屏幕上。
             guard !Task.isCancelled, request == latestRequest else { return }
@@ -94,18 +102,55 @@ final class XinghuoViewModel: ObservableObject {
         selected = nil
     }
 
-    /// `nil` = 点在空白处，回到全市 / 全国。附近范围没有柱子可点。
-    func select(region: XinghuoSnapshot.Region?) {
-        guard scope != .nearby else { return }
-        selected = region
+    func select(metric: XinghuoMetric) {
+        self.metric = metric
     }
 
-    func regions(in scope: XinghuoScope) -> [XinghuoSnapshot.Region] {
+    /// `nil` = 点在空白处，回到全市 / 全国。附近范围没有区可点。
+    func select(adcode: String?) {
+        guard scope != .nearby else { return }
+        selected = adcode
+    }
+
+    /// 地图上能点中的编码：本市是区界的编码，全国是省份编码（两位）。
+    private func areaCodes(in scope: XinghuoScope) -> [String] {
         switch scope {
         case .nearby: return []
-        case .city: return snapshot?.city?.districts ?? []
-        case .nation: return snapshot?.nation.cities ?? []
+        case .city: return cityBoundaries.map(\.adcode) + (snapshot?.city?.districts.map(\.adcode) ?? [])
+        case .nation: return provinceBoundaries.map { XinghuoChoropleth.provinceCode($0.adcode) }
+            + XinghuoChoropleth.provinces(snapshot?.nation.cities ?? []).map(\.adcode)
         }
+    }
+
+    // MARK: - 区界和省界
+
+    /// 查本市区界（换了城市才重查）和全国省界（只查一次）。查不到（没有高德 key、没网）就不上色，卡片和排行照常。
+    func loadBoundaries(using provider: any XinghuoBoundaryProviding) async {
+        if let code = snapshot?.city?.adcode, code != cityBoundaryCode {
+            cityBoundaryCode = code
+            cityBoundaries = []
+            do {
+                let found = try await provider.districts(ofCity: code) { [weak self] partial in
+                    guard self?.cityBoundaryCode == code else { return }
+                    self?.cityBoundaries = partial
+                }
+                if cityBoundaryCode == code { cityBoundaries = found }
+            } catch {
+                // 下次进页面再试。
+                if cityBoundaryCode == code { cityBoundaryCode = nil }
+            }
+        }
+        guard provinceBoundaries.isEmpty, !isLoadingProvinces, snapshot != nil else { return }
+        isLoadingProvinces = true
+        defer { isLoadingProvinces = false }
+        if let found = try? await provider.provinces(onProgress: { [weak self] partial in self?.provinceBoundaries = partial }) {
+            provinceBoundaries = found
+        }
+    }
+
+    /// 你所在的区：请求坐标落在哪个区界里。没定位、区界还没查到时为 nil。
+    var mineDistrict: XinghuoPlace? {
+        XinghuoChoropleth.district(containing: origin, in: cityBoundaries).map { XinghuoPlace(adcode: $0.adcode, name: $0.name) }
     }
 
     // MARK: - 文案
@@ -137,9 +182,10 @@ final class XinghuoViewModel: ObservableObject {
             guard let nearby = snapshot.nearby, let origin else { return nil }
             return XinghuoCopy.nearbyCard(snapshot, nearby: nearby, role: role, origin: origin)
         case .city:
-            return XinghuoCopy.cityCard(snapshot, selected: selected, hasLocation: origin != nil)
+            return XinghuoCopy.cityCard(snapshot, metric: metric, mine: mineDistrict, selected: selected,
+                                        districtCount: cityBoundaries.isEmpty ? nil : cityBoundaries.count, hasLocation: origin != nil)
         case .nation:
-            return XinghuoCopy.nationCard(snapshot, selected: selected)
+            return XinghuoCopy.nationCard(snapshot, metric: metric, selected: selected)
         }
     }
 
@@ -154,9 +200,9 @@ final class XinghuoViewModel: ObservableObject {
             guard let nearby = snapshot.nearby, let origin else { return "" }
             return XinghuoCopy.nearbySummary(snapshot, nearby: nearby, role: role, origin: origin)
         case .city:
-            return XinghuoCopy.citySummary(snapshot, hasLocation: origin != nil)
+            return XinghuoCopy.citySummary(snapshot, metric: metric, mine: mineDistrict, hasLocation: origin != nil)
         case .nation:
-            return XinghuoCopy.nationSummary(snapshot)
+            return XinghuoCopy.nationSummary(snapshot, metric: metric)
         }
     }
 

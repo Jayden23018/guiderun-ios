@@ -1,0 +1,220 @@
+import AMapSearchKit
+import Foundation
+import os
+
+/// 星火页「本市」「全国」要上色的区界和省界。
+///
+/// 🔒 **边界只能来自高德**（`AMapDistrictSearchRequest`，负责人 2026-11-30）。设计稿用的阿里云 DataV 边界数据不能进 App，
+/// 自带国界数据有审图问题；国界本身由高德底图画（底图带审图号）。
+///
+/// 查到后存本机（`Caches`），之后不再查：行政区划一年难得变一次。存档文件名带版本号，改了抽稀参数就换版本。
+///
+/// 配额（高德计费页，2026-11-30 查）：个人认证开发者行政区划查询 QPS 3、月 15 万次。首次进页面查约 45 次（全国 35 + 本市约 10），
+/// 之后读存档不再查。查询间隔 0.35 秒，低于 QPS 3。
+@MainActor
+protocol XinghuoBoundaryProviding: AnyObject {
+    /// 一座城市下面各区县的边界。`cityAdcode` 是快照里的城市编码（直辖市是 `110000` 这种）。
+    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary]
+    /// 34 个省级行政区的边界。一个个查，每查到一个回调一次，地图上的省份逐个出现。
+    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary]
+}
+
+enum XinghuoBoundaryError: Error, Equatable {
+    /// 没有高德 key（UI 测试构建、Mock）或用户还没同意隐私协议：边界不画，卡片照常。
+    case searchUnavailable
+    case notFound(String)
+    case failed(String)
+}
+
+@MainActor
+final class XinghuoBoundaryService: NSObject, XinghuoBoundaryProviding {
+    static let shared = XinghuoBoundaryService()
+
+    /// 抽稀容差（度）。本市一档屏幕上 1pt 约 150–250 米，0.0008°（约 90 米）看不出差别；
+    /// 全国一档 1pt 约 15 公里，0.03°（约 3 公里）同样看不出。几万个点抽到几千个，`Canvas` 每帧画得动。
+    static let cityTolerance = 0.0008
+    static let nationTolerance = 0.03
+    /// 两次查询之间至少隔这么久（秒）：高德行政区查询按 key 限 QPS，34 个省连着发会被拒。
+    static let requestSpacing: TimeInterval = 0.35
+    /// 存档版本。改了抽稀容差、解析规则就加一，旧存档自动作废。
+    static let cacheVersion = 1
+
+    private static let logger = Logger(subsystem: "com.culiu-tech.blindrun", category: "xinghuo-boundary")
+
+    private var search: AMapSearchAPI?
+    private var pending: CheckedContinuation<[DistrictInfo], Error>?
+    /// 有一个查询占着高德（从等间隔到回调）。检查和置位之间没有挂起点，两个调用者不会同时拿到。
+    private var isBusy = false
+    private var memory: [String: [XinghuoBoundary]] = [:]
+    private var inFlight: [String: Task<[XinghuoBoundary], Error>] = [:]
+    private var lastRequestAt = Date.distantPast
+
+    /// 从高德结果里抄出来的部分。`AMapDistrict` 不是 `Sendable`，在代理回调里就地抄成值类型再回主线程。
+    struct DistrictInfo: Sendable {
+        let adcode: String
+        let name: String
+        let level: String
+        let centerLat: Double
+        let centerLng: Double
+        let polylines: [String]
+        let children: [DistrictInfo]
+    }
+
+    deinit {
+        search?.delegate = nil
+    }
+
+    func districts(ofCity cityAdcode: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
+        try await cached("city-\(cityAdcode)", onProgress: onProgress) { [unowned self] progress in
+            // 先查下级列表（不带边界）；直辖市下面先是「北京城区」这一级市，再往下一层才是区。
+            guard let city = try await query(cityAdcode, subdistrict: 1, withBoundary: false).first else { return [] }
+            var children = city.children
+            if !children.isEmpty, children.allSatisfy({ $0.level == "city" }) {
+                var flattened: [DistrictInfo] = []
+                for child in children {
+                    flattened += try await query(child.adcode, subdistrict: 1, withBoundary: false).first?.children ?? []
+                }
+                children = flattened
+            }
+            // 东莞、中山这类不设区的城市，下一级直接是街道（高德不给街道边界，街道的编码就是城市自己的）：整座城市当一块。
+            let districts = children.filter { $0.level == "district" }
+            return try await boundaries(of: districts.isEmpty ? [city] : districts, tolerance: Self.cityTolerance, progress: progress)
+        }
+    }
+
+    func provinces(onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
+        try await cached("nation", onProgress: onProgress) { [unowned self] progress in
+            let provinces = try await query("100000", subdistrict: 1, withBoundary: false).first?.children ?? []
+            return try await boundaries(of: provinces, tolerance: Self.nationTolerance, progress: progress)
+        }
+    }
+
+    // MARK: - 存档
+
+    /// 先看内存，再看本机存档，都没有才去查；同一个键同时只查一次（来回切范围不会发两遍）。
+    private func cached(_ key: String, onProgress: @MainActor @escaping ([XinghuoBoundary]) -> Void,
+                        fetch: @MainActor @escaping (@MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary])
+        async throws -> [XinghuoBoundary] {
+        if let hit = memory[key] { return hit }
+        if let stored = Self.load(key) {
+            memory[key] = stored
+            return stored
+        }
+        if let running = inFlight[key] { return try await running.value }
+        let task = Task { @MainActor in try await fetch(onProgress) }
+        inFlight[key] = task
+        defer { inFlight[key] = nil }
+        let result = try await task.value
+        memory[key] = result
+        Self.save(result, key: key)
+        return result
+    }
+
+    private static func fileURL(_ key: String) -> URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("xinghuo-boundary-v\(cacheVersion)-\(key).json")
+    }
+
+    private static func load(_ key: String) -> [XinghuoBoundary]? {
+        guard let url = fileURL(key), let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode([XinghuoBoundary].self, from: data)
+    }
+
+    private static func save(_ boundaries: [XinghuoBoundary], key: String) {
+        guard !boundaries.isEmpty, let url = fileURL(key), let data = try? JSONEncoder().encode(boundaries) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    // MARK: - 查询
+
+    /// 每个区 / 省单独查一次边界：高德带边界查询只返回被查的那一个的边界，不返回下级的。
+    private func boundaries(of districts: [DistrictInfo], tolerance: Double,
+                            progress: @MainActor @escaping ([XinghuoBoundary]) -> Void) async throws -> [XinghuoBoundary] {
+        var result: [XinghuoBoundary] = []
+        let started = Date()
+        var rawPoints = 0
+        for district in districts {
+            let found: DistrictInfo
+            do {
+                guard let first = try await query(district.adcode, subdistrict: 0, withBoundary: true).first else { continue }
+                found = first
+            } catch XinghuoBoundaryError.notFound {
+                // 个别区查不到边界（新设的区之类）：这个区不上色，别的照画。网络失败等其他错误往外抛，半截结果不进存档。
+                continue
+            }
+            rawPoints += found.polylines.reduce(0) { $0 + $1.filter { $0 == ";" }.count + 1 }
+            let rings = XinghuoBoundary.rings(fromAMap: found.polylines, tolerance: tolerance)
+            guard !rings.isEmpty else { continue }
+            result.append(XinghuoBoundary(adcode: district.adcode, name: district.name,
+                                          centerLat: district.centerLat, centerLng: district.centerLng, rings: rings))
+            progress(result)
+        }
+        let kept = result.reduce(0) { $0 + $1.rings.reduce(0) { $0 + $1.count / 2 } }
+        // 真机补测时在「控制台」按 xinghuo-boundary 过滤，读这一行：查询次数、总耗时、抽稀前后点数。
+        Self.logger.info("boundaries: \(districts.count, privacy: .public) queries, \(Date().timeIntervalSince(started), privacy: .public)s, points \(rawPoints, privacy: .public) -> \(kept, privacy: .public)")
+        return result
+    }
+
+    private func query(_ keywords: String, subdistrict: Int, withBoundary: Bool) async throws -> [DistrictInfo] {
+        if !AMapManager.isConfigured { AMapManager.configure() }
+        guard AMapManager.isConfigured, AMapManager.isPrivacyAgreed else { throw XinghuoBoundaryError.searchUnavailable }
+        if search == nil {
+            search = AMapSearchAPI()
+            search?.delegate = self
+        }
+        guard let search else { throw XinghuoBoundaryError.searchUnavailable }
+        // 一次只发一个（见下）：本市和全国同时在查时，后来的等前一个回来。
+        // `isBusy` 在退出等待后立刻置位（中间没有 await），所以不会有两个调用者同时过了这道门、后一个把前一个的续体盖掉。
+        // ponytail: 轮询等待，够用；查询多起来再换成排队的 actor。
+        while isBusy { try await Task.sleep(nanoseconds: 50_000_000) }
+        isBusy = true
+        defer { isBusy = false }
+        let wait = Self.requestSpacing - Date().timeIntervalSince(lastRequestAt)
+        if wait > 0 { try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+        lastRequestAt = Date()
+
+        let request = AMapDistrictSearchRequest()
+        request.keywords = keywords
+        request.subdistrict = subdistrict
+        request.requireExtension = withBoundary
+        // 一次只发一个：代理回调不带我们自己的标识，同时只有一个在等就不会对错号。
+        return try await withCheckedThrowingContinuation { continuation in
+            pending = continuation
+            search.aMapDistrictSearch(request)
+        }
+    }
+
+    private func finish(_ result: Result<[DistrictInfo], Error>) {
+        pending?.resume(with: result)
+        pending = nil
+    }
+
+    nonisolated private static func info(_ district: AMapDistrict) -> DistrictInfo {
+        DistrictInfo(
+            adcode: district.adcode ?? "",
+            name: district.name ?? "",
+            level: district.level ?? "",
+            centerLat: Double(district.center?.latitude ?? 0),
+            centerLng: Double(district.center?.longitude ?? 0),
+            polylines: district.polylines ?? [],
+            children: (district.districts ?? []).map(info)
+        )
+    }
+}
+
+extension XinghuoBoundaryService: AMapSearchDelegate {
+    nonisolated func onDistrictSearchDone(_ request: AMapDistrictSearchRequest!, response: AMapDistrictSearchResponse!) {
+        let districts = (response?.districts ?? []).map(Self.info)
+        let keywords = request?.keywords ?? ""
+        Task { @MainActor in
+            self.finish(districts.isEmpty ? .failure(XinghuoBoundaryError.notFound(keywords)) : .success(districts))
+        }
+    }
+
+    nonisolated func aMapSearchRequest(_ request: Any!, didFailWithError error: Error!) {
+        let message = (error as NSError?)?.localizedDescription ?? ""
+        Task { @MainActor in
+            self.finish(.failure(XinghuoBoundaryError.failed(message)))
+        }
+    }
+}
