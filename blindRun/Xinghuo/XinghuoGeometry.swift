@@ -245,8 +245,8 @@ struct XinghuoCamera: Equatable {
 enum XinghuoRegionLayout {
     /// 全国那一档的取景范围：东经 73°–135°、北纬 18°–53°。
     static let nationBounds = XinghuoBounds(minLng: 73, maxLng: 135, minLat: 18, maxLat: 53)
-    /// 以你为中心装下整座城市时，最多比「整座城市刚好放满」小这么多级；再小就让远处的区出画（调度会话定的值）。
-    static let maxZoomOutForCentering = 0.6
+    /// 你所在的区放在正中时，比「这个区刚好放满」再缩小这么多级：小 1 级就是这个区占可见区域的一半，四周露出邻区。
+    static let districtZoomOut = 1.0
     /// 区界还没查完时，以你为中心先看这一级（约 40 公里宽；深圳东西约 80 公里）。查完再换成按区界算的初始镜头。
     static let pendingCityZoom = 10.5
     /// 区界还没查完时，拖动的范围：你周围这么多度（约 40 公里）。
@@ -275,21 +275,19 @@ enum XinghuoRegionLayout {
         return CGRect(x: horizontalInset, y: top, width: max(size.width - 2 * horizontalInset, 1), height: max(bottom - top, 1))
     }
 
-    /// 本市的初始镜头。`cityBounds` 只认查完了的区界（不认接口的区列表：契约里它只列有人的区，按它取景会把镜头收紧到那几个区）。
-    /// - 有你的坐标：以你为中心，缩放取「整座城市都装得下」的那一级，但不比「整座城市刚好放满」小超过 `maxZoomOutForCentering`；
-    /// - 没有你的坐标：整座城市居中放满；
+    /// 本市的初始镜头（负责人 2026-11-30：进这一页时把自己所在的区放在最中间）。
+    /// `cityBounds` 只认查完了的区界（不认接口的区列表：契约里它只列有人的区，按它取景会把镜头收紧到那几个区）。
+    /// - 知道你在哪个区（`district` 是这个区里你站的那一块的外接框，`XinghuoBoundary.blockBounds`）：这个区在可见区域正中，占一半（`districtZoomOut`），
+    ///   但不比「整座城市刚好放满」更小（不设区的城市、区和城市差不多大时就是整座城市）；
+    /// - 不知道（没定位、你不在这座城市的任何一个区里）：整座城市居中放满；
     /// - 区界还没查完：以你为中心，先看 `pendingCityZoom`。
-    static func cityCamera(cityBounds: XinghuoBounds?, origin: CLLocationCoordinate2D?, in visible: CGRect) -> XinghuoCamera? {
+    static func cityCamera(cityBounds: XinghuoBounds?, district: XinghuoBounds?, origin: CLLocationCoordinate2D?,
+                           in visible: CGRect) -> XinghuoCamera? {
         guard let cityBounds else { return origin.map { XinghuoCamera(center: $0, zoom: pendingCityZoom) } }
-        let fit = XinghuoMercatorProjection.fitting(cityBounds, in: visible)
-        guard let origin else { return XinghuoCamera(center: fit.center, zoom: fit.zoomLevel) }
-        let me = XinghuoMercatorProjection.world(origin)
-        let topLeft = XinghuoMercatorProjection.world(CLLocationCoordinate2D(latitude: cityBounds.maxLat, longitude: cityBounds.minLng))
-        let bottomRight = XinghuoMercatorProjection.world(CLLocationCoordinate2D(latitude: cityBounds.minLat, longitude: cityBounds.maxLng))
-        let halfWidth = max(me.x - topLeft.x, bottomRight.x - me.x, 1e-9)
-        let halfHeight = max(me.y - topLeft.y, bottomRight.y - me.y, 1e-9)
-        let centered = log2(min(Double(visible.width) / 2 / halfWidth, Double(visible.height) / 2 / halfHeight) / 256)
-        return XinghuoCamera(center: origin, zoom: max((centered * 10).rounded(.down) / 10, fit.zoomLevel - maxZoomOutForCentering))
+        let city = XinghuoMercatorProjection.fitting(cityBounds, in: visible)
+        guard let district else { return XinghuoCamera(center: city.center, zoom: city.zoomLevel) }
+        let fit = XinghuoMercatorProjection.fitting(district, in: visible)
+        return XinghuoCamera(center: fit.center, zoom: max(fit.zoomLevel - districtZoomOut, city.zoomLevel))
     }
 
     /// 本市的边界：中心不出这座城市（区界的外接框；还没查完时是你周围 `pendingCitySpan`）。
@@ -298,14 +296,15 @@ enum XinghuoRegionLayout {
                                    maxLng: initial.center.longitude + pendingCitySpan / 2,
                                    minLat: initial.center.latitude - pendingCitySpan / 2,
                                    maxLat: initial.center.latitude + pendingCitySpan / 2)
-        // 你站在区界外接框外（海边、城市边上）时也把你圈进来：初始镜头本身在边界里，一碰不会跳。
+        // 区界还没查完时你可能站在外接框外（海边、城市边上），也把初始镜头的中心圈进来：一碰不会跳。
         let bounds = cityBounds.map {
             XinghuoBounds(minLng: min($0.minLng, initial.center.longitude), maxLng: max($0.maxLng, initial.center.longitude),
                           minLat: min($0.minLat, initial.center.latitude), maxLat: max($0.maxLat, initial.center.latitude))
         } ?? around
         let fit = cityBounds.map { XinghuoMercatorProjection.fitting($0, in: visible).zoomLevel } ?? initial.zoom
         let lowest = min(initial.zoom, fit) - zoomOutAllowance
-        return XinghuoCamera.Limits(bounds: bounds, zoom: lowest...(fit + cityZoomInAllowance))
+        // 城市很大、你所在的区很小时（重庆的渝中区），初始镜头比「放满再放大 4 级」还大：上限跟到初始镜头，一碰不会跳。
+        return XinghuoCamera.Limits(bounds: bounds, zoom: lowest...max(fit + cityZoomInAllowance, initial.zoom))
     }
 
     /// 全国的初始镜头：整个中国在可见区域里居中放满，不以你为中心。

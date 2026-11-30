@@ -89,7 +89,7 @@ final class XinghuoCameraTests: XCTestCase {
     /// 区界还没查完时，取景不能按接口的区列表收紧：旧代码按宝安、南山两个代表点外扩 0.025° 取景，只看得见约 11 公里，
     /// 别的区全在画外（真机上「只有宝安和南山有框」）。现在以你为中心先看约 40 公里。
     func testCityCameraIsNotFramedOnTheAPIDistrictListWhileBoundariesLoad() throws {
-        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: nil, origin: nanshan, in: visible))
+        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: nil, district: nil, origin: nanshan, in: visible))
         assertSamePlace(camera.center, nanshan)
         let widthKm = Double(visible.width) * XinghuoNearbyProjection.metersPerPoint(zoomLevel: camera.zoom, latitude: nanshan.latitude) / 1000
         XCTAssertGreaterThanOrEqual(widthKm, 30, "区界没查完时视野只有 \(widthKm) 公里")
@@ -162,53 +162,73 @@ final class XinghuoCameraTests: XCTestCase {
         XCTAssertEqual(rect.maxY, size.height * 0.61, accuracy: 0.001)
     }
 
-    /// 你站在区界外接框外（海边）：拖动边界把你圈进来，初始镜头本身不被夹走，一碰不会跳。
-    func testCityLimitsIncludeYouWhenYouStandOutsideTheOutlines() throws {
+    // MARK: - 本市取景：你所在的区放在最中间（负责人 2026-11-30）
+
+    /// 3×3 方格里最西南那个区（经度 113.7–114.0，纬度 22.4–22.55）。
+    private var southWest: XinghuoBounds { XinghuoBounds(minLng: 113.7, maxLng: 114.0, minLat: 22.4, maxLat: 22.55) }
+
+    /// 你所在的区在可见区域正中，占一半：宽和高都不超过可见区域的一半，卡得紧的那一边不小于一半的 90%（缩放向下取到 0.1 级，约 7%）。
+    /// 旧规则以你的坐标为中心、缩到装下全城，这个区只占约三分之一还偏在一角。
+    func testCityCameraPutsYourDistrictInTheMiddleAtHalfTheVisibleArea() throws {
+        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, district: southWest, origin: nanshan, in: visible))
+        let projection = camera.projection(in: visible)
+        let topLeft = projection.point(for: CLLocationCoordinate2D(latitude: southWest.maxLat, longitude: southWest.minLng))
+        let bottomRight = projection.point(for: CLLocationCoordinate2D(latitude: southWest.minLat, longitude: southWest.maxLng))
+        XCTAssertEqual((topLeft.x + bottomRight.x) / 2, visible.midX, accuracy: 0.01)
+        XCTAssertEqual((topLeft.y + bottomRight.y) / 2, visible.midY, accuracy: 0.01)
+        let widthShare = (bottomRight.x - topLeft.x) / visible.width
+        let heightShare = (bottomRight.y - topLeft.y) / visible.height
+        XCTAssertLessThanOrEqual(max(widthShare, heightShare), 0.5 + 1e-6)
+        XCTAssertGreaterThan(max(widthShare, heightShare), 0.45, "这个区只占可见区域的 \(max(widthShare, heightShare))")
+    }
+
+    /// 区和城市一样大（不设区的城市）：不比「整座城市刚好放满」更小，就是整座城市居中放满。
+    func testCityCameraNeverZoomsOutBeyondTheWholeCity() throws {
+        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, district: cityBounds, origin: nanshan, in: visible))
+        let fit = XinghuoMercatorProjection.fitting(cityBounds, in: visible)
+        XCTAssertEqual(camera.zoom, fit.zoomLevel)
+        assertSamePlace(camera.center, fit.center)
+    }
+
+    /// 区带着离岛：取景按你站的那一块，不按整个区（南山区带着内伶仃岛，按整个区取景中心会落到海上）。
+    func testBlockBoundsFollowTheBlockYouStandIn() throws {
+        let mainland = [113.9, 22.5, 114.0, 22.5, 114.0, 22.6, 113.9, 22.6]
+        let island = [113.70, 22.40, 113.72, 22.40, 113.72, 22.42, 113.70, 22.42]
+        let district = XinghuoBoundary(adcode: "440305", name: "南山区", centerLat: 22.55, centerLng: 113.95, rings: [island, mainland])
+        let onMainland = try XCTUnwrap(district.blockBounds(containing: CLLocationCoordinate2D(latitude: 22.55, longitude: 113.95)))
+        XCTAssertEqual(onMainland, XinghuoBounds(minLng: 113.9, maxLng: 114.0, minLat: 22.5, maxLat: 22.6))
+        // 你在岛上：按岛取景。
+        let onIsland = try XCTUnwrap(district.blockBounds(containing: CLLocationCoordinate2D(latitude: 22.41, longitude: 113.71)))
+        XCTAssertEqual(onIsland, XinghuoBounds(minLng: 113.70, maxLng: 113.72, minLat: 22.40, maxLat: 22.42))
+        // 不知道你在哪一块：取最大的。
+        XCTAssertEqual(district.blockBounds(containing: nil), onMainland)
+        // 名字也跟着你站的那一块：你在岛上时不写到大陆那块上（那里可能在画外）。
+        let label = district.labelCoordinate(near: CLLocationCoordinate2D(latitude: 22.41, longitude: 113.71))
+        XCTAssertEqual(label.longitude, 113.71, accuracy: 1e-6)
+        XCTAssertEqual(label.latitude, 22.41, accuracy: 1e-6)
+        XCTAssertEqual(district.labelCoordinate.longitude, 113.95, accuracy: 1e-6)
+    }
+
+    /// 你不在这座城市的任何一个区里（海上、定位漂到邻市）：整座城市居中放满，不以你的坐标为中心。
+    func testCityCameraFitsTheWholeCityWhenYouAreInNoDistrict() throws {
         let offshore = CLLocationCoordinate2D(latitude: 22.35, longitude: 113.65)
-        let initial = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, origin: offshore, in: visible))
-        let limits = XinghuoRegionLayout.cityLimits(cityBounds: cityBounds, initial: initial, in: visible)
-        XCTAssertEqual(initial.clamped(to: limits), initial)
+        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, district: nil, origin: offshore, in: visible))
+        let fit = XinghuoMercatorProjection.fitting(cityBounds, in: visible)
+        XCTAssertEqual(camera.zoom, fit.zoomLevel)
+        assertSamePlace(camera.center, fit.center)
     }
 
-    /// 你在城市中部：以你为中心，整座城市都装进可见区域。
-    func testCityCameraCentersOnYouAndFitsTheWholeCity() throws {
-        let middle = CLLocationCoordinate2D(latitude: 22.62, longitude: 114.12)
-        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, origin: middle, in: visible))
-        assertSamePlace(camera.center, middle)
-        let projection = camera.projection(in: visible)
-        let me = projection.point(for: middle)
-        XCTAssertEqual(me.x, visible.midX, accuracy: 0.01)
-        XCTAssertEqual(me.y, visible.midY, accuracy: 0.01)
-        for point in Self.cityGrid.flatMap({ XinghuoRegionLayout.screenRings($0, projection: projection).joined() }) {
-            XCTAssertTrue(visible.insetBy(dx: -0.5, dy: -0.5).contains(point), "区界点出画：\(point)")
-        }
-    }
-
-    /// 南北长的城市：缩放由高度决定，以你为中心时最北、最南两头都还在可见区域里，离你远的那一头正好贴边。
-    func testTallCityIsLimitedByTheVisibleHeight() throws {
-        let tall = XinghuoBounds(minLng: 113.9, maxLng: 114.0, minLat: 22.0, maxLat: 23.0)
-        let middle = CLLocationCoordinate2D(latitude: 22.6, longitude: 113.95)
-        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: tall, origin: middle, in: visible))
-        let projection = camera.projection(in: visible)
-        let north = projection.point(for: CLLocationCoordinate2D(latitude: tall.maxLat, longitude: 113.95))
-        let south = projection.point(for: CLLocationCoordinate2D(latitude: tall.minLat, longitude: 113.95))
-        XCTAssertGreaterThanOrEqual(north.y, visible.minY - 0.5)
-        XCTAssertLessThanOrEqual(south.y, visible.maxY + 0.5)
-        // 离你远的那一头（南端，0.6° 对北端 0.4°）贴边；缩放向下取到 0.1 级，余量不超过约 7%。
-        XCTAssertLessThan(visible.maxY - south.y, visible.height * 0.08, "高度那一支没起作用：南端离下边 \(visible.maxY - south.y)")
-    }
-
-    /// 你在城市一角：以你为中心装下整座城市要缩得太小，就停在「刚好放满」再小 0.6 级，远处的区出画，你仍在正中。
-    func testCityCameraZoomsOutAtMostSixTenthsBeyondTheFit() throws {
-        let corner = CLLocationCoordinate2D(latitude: 22.41, longitude: 113.71)
-        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, origin: corner, in: visible))
-        let fit = XinghuoMercatorProjection.fitting(cityBounds, in: visible).zoomLevel
-        assertSamePlace(camera.center, corner)
-        XCTAssertEqual(camera.zoom, fit - XinghuoRegionLayout.maxZoomOutForCentering, accuracy: 1e-9)
+    /// 区界查完后，视图模型给出你所在区的范围；没查完时不给（查到一半时你所在的区可能还没到，镜头会先对到别处）。
+    func testViewModelReportsYourDistrictOnlyAfterBoundariesFinish() async {
+        let model = XinghuoViewModel()
+        await model.load(using: FixedSnapshotService(snapshot: .sampleFewPlaces(around: nanshan)), origin: nanshan)
+        XCTAssertNil(model.mineDistrictBounds)
+        await model.loadBoundaries(using: RecordingBoundaryProvider(districts: Self.cityGrid, complete: true))
+        XCTAssertEqual(model.mineDistrictBounds, southWest)
     }
 
     func testCityCameraWithoutLocationFitsTheWholeCity() throws {
-        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, origin: nil, in: visible))
+        let camera = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, district: nil, origin: nil, in: visible))
         let fit = XinghuoMercatorProjection.fitting(cityBounds, in: visible)
         XCTAssertEqual(camera.zoom, fit.zoomLevel)
         assertSamePlace(camera.center, fit.center)
@@ -281,14 +301,21 @@ final class XinghuoCameraTests: XCTestCase {
         XCTAssertTrue(limits.zoom.contains(initial.zoom))
     }
 
-    /// 本市的缩放下限不高于初始镜头：刚打开时的画面本身在范围里，不会一碰就跳。
+    /// 初始镜头本身在拖动和缩放的范围里，不会一碰就跳：你所在的区居中时、区界没查完以你为中心时（你可能站在海边、外接框外），
+    /// 还有城市很大而区很小时（初始镜头比「整座城市放满再放大 4 级」还大）。
     func testCityLimitsContainTheInitialCamera() throws {
         let corner = CLLocationCoordinate2D(latitude: 22.41, longitude: 113.71)
-        let initial = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, origin: corner, in: visible))
+        let initial = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, district: southWest, origin: corner, in: visible))
         let limits = XinghuoRegionLayout.cityLimits(cityBounds: cityBounds, initial: initial, in: visible)
         XCTAssertEqual(initial.clamped(to: limits), initial)
-        let pending = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: nil, origin: corner, in: visible))
+        let offshore = CLLocationCoordinate2D(latitude: 22.35, longitude: 113.65)
+        let pending = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: nil, district: nil, origin: offshore, in: visible))
         XCTAssertEqual(pending.clamped(to: XinghuoRegionLayout.cityLimits(cityBounds: nil, initial: pending, in: visible)), pending)
+        let tiny = XinghuoBounds(minLng: 114.0, maxLng: 114.005, minLat: 22.6, maxLat: 22.605)
+        let deep = try XCTUnwrap(XinghuoRegionLayout.cityCamera(cityBounds: cityBounds, district: tiny, origin: corner, in: visible))
+        let fit = XinghuoMercatorProjection.fitting(cityBounds, in: visible).zoomLevel
+        XCTAssertGreaterThan(deep.zoom, fit + XinghuoRegionLayout.cityZoomInAllowance)
+        XCTAssertEqual(deep.clamped(to: XinghuoRegionLayout.cityLimits(cityBounds: cityBounds, initial: deep, in: visible)), deep)
     }
 
     /// 飞回原位：起点是拖到的镜头，终点正好是初始镜头。

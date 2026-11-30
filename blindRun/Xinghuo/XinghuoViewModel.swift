@@ -201,6 +201,12 @@ final class XinghuoViewModel: ObservableObject {
         XinghuoChoropleth.district(containing: origin, in: cityBoundaries).map { XinghuoPlace(adcode: $0.adcode, name: $0.name) }
     }
 
+    /// 你所在的区里你站的那一块的范围，本市取景用。区界还没查完时为 nil：查到一半时你所在的区可能还没到。
+    var mineDistrictBounds: XinghuoBounds? {
+        guard cityExtent != nil else { return nil }
+        return XinghuoChoropleth.district(containing: origin, in: cityBoundaries)?.blockBounds(containing: origin)
+    }
+
     // MARK: - 文案
 
     /// 提示块。加载中 / 失败 / 没网三个范围都挡；没定位只挡附近（本市由卡片说明要定位，全国照常）。

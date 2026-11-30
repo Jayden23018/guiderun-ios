@@ -67,4 +67,19 @@ final class XinghuoLabelLayoutTests: XCTestCase {
         XCTAssertNil(middle.namePoint)
         XCTAssertNotNil(middle.countPoint)
     }
+
+    /// 你所在的区放在正中后，邻区的重心可能落在可见区域外（标题、范围切换底下）：那里不写字。挪半行能回到可见区域里的照写。
+    func testLabelsStayInsideTheVisibleArea() {
+        let visible = CGRect(x: 16, y: 200, width: 361, height: 300)
+        let placed = XinghuoLabelLayout.place([
+            item("guangming", 3, at: CGPoint(x: 150, y: 180)),
+            item("baoan", 12, at: CGPoint(x: 120, y: 212)),
+            item("futian", 16, at: CGPoint(x: 250, y: 350)),
+        ], avoiding: nil, within: visible)
+        XCTAssertFalse(placed.contains { $0.code == "guangming" }, "光明的字写到了可见区域上面")
+        XCTAssertEqual(Set(placed.map(\.code)), ["baoan", "futian"])
+        for label in placed {
+            XCTAssertTrue(visible.contains(label.frame), "\(label.code) 的字出了可见区域：\(label.frame)")
+        }
+    }
 }

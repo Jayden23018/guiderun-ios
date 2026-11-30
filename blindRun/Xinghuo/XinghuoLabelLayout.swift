@@ -27,7 +27,8 @@ enum XinghuoLabelLayout {
 
     /// 人数从多到少占位（你所在的、点中的排最前），挤不下就依次试：只写人数、往上挪半行、往下挪半行，都不行才省掉。
     /// 你所在的区的字压到「你」的点时挪到点的旁边，挑挡住人多的邻区最少的那一边（上、右、左、下）。
-    static func place(_ items: [Item], avoiding avoid: CGRect?) -> [Placed] {
+    /// `within` 是地图的可见区域（标题和卡片之间）：字要整个落在里面，不然会写到标题、范围切换或图例底下。你所在的、点中的不受这条限制。
+    static func place(_ items: [Item], avoiding avoid: CGRect?, within: CGRect? = nil) -> [Placed] {
         let ordered = items.sorted { lhs, rhs in lhs.isForced != rhs.isForced ? lhs.isForced : lhs.count > rhs.count }
         // 其余各区字的理想位置：挑你所在区的字往哪边挪时，尽量别压到人多的区。
         let others = ordered.filter { !$0.isForced && $0.count > 0 }.map { ($0.count, fullRect($0, at: $0.anchor)) }
@@ -54,7 +55,8 @@ enum XinghuoLabelLayout {
                 }
                 tries += [(full.offsetBy(dx: 0, dy: -shift), true), (full.offsetBy(dx: 0, dy: shift), true)]
                 choice = tries.first { rect, _ in
-                    !(avoid?.intersects(rect) ?? false) && !taken.contains { $0.intersects(rect.insetBy(dx: -2, dy: -1)) }
+                    (within?.contains(rect) ?? true) && !(avoid?.intersects(rect) ?? false)
+                        && !taken.contains { $0.intersects(rect.insetBy(dx: -2, dy: -1)) }
                 }
             }
             guard let choice else { continue }

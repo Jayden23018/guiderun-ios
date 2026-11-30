@@ -67,14 +67,33 @@ struct XinghuoBoundary: Codable, Equatable, Sendable {
         return inside
     }
 
-    /// 名字写在哪：最大那个环的面积重心；重心落在区外（月牙形、U 形的区）时用高德的中心点。
-    var labelCoordinate: CLLocationCoordinate2D {
-        guard let largest = rings.max(by: { abs(Self.area($0)) < abs(Self.area($1)) }),
-              let centroid = Self.centroid(largest) else { return center }
+    /// 名字写在哪：最大那一块的面积重心；重心落在区外（月牙形、U 形的区）时用高德的中心点。
+    var labelCoordinate: CLLocationCoordinate2D { labelCoordinate(near: nil) }
+
+    /// 你站在这个区里时，名字写在你站的那一块：龙岗区被坪山隔成两块，你在北边那块时名字不该写到大鹏半岛上（那里可能在画外）。
+    func labelCoordinate(near coordinate: CLLocationCoordinate2D?) -> CLLocationCoordinate2D {
+        guard let block = block(containing: coordinate), let centroid = Self.centroid(block) else { return center }
         return contains(centroid) ? centroid : center
     }
 
     var bounds: XinghuoBounds? { XinghuoBounds.enclosing([self]) }
+
+    /// 取景用的那一块的外接框：你站的那一块；不知道你在哪一块时取最大的。不按整个区取：
+    /// 南山区带着内伶仃岛，龙岗区被坪山隔成两块，按整个区取景会偏到海上或别的区。
+    func blockBounds(containing coordinate: CLLocationCoordinate2D?) -> XinghuoBounds? {
+        block(containing: coordinate).flatMap { XinghuoBounds.enclosing([single($0)]) }
+    }
+
+    /// 你站的那一块（环）；你不在这个区里、或不知道你在哪时是最大的那一块。
+    private func block(containing coordinate: CLLocationCoordinate2D?) -> [Double]? {
+        // 面积从大到小找：洞（环套环）比外面那一圈小，先碰到的是外圈。
+        let ordered = rings.sorted { abs(Self.area($0)) > abs(Self.area($1)) }
+        return coordinate.flatMap { point in ordered.first { single($0).contains(point) } } ?? ordered.first
+    }
+
+    private func single(_ ring: [Double]) -> XinghuoBoundary {
+        XinghuoBoundary(adcode: adcode, name: name, centerLat: centerLat, centerLng: centerLng, rings: [ring])
+    }
 
     /// 有向面积（度²），只用来比大小和求重心。
     static func area(_ ring: [Double]) -> Double {

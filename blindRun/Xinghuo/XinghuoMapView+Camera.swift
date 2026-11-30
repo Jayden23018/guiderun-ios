@@ -17,7 +17,8 @@ extension XinghuoMapView {
         case .nearby: return nil
         case .city:
             guard viewModel.snapshot?.city != nil else { return nil }
-            return XinghuoRegionLayout.cityCamera(cityBounds: viewModel.cityExtent, origin: viewModel.origin, in: visible)
+            return XinghuoRegionLayout.cityCamera(cityBounds: viewModel.cityExtent, district: viewModel.mineDistrictBounds,
+                                                  origin: viewModel.origin, in: visible)
         case .nation:
             return viewModel.snapshot == nil ? nil : XinghuoRegionLayout.nationCamera(in: visible)
         }
@@ -59,7 +60,8 @@ extension XinghuoMapView {
         guard let snapshot = viewModel.snapshot else { return RegionInputs() }
         var inputs = RegionInputs()
         if let city = snapshot.city, let projection = projection(.city, visible: visible, at: date) {
-            inputs.city = XinghuoScene.cityRegions(viewModel.cityBoundaries, city: city, metric: viewModel.metric, projection: projection)
+            inputs.city = XinghuoScene.cityRegions(viewModel.cityBoundaries, city: city, metric: viewModel.metric, projection: projection,
+                                                   me: viewModel.origin)
             inputs.cityMe = viewModel.origin.map { projection.point(for: $0) }
         }
         if let projection = projection(.nation, visible: visible, at: date) {
