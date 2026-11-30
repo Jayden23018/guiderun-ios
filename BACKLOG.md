@@ -15,3 +15,17 @@
 
 - [ ] 打开 VoiceOver 用耳朵听一遍焦点顺序和结果通告，然后归档 OpenSpec `add-nearby-volunteers-notice`（任务 2.3）。
 - [ ] 连真实后端联调一次（需要后端新端点已部署）。
+
+## 暂不做 / 待排期
+
+负责人定了这次不做、或要等数据和排期的事。要做时从这里开 issue。
+
+### 跑后记录读屏：路线叙述与途中记录的剩余 P1（Jayden23018/blind-run-ios#580，2026-11-30 收口）
+
+- [ ] 路线叙述的走向、地标、坡度。要逆地理编码和海拔分段数据，现有数据不够。
+- [ ] 途中记录的措辞和休息地名 `placeName`。
+- 已定不做：分段备注。负责人 2026-10-28 选 A（不做）。
+
+### 两端二级页设计语言不统一（Jayden23018/blind-run-ios#947，2026-11-30 收口）
+
+- [ ] 盲人端用 `GroupedCardStyle` / `SettingsTile`，陪跑员端用 `VolunteerSecondaryStyle` / `VolunteerAccountPagesStyle`，两套写法并存。负责人 2026-11-11 定这次不做。待排期：逐页截图两端的二级页，出一份对比报告再定怎么统一。

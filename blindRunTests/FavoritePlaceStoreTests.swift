@@ -5,7 +5,7 @@ import XCTest
 ///
 /// 这块存在的理由是消灭「地名 → 坐标」那一段：真机上出过在深圳南山说「阳光棕榈园」
 /// 被定位到广东其它城市、说「前海万象」被定位到**海南**
-/// （`openspec/changes/disambiguate-same-name-start-place`）。收藏保存的是**已解析好的坐标**，
+/// （`openspec/changes/archive/2026-11-05-disambiguate-same-name-start-place`）。收藏保存的是**已解析好的坐标**，
 /// 所以断言全部围绕「坐标有没有被原样保住」和「什么东西不许被收藏」。
 @MainActor
 final class FavoritePlaceStoreTests: XCTestCase {

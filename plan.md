@@ -8,7 +8,7 @@ AidRun 当前仓库是原生 iOS 客户端，采用 SwiftUI + MVVM，后端为�
 
 - 手机号验证码登录、JWT 会话（Token 存 Keychain）、`/api/auth/me` 启动校验、服务端撤销登出、两阶段自助删除账户、角色选择与切换。
 - 盲人预约、志愿者接单、出发、到达、开始服务、完成、取消等核心订单流程。**一键求助（SOS）本版交付，两端都仅限 `IN_PROGRESS`**：门槛为 `OrderModels.swift:128` `canBlindRunnerTriggerEmergency` / `:140` `canVolunteerTriggerEmergency` / `:144` `canTriggerEmergency(as:)`，触发走真实 `POST /api/emergency/trigger`，状态由 `blindRun/Safety/EmergencyCoordinator.swift` 承接。~~志愿者侧求助入口全状态隐藏~~ —— 后端 commit `a5ba523`（SOS-1，2026-07-31）把 `event.userId` 改为取订单的盲人方、用 `TriggerType.VOLUNTEER_BUTTON` 区分来源后已开放；志愿者**没有**撤销入口（后端恒 403 `EMERGENCY_VOLUNTEER_CANNOT_DISMISS`）。求助事件不是订单状态，不改变 `RunOrderStatus`。见 `openspec/changes/enable-independent-sos-safely/`（2026-07-31 已重启，双角色交付）。
-- 盲人实名认证与 1–5 位紧急联系人管理，二者均为 `POST /api/orders` 的硬门槛（服务端 403 `IDENTITY_NOT_VERIFIED` / `EMERGENCY_CONTACT_REQUIRED`）。
+- 盲人 1–5 位紧急联系人管理，是 `POST /api/orders` 的硬门槛（服务端 403 `EMERGENCY_CONTACT_REQUIRED`）。视障跑者不再实名（2026-11-05，#767）；志愿者实名保留。
 - 志愿者两步注册（身份证 + 阿里云 CloudAuth 原生活体），培训/答题环节已彻底移除。
 - 高德地图桥接、定位、POI 搜索、逆地理编码、地图 marker。
 - WebSocket 服务、志愿者位置上报、订单状态轮询降级；`AppRealtimeCoordinator` 统一承接 App 生命周期内的实时事件与前台通知优先级队列。
@@ -28,7 +28,7 @@ AidRun 当前仓库是原生 iOS 客户端，采用 SwiftUI + MVVM，后端为�
 - 志愿者身份证、人脸核验和管理员审核已按后端 OpenAPI 契约接入，仍需双真机走查。
 - 真实高德地图、真实定位、真实后端、WebSocket 派单必须在真机 `111` 和 `iPad Pro (2)` 上完成验收。
 - App Store 隐私说明、定位/语音权限说明、无障碍验收需要确认。紧急事件责任边界本版涉及盲人端 `IN_PROGRESS` 求助：发布说明可以说明 App 会记录求助并联系紧急联系人，但**不得声称短信已送达或联系人已被联系上**，也不得把 App 描述为救援服务；所有对外文案须与 `EmergencySafetyCopy`（`blindRun/Safety/SafetyModule.swift`）一致并保留「若情况危急请立即拨打120或110」。
-- 盲人实名 / 紧急联系人链路仍缺两项验收：云端探针 `scripts/blind-identity-and-contacts-probe.mjs` 尚未入库，以及引导落点 / 实名三态 / 联系人全动作的 UI 无障碍测试（`blindRunUITests` 目前零处引用 `blindOnboarding.*` 标识）。见 `openspec/changes/complete-blind-profile-and-contacts/tasks.md` 6.2 / 6.3。
+- 盲人紧急联系人链路仍缺两项验收：云端探针 `scripts/blind-identity-and-contacts-probe.mjs` 尚未入库，以及引导落点 / 联系人全动作的 UI 无障碍测试（`blindRunUITests` 目前零处引用 `blindOnboarding.*` 标识）。实名那一半已随 #767 删除。见 `openspec/changes/complete-blind-profile-and-contacts/tasks.md` 6.2 / 6.3。
 - 实时同行位置与完成轨迹必须完成 GCJ-02 单次转换、后台定位披露、电量测量、告警去重和锁屏双真机验收；后端已确认现有历史坐标均来自高德/腾讯定位链路，可按 GCJ-02 使用。
 
 ## 真实联调测试

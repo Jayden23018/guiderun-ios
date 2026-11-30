@@ -8,7 +8,7 @@ import XCTest
 /// 盲人从头到尾听不出来。所以断言集中在两件事上 ——
 /// **抽到的必须能被听见**（进读回），**没抽到的必须仍然是「没提」**（不塌缩成 false）。
 ///
-/// 对应 `openspec/changes/capture-and-gate-runner-extra-needs/tasks.md` 5.2–5.4。
+/// 对应 `openspec/changes/archive/2026-11-05-capture-and-gate-runner-extra-needs/tasks.md` 5.2–5.4。
 @MainActor
 final class RunnerExtraNeedsVoiceTests: XCTestCase {
 

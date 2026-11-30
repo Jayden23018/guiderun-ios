@@ -494,7 +494,7 @@ struct OrderDetailResponse: Codable, Identifiable, Sendable {
     /// 约好后跑者留的一句话（≤40 字）。
     var messageToVolunteer: String?
     /// 跑步中的实时状态（DECISIONS-v2 V10/V14–V16）。只在 `IN_PROGRESS` 非空。
-    /// ⚠️ 后端 BE-1/BE-2 未合并时是推定形状，见 `openspec/changes/add-running-rhythm-pause-and-help-panel/design.md`。
+    /// ⚠️ 后端 BE-1/BE-2 未合并时是推定形状，见 `openspec/changes/archive/2026-09-27-add-running-rhythm-pause-and-help-panel/design.md`。
     var run: RunView?
     /// 接单后给对方的姓氏（V11）。只用于标题和短标签；整句用「跑者」「陪跑员」。
     var blindSurname: String?

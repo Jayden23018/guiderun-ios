@@ -93,7 +93,7 @@ StaticText  辅助地图
 | `docs/research/blind-ui-visual-benchmark-20260808.md` | **视觉**规则：一个动作占满内容区、次级操作全宽竖排不并排、一行只放「一个名字 + 一个数字」、地图是装饰 | 定「改完长什么样」 |
 | `docs/05-page-specs.md` | 创建预约页规格，含「语音下单：一次说完 → 读回整单 → 确认或定点修改」小节 | 改行为前先对规格 |
 | `docs/09-accessibility-and-voice-guidelines.md` | 必播报节点、读回整单三段式、**时长取整必须说出来**、语音不可用时的降级播报 | 播报文案的硬约束 |
-| `openspec/changes/enable-one-utterance-booking/` | **未归档**的 OpenSpec 变更，proposal / design / tasks / specs 四份齐 | 本任务大概率是它的 delta。未完成项：`2A.8`（后端歧义未解）、`3.7`（UI 测试未写未跑）、`5.5`（真机开 VoiceOver 手测未做） |
+| `openspec/changes/archive/2026-11-05-enable-one-utterance-booking/` | **已归档（2026-11-05）**的 OpenSpec 变更，proposal / design / tasks / specs 四份齐 | 本任务大概率是它的 delta。归档时记的未完成项：`2A.8`（后端歧义未解）、`3.7`（UI 测试未写未跑）、`5.5`（真机开 VoiceOver 手测未做） |
 
 对标产品截图（App Store 官方，31MB，**已 gitignore**，要看自己抓）：
 
@@ -209,7 +209,7 @@ openspec validate --all --strict --no-interactive
    `VoiceOrderWizard.swift`（探索可以派 subagent，编辑前自己读）
 2. 进 plan mode，出方案：会改哪些文件、表单退到哪里、失败路径落到哪里、风险是什么。
    **停下来等用户批**，不要直接写码
-3. 方案批了之后，同步 `openspec/changes/enable-one-utterance-booking/` 的四份 artifact
+3. 方案批了之后，同步 `openspec/changes/archive/2026-11-05-enable-one-utterance-booking/` 的四份 artifact
    （proposal → design → tasks → specs 一起过，specs 最容易被忘）
 4. 实现 → 按符号搜定范围 → 真机跑 → **把真实输出贴出来**
 5. 跑 `/code-review`，并明确告诉它「只报影响正确性或违反既定需求的，其余当可选」

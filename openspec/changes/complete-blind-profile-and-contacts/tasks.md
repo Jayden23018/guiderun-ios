@@ -1,3 +1,5 @@
+> **2026-11-05 起视障跑者不再实名（#767）。** 下面凡写到实名页 `BlindIdentityVerificationView`、`identityPrompt`、`BlindVerifyStatus`、`appState.blindIdentityStatus`、实名下单门槛的条目都是当时的完成记录，这些符号和流程现已删除；现行规则见 `openspec/specs/blind-booking-prerequisites/spec.md`。志愿者实名保留。
+
 ## 1. Contract And Product Documentation
 
 - [x] 1.1 Complete, validate, and archive `make-blind-runner-flow-voice-first`, preserving its guided booking and map-as-auxiliary requirements before applying this change.
@@ -13,20 +15,20 @@
 ## 2. Models And Mock Contract
 
 - [x] 2.1 Add typed blind identity status/response models and stable error mappings without storing identity-card numbers outside the verification ViewModel.
-  - `blindRun/Core/Models/ProfileModels.swift`：`BlindVerifyStatus`（`NOT_VERIFIED` / `VERIFIED` / `FAILED` / `unknown`，明确无 PENDING 态）、`BlindProfileResponse.identityStatus`、`VerifyIdentityResponse.resolvedStatus`（`verifyStatus` 缺省时回退 `GET /api/blind/profile`）。身份证号只作为请求 DTO 字段和 `BlindIdentityVerificationViewModel` 的 `@Published`，不进 `AppState`。
+  - `blindRun/Core/Models/ProfileModels.swift`：`BlindVerifyStatus`（`NOT_VERIFIED` / `VERIFIED` / `FAILED` / `unknown`，明确无 PENDING 态）、`BlindProfileResponse.identityStatus`、`VerifyIdentityResponse.resolvedStatus`（`verifyStatus` 缺省时回退 `GET /api/blind/profile`）。身份证号只作为请求 DTO 字段和 `BlindIdentityVerificationViewModel` 的 `@Published`，不进 `AppState`。 〔2026-11-05 起已过时：视障跑者不再实名（#767），`BlindVerifyStatus` 与 `identityStatus` 等已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 - [x] 2.2 Split AppState blind readiness into basic profile, approved identity, contact count, primary-contact, and final booking-readiness computations.
-  - `blindRun/Core/AppState.swift:209-238`：`emergencyContactCount` / `singlePrimary` / `hasValidEmergencyContacts` / `isBlindIdentityVerified` / `isBlindBasicProfileComplete` / 汇总的 booking readiness + `BlindBookingGate.firstMissing` 调用。
+  - `blindRun/Core/AppState.swift:209-238`：`emergencyContactCount` / `singlePrimary` / `hasValidEmergencyContacts` / `isBlindIdentityVerified` / `isBlindBasicProfileComplete` / 汇总的 booking readiness + `BlindBookingGate.firstMissing` 调用。 〔2026-11-05 起已过时：视障跑者不再实名（#767），`isBlindIdentityVerified` 等已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 - [x] 2.3 Extend Mock for approved/pending/rejected identity states, unverified booking rejection, one-to-five contact CRUD, masked edits, and atomic set-primary behavior.
-  - `blindRun/Core/MockAPIClient.swift`：`:240` verify-identity、`:856` `CONTACT_LIMIT_EXCEEDED`、`:918` set-primary（返回 `{"success": true}`，强制客户端重新 GET）、`:931` `CONTACT_MINIMUM_REQUIRED`、`:1010-1033` 下单 403 顺序（`APPOINTMENT_TOO_SOON` → `IDENTITY_NOT_VERIFIED` → `EMERGENCY_CONTACT_REQUIRED`）。注意后端没有 PENDING 态，Mock 只覆盖 `VERIFIED` / `NOT_VERIFIED` / `FAILED`。
+  - `blindRun/Core/MockAPIClient.swift`：`:240` verify-identity、`:856` `CONTACT_LIMIT_EXCEEDED`、`:918` set-primary（返回 `{"success": true}`，强制客户端重新 GET）、`:931` `CONTACT_MINIMUM_REQUIRED`、`:1010-1033` 下单 403 顺序（`APPOINTMENT_TOO_SOON` → `IDENTITY_NOT_VERIFIED` → `EMERGENCY_CONTACT_REQUIRED`）。注意后端没有 PENDING 态，Mock 只覆盖 `VERIFIED` / `NOT_VERIFIED` / `FAILED`。 〔2026-11-05 起已过时：视障跑者不再实名（#767），Mock 的 verify-identity 与下单实名校验已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 
 ## 3. Blind Identity Flow
 
 - [x] 3.1 Implement a voice-first identity-verification ViewModel with format validation, duplicate-submit protection, typed backend status refresh, retry guidance, and field clearing on submit/disappear/background.
-  - `blindRun/Profile/BlindIdentityVerificationView.swift:28-230`：`isSubmitting` 去重、`isNameValid` / `isIdCardNumberValid` 格式校验、`clearSensitiveFields()` 在提交后 / `onDisappear` / 后台通知（`:48`）三处触发。
+  - `blindRun/Profile/BlindIdentityVerificationView.swift:28-230`：`isSubmitting` 去重、`isNameValid` / `isIdCardNumberValid` 格式校验、`clearSensitiveFields()` 在提交后 / `onDisappear` / 后台通知（`:48`）三处触发。 〔2026-11-05 起已过时：视障跑者不再实名（#767），`BlindIdentityVerificationView`已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 - [x] 3.2 Build the accessible identity screen with privacy-aware input, deliberate temporary reveal behavior, TTS/VoiceOver status, and no full identity number in logs or accessibility after submission.
-  - 同文件 `:260-400`：`isRevealingNumber` 临时显示、逐项 `accessibilityLabel`、`speechService.speak(statusAnnouncement)`、「重复当前状态」按钮。
+  - 同文件 `:260-400`：`isRevealingNumber` 临时显示、逐项 `accessibilityLabel`、`speechService.speak(statusAnnouncement)`、「重复当前状态」按钮。 〔2026-11-05 起已过时：视障跑者不再实名（#767），实名页已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 - [x] 3.3 Add guided onboarding and settings routing so returning blind users resume at the first incomplete profile, identity, or contact gate while retaining logout/settings access.
-  - `blindRun/BlindRunner/BlindRunnerOnboardingView.swift`：按 `basicProfile` → `identityPrompt` → `emergencyContacts` 顺序落到第一个未完成项，带 accessibilityIdentifier；退出登录统一收在 `BlindRunnerSettingsView`。
+  - `blindRun/BlindRunner/BlindRunnerOnboardingView.swift`：按 `basicProfile` → `identityPrompt` → `emergencyContacts` 顺序落到第一个未完成项，带 accessibilityIdentifier；退出登录统一收在 `BlindRunnerSettingsView`。 〔2026-11-05 起已过时：视障跑者不再实名（#767），引导里的 `identityPrompt` 步骤已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 
 ## 4. Emergency Contact Management
 
@@ -53,9 +55,9 @@
 ## 6. Privacy, Tests, And Validation
 
 - [x] 6.1 Add unit tests for identity status decoding/gating, ephemeral identity cleanup, contact limits, primary invariants, masked edits, and complete AppState list preservation.
-  - 5 个专属测试文件共 51 个 `func test`：`blindRunTests/BlindIdentityAndContactModelTests.swift`（17）、`BlindIdentityVerificationViewModelTests.swift`（9）、`EmergencyContactsViewModelTests.swift`（13）、`BlindBookingGateTests.swift`（6）、`BlindReadinessAppStateTests.swift`（6）。
+  - 5 个专属测试文件共 51 个 `func test`：`blindRunTests/BlindIdentityAndContactModelTests.swift`（17）、`BlindIdentityVerificationViewModelTests.swift`（9）、`EmergencyContactsViewModelTests.swift`（13）、`BlindBookingGateTests.swift`（6）、`BlindReadinessAppStateTests.swift`（6）。 〔2026-11-05 起已过时：视障跑者不再实名（#767），`BlindIdentityVerificationViewModelTests` 等实名相关用例已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 - [ ] 6.2 Add Mock/UI accessibility tests for guided onboarding, approval/pending/rejection, all contact actions, VoiceOver order, repeat status, and booking blockers using synthetic identity data only.
-  - **未完成**（2026-07-31 核查）。`blindRun/BlindRunner/BlindRunnerOnboardingView.swift` 已埋好 `blindOnboarding.basicProfile` / `blindOnboarding.identityPrompt` / `blindOnboarding.emergencyContacts` 三个 accessibilityIdentifier，但 `blindRunUITests/` 里**零处引用**。目前只有 `testCloudBackendBlindRunnerBookingSmoke` 顺带填了一次紧急联系人表单（`blindRunUITests.swift:988-989`），不构成本条要求的引导落点 / 实名三态 / 联系人全动作 / VoiceOver 顺序 / 重复状态 / 下单拦截覆盖。
+  - **未完成**（2026-07-31 核查）。`blindRun/BlindRunner/BlindRunnerOnboardingView.swift` 已埋好 `blindOnboarding.basicProfile` / `blindOnboarding.identityPrompt` / `blindOnboarding.emergencyContacts` 三个 accessibilityIdentifier，但 `blindRunUITests/` 里**零处引用**。目前只有 `testCloudBackendBlindRunnerBookingSmoke` 顺带填了一次紧急联系人表单（`blindRunUITests.swift:988-989`），不构成本条要求的引导落点 / 实名三态 / 联系人全动作 / VoiceOver 顺序 / 重复状态 / 下单拦截覆盖。 〔2026-11-05 起已过时：视障跑者不再实名（#767），`blindOnboarding.identityPrompt` 与实名三态已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 - [x] 6.3 Extend cloud probes for blind identity and all emergency-contact mutations without capturing real identity fields in screenshots or logs. — `scripts/blind-identity-and-contacts-probe.mjs`（2026-07-31 从旧分支捞回，commit `951f0c2`）。身份证只用合成值 `11010119900307781X`，手机号与联系人姓名一律脱敏后才进报告，回滚只删探针自己创建的联系人。另见 `dfd2d99`：联系人号码改为从 `AIDRUN_BLIND_PROBE_CONTACT_PHONES` 取操作者自控号码，不再凭空构造（后端会给每个新建联系人发真实短信）。
   - **未完成**：`scripts/blind-identity-and-contacts-probe.mjs` 当前不在仓库里（`scripts/` 下只有 `admin-review-volunteer.mjs`、`auth-account-lifecycle-probe.mjs`、`cloud-e2e.mjs`、`device-test-safety.sh`、`dual-device-validation.sh`、`production-readiness-check.sh`、`validate-docs.mjs`、`volunteer-dispatch-readiness-probe.mjs`）。**探针捞回仓库后即可勾上**。
 - [x] 6.4 Run `node scripts/validate-docs.mjs` and `openspec validate complete-blind-profile-and-contacts --strict --no-interactive`.
@@ -69,6 +71,6 @@
 
 - 6.2 UI 用例没写。`blindRun/BlindRunner/BlindRunnerOnboardingView.swift:70`、`:75`、`:78` 埋的三个 `blindOnboarding.*` identifier，在 `blindRunUITests/` 里仍是零引用。
   现有的部分覆盖：`blindRunUITests/AccessibilityAuditTests+Onboarding.swift:140`（联系人表单审计）、`:180`（身份证号页）、`blindRunUITests/AccessibilityAuditTests+BlindHomeIdle.swift:35`（未实名首页入口）。
-  缺的是：引导落点、实名三态（通过 / 审核中 / 驳回）、联系人全部动作、VoiceOver 顺序、重复当前状态、下单拦截。
+  缺的是：引导落点、实名三态（通过 / 审核中 / 驳回）、联系人全部动作、VoiceOver 顺序、重复当前状态、下单拦截。 〔2026-11-05 起已过时：视障跑者不再实名（#767），实名三态一项已删除，见 `openspec/changes/archive/2026-11-05-remove-blind-identity-verification/`〕
 - 6.5 `111` 与 `iPad Pro (2)` 双真机验收没做。
 - 6.3 的备注说探针不在仓库：现在 `scripts/blind-identity-and-contacts-probe.mjs` 已在，备注过期。
