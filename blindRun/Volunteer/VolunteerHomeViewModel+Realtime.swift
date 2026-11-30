@@ -26,8 +26,8 @@ extension VolunteerHomeViewModel {
                 if updated.status.isActiveForVolunteer {
                     self.activeOrder = updated
                     self.appState?.liveEscortCoordinator.updateOwnedOrder(
-                        orderID: updated.orderId,
-                        status: updated.status
+                        orderID: updated.orderId, status: updated.status,
+                        plannedEnd: updated.plannedEnd
                     )
                 } else {
                     self.dropActiveOrder(updated.orderId)

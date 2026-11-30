@@ -26,7 +26,7 @@ extension VolunteerInServiceViewModel {
             nudgeNotice = nil
             errorMessage = nil
         }
-        appState?.liveEscortCoordinator.updateOwnedOrder(orderID: updated.orderId, status: updated.status)
+        appState?.liveEscortCoordinator.updateOwnedOrder(orderID: updated.orderId, status: updated.status, plannedEnd: updated.plannedEnd)
         // 同 `configure`：换单时上面那行会清掉 `didSet` 先写的姓氏。
         appState?.liveEscortCoordinator.updateLiveActivityPartnerName(updated.blindSurname?.nilIfBlank)
         // 要念取消那一句时不念通用状态句：两句都念的话，后一句同档打断前一句，

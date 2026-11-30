@@ -63,6 +63,9 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     @Published private(set) var healthState: LiveEscortHealthState = .idle
     @Published private(set) var activeOrderID: Int64?
     @Published private(set) var activeStatus: RunOrderStatus?
+    /// 「跑不跑」与「按哪个状态跑」（`sessionStatus`，会话内判跑步中一律读它）的判据，含 `.unknown` 规则（#609）。
+    /// 与 `activeStatus` 同几处一起写。`.unknown` 时记一条只含事件名的日志（不带坐标、号码），用来发现漂移。
+    private var statusMemory = LiveEscortStatusMemory()
     /// 同行态里等着用户回答的位置轨迹同意。非 nil 时根视图盖同意页（`EscortTrackConsentOverlay`）。
     @Published private(set) var pendingTrackConsent: PrivacyConsentPurpose?
 
@@ -122,11 +125,6 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     /// 本单已经在哪个阶段申请过临时精确位置。出发阶段一次、跑步中一次（若那时已过期），不重复弹。
     private var lastPreciseLocationRequest: PreciseLocationRequestKey?
 
-    private struct PreciseLocationRequestKey: Equatable {
-        let orderID: Int64
-        let inProgress: Bool
-    }
-
     // MARK: 锁屏实时活动
     //
     // 起停挂在这里而不是两端各自的订单页上：`updateOwnedOrder` / `clearOwnedOrder` 是两端
@@ -176,10 +174,8 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         self.batteryLevel = batteryLevel
     }
 
-    var isSessionEligible: Bool {
-        guard let activeStatus else { return false }
-        return activeStatus.runsLiveEscortSession
-    }
+    var isSessionEligible: Bool { statusMemory.runsSession(now: Date()) }
+    private var sessionStatus: RunOrderStatus? { statusMemory.sessionStatus(now: Date()) }
 
     private var hasTrackConsent: Bool {
         guard let purpose = PrivacyConsentPurpose.locationTrack(for: role) else { return false }
@@ -233,7 +229,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         scheduleReconcile()
     }
 
-    func updateOwnedOrder(orderID: Int64, status: RunOrderStatus) {
+    func updateOwnedOrder(orderID: Int64, status: RunOrderStatus, plannedEnd: String? = nil) {
         guard activeOrderID != orderID || activeStatus != status else {
             ClientFlowDiagnostics.record(event: "coalesced", operation: "escort-session")
             return
@@ -246,6 +242,8 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         }
         activeOrderID = orderID
         activeStatus = status
+        statusMemory.observe(orderID: orderID, status: status, plannedEnd: plannedEnd, now: Date())
+        if status == .unknown { ClientFlowDiagnostics.record(event: isSessionEligible ? "unknown-status-kept" : "unknown-status-not-started", operation: "escort-session") }
         realtimeCoordinator.registerActiveOrder(orderID, status: status)
 
         if status.endsLiveEscortSession {
@@ -265,6 +263,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         if let activeOrderID { realtimeCoordinator.unregisterActiveOrder(activeOrderID) }
         activeOrderID = nil
         activeStatus = nil
+        statusMemory = LiveEscortStatusMemory()
         pendingTrackConsent = nil
         clearRuntimeSession()
     }
@@ -367,7 +366,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         // 以同行会话的名义要：会话结束只撤回这一份（`clearRuntimeSession`），不碰预约页、接单开关要的定位（#425）。
         locationService?.startUpdating(for: .escortSession)
         // 三态都允许后台继续共享（#523：陪跑员出发后切去外部导航，位置不能停在出发点）；增强精度只在跑步中。
-        let isRunning = activeStatus == .inProgress
+        let isRunning = sessionStatus == .inProgress
         locationService?.setEscortLocationMode(isRunning ? .running : .sharing)
         syncMotionRecording()
         requestTemporaryPreciseLocationIfNeeded(inProgress: isRunning)
@@ -377,6 +376,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
                     guard let self else { return }
                     try? await Task.sleep(nanoseconds: UInt64(self.reportInterval * 1_000_000_000))
                     guard !Task.isCancelled else { return }
+                    if !self.isSessionEligible { self.scheduleReconcile() } // `.unknown` 到上限（#609）无事件通知，只有这里会发现
                     self.scheduleSendLatest(now: Date())
                     self.refreshHealth(now: Date())
                     self.refreshLiveActivityIfNeeded(now: Date())
@@ -420,9 +420,9 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         guard let webSocketService else { return }
         ClientFlowDiagnostics.record(event: "started", operation: "escort-location-send")
         // 步数 / 海拔只有 `IN_PROGRESS` 才有意义（后端只在这一态落库）；去会合的路上一律不带。
-        var motion = activeStatus == .inProgress ? motionRecorder.latestSnapshot : nil
+        var motion = sessionStatus == .inProgress ? motionRecorder.latestSnapshot : nil
         // 电量只有跑者在跑步中才带（V16：后端 ≤20% 时提醒陪跑员）。上报周期 5 秒，满足「每 60 秒至少一次」。
-        if activeStatus == .inProgress, role == .blind, let level = batteryLevel() {
+        if sessionStatus == .inProgress, role == .blind, let level = batteryLevel() {
             motion = motion ?? RunMotionSnapshot()
             motion?.batteryLevel = level
         }
@@ -458,7 +458,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
         // 排在样本档位之前：模糊位置下样本最旧可能 20 分钟才来一个，
         // 否则会落到「设备位置暂时不可用」，把真正的原因（一个开关）盖住，用户只会去换地方。两端都进这一档（#407）。
         if let role, locationService?.isPreciseLocationOff == true {
-            setHealthState(.preciseLocationOff(role, running: activeStatus == .inProgress))
+            setHealthState(.preciseLocationOff(role, running: sessionStatus == .inProgress))
             return
         }
         // 样本年龄闸在 `latestEscortBackendSample` 里，所以「样本停更超过 60 秒」和
@@ -468,7 +468,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
             setHealthState(.waitingForLocation)
             return
         }
-        setHealthState(.active(background: activeStatus == .inProgress))
+        setHealthState(.active(background: sessionStatus == .inProgress))
     }
 
     private func setHealthState(_ nextState: LiveEscortHealthState) {
@@ -506,7 +506,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
 
     private func syncLiveActivity() {
         guard #available(iOS 16.2, *) else { return }
-        guard let plan = Self.liveActivityPlan(orderID: activeOrderID, status: activeStatus, role: role, partnerName: liveActivityPartnerName) else {
+        guard let plan = Self.liveActivityPlan(orderID: activeOrderID, status: sessionStatus, role: role, partnerName: liveActivityPartnerName) else {
             RunLiveActivityController.shared.end()
             return
         }
@@ -522,7 +522,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     /// 继续更新，而那时候视图那条轮询未必还在跑；这条循环由后台定位撑着，是全 App
     /// 唯一一条确定还活着的定时链路。
     private func refreshLiveActivityIfNeeded(now: Date) {
-        guard #available(iOS 16.2, *), activeStatus == .inProgress, let orderID = activeOrderID else { return }
+        guard #available(iOS 16.2, *), sessionStatus == .inProgress, let orderID = activeOrderID else { return }
         guard let provider = trackStatsProvider else { return }
         if let last = lastLiveActivityRefreshAt,
            now.timeIntervalSince(last) < Self.liveActivityRefreshInterval { return }
@@ -592,7 +592,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
             return
         }
         motionRecorder.requestAuthorizationIfNeeded()
-        if activeStatus == .inProgress, let activeOrderID {
+        if sessionStatus == .inProgress, let activeOrderID {
             motionRecorder.start(orderID: activeOrderID)
         } else {
             motionRecorder.stop()
