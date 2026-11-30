@@ -12,19 +12,29 @@ import Foundation
 /// `selectedStartPlace`，「地名 → 坐标」这一段整段不发生 —— 于是那类错误在常去的地点上
 /// 概率归零，而常去的地点恰恰占了绝大多数次下单。
 ///
-/// **纯本地，不与后端同步。** 后端没有这个能力，等它就等于这一版不做；而这份数据换设备丢了
-/// 的代价只是重搜一次。要做云端同步是另一件事（要契约、要冲突合并、要账号迁移）。
+/// **登录的盲人以后端为准，本机这份是离线缓存**（#648，`/api/blind/favorite-addresses`）。
+/// 接后端、首次迁移、先云端后缓存的增删在 `FavoritePlaceStore+Sync.swift`；本文件只管本机这一份怎么存。
+/// 「默认出发地点」只在本机（后端没有这个概念）。
 @MainActor
 final class FavoritePlaceStore: ObservableObject {
 
     /// 对标滴滴关怀版的常用地址条数。上限存在的理由不是存储成本，是**朗读成本** ——
     /// 读屏用户要从头听到尾才能选中最后一条，20 条的列表等于没有列表。
+    /// 后端上限是 20（`app.favorite-address.max-per-user`），这里**不跟**：理由是朗读成本，后端注释自己也写了
+    /// 「对照关怀版预存 10 个」。别的客户端存进云端超过 10 个时照样全显示，只是这边不让再加。
     static let capacity = 10
 
     /// 仅用于把历史存量搬走后删掉。**新数据不再写这里。**
     private static let legacyDefaultsKey = "aidrun.favorite-start-places.v1"
 
     private static let fileName = "favorite-start-places.v1.json"
+    /// 本地标识 → 云端 id。没有对应项 = 还没传上云端（迁移前的老收藏、或迁移失败的那几条）。
+    static let serverIDsFileName = "favorite-start-places.server-ids.v1.json"
+    /// 在这台设备上迁移过的账号 id。迁移过之后列表完全以云端为准。
+    static let migratedUsersFileName = "favorite-start-places.migrated-users.v1.json"
+    /// 这份缓存属于哪个账号。登出清盘之外的第二道闸：清盘没赶上（请求在路上时登出）也不会把上一个人的地点
+    /// 读给、传给下一个账号。
+    static let ownerFileName = "favorite-start-places.owner.v1.txt"
     /// 默认出发地点的 id。id 里含坐标，所以和收藏放在同一个受保护目录，不进 `UserDefaults`。
     private static let defaultPlaceFileName = "default-start-place.v1.txt"
 
@@ -32,6 +42,19 @@ final class FavoritePlaceStore: ObservableObject {
     @Published private(set) var defaultPlaceID: String?
     /// `setDefaultPlace` 每成功一次加一。约跑页靠它知道「刚明确选了一次」：选的还是原来的默认时 id 不变（#1046）。
     @Published private(set) var defaultPickCount = 0
+    /// 收藏、删除失败的原因。页面拿它弹提示（朗读由页面自己做），用户按「知道了」后置 nil。
+    @Published var writeFailureMessage: String?
+
+    /// 见 `serverIDsFileName`。
+    var serverIDs: [String: Int64] = [:]
+    /// 接上的后端。nil = 纯本地（单测、UI 测试种子）；生产路径首页 `onAppear` 就接上。
+    private(set) var backend: FavoritePlaceBackend?
+    /// 同一时刻只允许一个写，免得连点两下把同一个点 POST 两遍。
+    var isWriting = false
+    /// 同一时刻只拉一次。两次拉取交错时，后回来的会用更旧的列表盖掉先回来的。
+    var isRefreshing = false
+    /// 每次写成功加一。拉取回来时它变了就丢掉那次结果：拉取开始前的列表里没有刚加的、还有刚删的。
+    var writeGeneration = 0
 
     /// 默认出发地点。nil 表示用当前定位；收藏被删后也回到当前定位。
     var defaultPlace: ResolvedPlace? {
@@ -45,12 +68,45 @@ final class FavoritePlaceStore: ObservableObject {
         self.directory = directory
         places = Self.load(from: directory)
         defaultPlaceID = Self.loadDefaultPlaceID(from: directory)
+        serverIDs = Self.readJSON([String: Int64].self, named: Self.serverIDsFileName, in: directory) ?? [:]
     }
 
-    /// 重新读盘。首页和预约页各有一个实例，从预约页回来时要看到新收藏的地点。
+    /// 重新读盘。
     func reload() {
         places = Self.load(from: directory)
         defaultPlaceID = Self.loadDefaultPlaceID(from: directory)
+        serverIDs = Self.readJSON([String: Int64].self, named: Self.serverIDsFileName, in: directory) ?? [:]
+    }
+
+    /// 接上后端。首页每次出现都调一次：服务每次现取（环境能在运行时切换，同 `AppState.auth`）。
+    ///
+    /// 缓存属于别的账号时先整份清掉再接。
+    /// - Parameter currentUserID: 现在登录的是谁。每个请求回来、落盘之前都问一次：
+    ///   请求在路上时登出或换了账号，回来的结果一律丢掉，不写盘。
+    func connect(
+        service: any FavoriteAddressServing,
+        userID: Int64,
+        currentUserID: @escaping @MainActor () -> Int64?
+    ) {
+        if let owner = Self.readOwner(in: directory), owner != userID {
+            discardCache()
+        }
+        Self.writeOwner(userID, in: directory)
+        backend = FavoritePlaceBackend(service: service, userID: userID, currentUserID: currentUserID)
+    }
+
+    /// 接上的账号仍是现在登录的账号、发起这次请求的任务也没被取消。没接后端时恒为 true。
+    var isConnectedAccountCurrent: Bool {
+        guard let backend else { return true }
+        return !Task.isCancelled && backend.currentUserID() == backend.userID
+    }
+
+    /// 内存和盘上的收藏、对照表、默认地点、迁移标记一起清掉。
+    private func discardCache() {
+        Self.removeCacheFiles(in: directory)
+        places = []
+        serverIDs = [:]
+        defaultPlaceID = nil
     }
 
     /// 设置默认出发地点。传 nil 表示改回当前定位。
@@ -91,27 +147,29 @@ final class FavoritePlaceStore: ObservableObject {
         places.contains { $0.id == Self.identifier(for: place) }
     }
 
-    /// 收藏一个地点。已存在则不重复添加，超出上限时挤掉最旧的一条。
-    ///
-    /// - Returns: 真的写进去了吗。`false` 表示「已经收藏过」或「这个地点不允许收藏」。
-    @discardableResult
-    func add(_ place: ResolvedPlace) -> Bool {
+    /// 这个地点能不能收藏。演示坐标、没有名字的不行。
+    static func isCollectable(_ place: ResolvedPlace) -> Bool {
         // 演示坐标绝不落盘。它是一个北京的固定点，收藏之后看起来和真实收藏一模一样，
         // 而下一次用它下单就是把志愿者派到一个用户从没去过的地方（AGENTS.md §6 同一条口径：
         // demo 坐标不得当作真实位置使用）。
         guard place.source != .demoDefault else { return false }
         // 没有名字的地点收藏了也认不出来 —— 列表里一排「当前位置」等于没收藏。
-        guard !place.title.trimmed.isEmpty else { return false }
-        guard !contains(place) else { return false }
+        return !place.title.trimmed.isEmpty
+    }
 
-        var updated = places
-        updated.insert(Self.normalized(place), at: 0)
-        if updated.count > Self.capacity {
-            updated.removeLast(updated.count - Self.capacity)
-        }
-        places = updated
+    /// 把一条收藏放到最前面并落盘。只给 `add`（`FavoritePlaceStore+Sync.swift`）在判完重、判完上限之后调。
+    func insertLocally(_ place: ResolvedPlace, serverID: Int64?) {
+        let stored = Self.normalized(place)
+        places.insert(stored, at: 0)
+        if let serverID { serverIDs[stored.id] = serverID }
         persist()
-        return true
+    }
+
+    /// 换掉整份缓存（拉取或迁移之后）。
+    func replaceLocally(with newPlaces: [ResolvedPlace], serverIDs newServerIDs: [String: Int64]) {
+        places = newPlaces
+        serverIDs = newServerIDs
+        persist()
     }
 
     /// 已收藏的那一条（id 是按坐标算的，和传进来的 `place.id` 不同）。设默认时要用它，不能用传进来的原值。
@@ -119,15 +177,14 @@ final class FavoritePlaceStore: ObservableObject {
         places.first { $0.id == Self.identifier(for: place) }
     }
 
-    /// 删掉一条收藏。删的是默认出发地点时，默认一并改回当前定位（#817）——
+    /// 从缓存删掉一条（云端已经删成功之后）。删的是默认出发地点时，默认一并改回当前定位（#817）——
     /// 不清的话落盘的默认 id 指向一条已经不存在的收藏，界面虽然退回当前定位，文件里却留着死值。
     ///
     /// - Returns: 删掉的是不是默认出发地点。列表页据此决定朗读「已改回当前定位」。
-    @discardableResult
-    func remove(id: String) -> Bool {
-        guard places.contains(where: { $0.id == id }) else { return false }
+    func removeLocally(id: String) -> Bool {
         let wasDefault = defaultPlaceID == id
         places.removeAll { $0.id == id }
+        serverIDs[id] = nil
         persist()
         if wasDefault { setDefaultPlace(nil) }
         return wasDefault
@@ -143,11 +200,11 @@ final class FavoritePlaceStore: ObservableObject {
     ///
     /// 保留 5 位小数（约 1.1 米）：同一个 POI 两次搜索返回的坐标可能有末位抖动，
     /// 不截断会让同一个地点被收藏两遍。
-    private static func identifier(for place: ResolvedPlace) -> String {
+    static func identifier(for place: ResolvedPlace) -> String {
         String(format: "favorite-%.5f,%.5f", place.latitude, place.longitude)
     }
 
-    private static func normalized(_ place: ResolvedPlace) -> ResolvedPlace {
+    static func normalized(_ place: ResolvedPlace) -> ResolvedPlace {
         ResolvedPlace(
             id: identifier(for: place),
             title: place.title.trimmed,
@@ -178,22 +235,20 @@ final class FavoritePlaceStore: ObservableObject {
         return base.appendingPathComponent("AidRun", isDirectory: true)
     }()
 
-    private var fileURL: URL { directory.appendingPathComponent(Self.fileName) }
-
     #if DEBUG
     /// UI 用例把收藏放进临时目录，不碰手机上真实的常用地点。
+    /// 种子直接写盘、不走 `add`：它是「升级前就存在本机的老收藏」，首页接上 Mock 后照常走一遍迁移。
     static func forHome() -> FavoritePlaceStore {
         guard ProcessInfo.processInfo.environment["AIDRUN_UI_TEST_SEED_HOME_FAVORITE"] == "1" else {
             return FavoritePlaceStore()
         }
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ui-test-home-favorites")
         try? FileManager.default.removeItem(at: directory)
-        let store = FavoritePlaceStore(directory: directory)
-        store.add(ResolvedPlace(
+        write([normalized(ResolvedPlace(
             id: "sample", title: "家附近操场", addressText: "家附近操场",
             latitude: 39.9400, longitude: 116.4700, source: .manual
-        ))
-        return store
+        ))], to: directory)
+        return FavoritePlaceStore(directory: directory)
     }
     #else
     static func forHome() -> FavoritePlaceStore { FavoritePlaceStore() }
@@ -208,8 +263,7 @@ final class FavoritePlaceStore: ObservableObject {
         directory: URL = FavoritePlaceStore.defaultDirectory,
         defaults: UserDefaults = .standard
     ) {
-        try? FileManager.default.removeItem(at: directory.appendingPathComponent(fileName))
-        try? FileManager.default.removeItem(at: directory.appendingPathComponent(defaultPlaceFileName))
+        removeCacheFiles(in: directory)
         defaults.removeObject(forKey: legacyDefaultsKey)
         // 首页的锻炼数据缓存同样不能留给下一个账号。
         defaults.removeObject(forKey: AppConstants.UserDefaultsKeys.blindHomeRunSnapshot)
@@ -267,6 +321,56 @@ final class FavoritePlaceStore: ObservableObject {
     }
 
     private func persist() {
-        Self.write(places, to: directory)
+        if Self.write(places, to: directory) {
+            Self.writeJSON(serverIDs, named: Self.serverIDsFileName, in: directory)
+        }
     }
+
+    // MARK: - 旁路小文件（云端 id 对照表、迁移标记）
+
+    /// 与收藏同目录、同一档文件保护。目录由 `write(_:to:)` 建好并标了不进备份。
+    @discardableResult
+    static func writeJSON<T: Encodable>(_ value: T, named name: String, in directory: URL) -> Bool {
+        guard let data = try? JSONEncoder().encode(value) else { return false }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: directory.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUnlessOpen])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func removeCacheFiles(in directory: URL) {
+        for name in [fileName, defaultPlaceFileName, serverIDsFileName, migratedUsersFileName, ownerFileName] {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+
+    private static func readOwner(in directory: URL) -> Int64? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent(ownerFileName)) else { return nil }
+        return String(data: data, encoding: .utf8).flatMap { Int64($0) }
+    }
+
+    private static func writeOwner(_ userID: Int64, in directory: URL) {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? Data(String(userID).utf8).write(
+            to: directory.appendingPathComponent(ownerFileName),
+            options: [.atomic, .completeFileProtectionUnlessOpen]
+        )
+    }
+
+    static func readJSON<T: Decodable>(_ type: T.Type, named name: String, in directory: URL) -> T? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    var storageDirectory: URL { directory }
+}
+
+/// 接上的后端：服务 + 接上时的账号（迁移标记按账号记）+ 现在登录的是谁。
+struct FavoritePlaceBackend {
+    let service: any FavoriteAddressServing
+    let userID: Int64
+    let currentUserID: @MainActor () -> Int64?
 }

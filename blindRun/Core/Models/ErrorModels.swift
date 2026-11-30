@@ -123,6 +123,9 @@ enum ErrorCode: String, Codable, Sendable {
     // 陪跑员单方面退出过这一对（后端迁移 `0044`，handoff issue #309）。**不能复用上面那句**：
     // 这一对恰恰一起跑完过，念「需要先一起跑完」是假话；也不引导重试，重试结果一模一样。
     case favoriteVolunteerOptedOut = "FAVORITE_VOLUNTEER_OPTED_OUT"
+    // 常用出发地点到顶（后端 `FavoriteAddressService.create`，默认 20 个，#648）。契约要求念「先删一个」，不念「保存失败」。
+    // 念本地文案不念后端原文：原文带「20 个」，和 iOS 本机上限 10 个对不上（见 `BlindStartPlaceCopy.full`）。
+    case favoriteAddressLimitExceeded = "FAVORITE_ADDRESS_LIMIT_EXCEEDED"
     // 求助没结案时志愿者结束不了服务（`POST /api/orders/{id}/finish` 409，handoff issue #387 ③）。
     // 🔴 文案**不许引导志愿者去点「撤销求助」**—— 那个动作对他恒 403，出口在跑者本人或客服。
     case orderHasActiveEmergency = "ORDER_HAS_ACTIVE_EMERGENCY"
@@ -334,6 +337,8 @@ enum ErrorCode: String, Codable, Sendable {
             return PartnerStreakCopy.favoriteLimitExceeded
         case .favoriteVolunteerOptedOut:
             return PartnerStreakCopy.favoriteOptedOut
+        case .favoriteAddressLimitExceeded:
+            return BlindStartPlaceCopy.full
         case .orderHasActiveEmergency:
             return "此订单还有没结束的求助，现在还不能结束服务。需要跑者本人撤销，或者等客服处理完。"
         case .volunteerAlreadyEngaged:

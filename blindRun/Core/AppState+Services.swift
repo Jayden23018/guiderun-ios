@@ -71,6 +71,11 @@ extension AppState {
         ProfileService(transport: apiClient)
     }
 
+    /// 盲人常用出发地点的云端那一份（#648）。每次取都新建，理由同 `auth`；用例给 `FavoritePlaceStore.connect` 直接传桩。
+    var favoriteAddresses: any FavoriteAddressServing {
+        FavoriteAddressService(transport: apiClient)
+    }
+
     /// 跑后运动记录片的领域 service。每次取都新建，理由同 `auth`；注入口等真需要 fake 时再加，理由同 `profile`。
     var runRecord: any RunRecordServing {
         RunRecordService(transport: apiClient)

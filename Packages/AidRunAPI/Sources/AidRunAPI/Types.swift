@@ -53,6 +53,28 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/auth/verify-code`.
     /// - Remark: Generated from `#/paths//api/auth/verify-code/post(verifyCode)`.
     func verifyCode(_ input: Operations.verifyCode.Input) async throws -> Operations.verifyCode.Output
+    /// 我的常用地址（收藏地点），按创建时间倒序。**仅 BLIND**。
+    ///
+    /// 存在的理由不是「省事」而是「少错」：说地名是盲人下单流程里最容易出错的一步 （语音链路踩过真机事故，说一个地名被定位到外省）。收藏地址把「说一个可能被听错、 可能重名的地名」换成「从自己建好的短列表里挑一个」，这一步的错误率归零。
+    ///
+    /// - Remark: HTTP `GET /api/blind/favorite-addresses`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/get(list)`.
+    func list(_ input: Operations.list.Input) async throws -> Operations.list.Output
+    /// 新增一个常用地址。**仅 BLIND**。 每人上限由 `app.favorite-address.max-per-user` 控制（生产默认 20）—— 上限存在的理由是这个列表要被读屏一条条念出来，无限长的收藏夹对盲人不是功能是负担。 到顶返 400 + `FAVORITE_ADDRESS_LIMIT_EXCEEDED`，客户端应据此念「先删一个」， 而不是笼统地念「保存失败」。
+    ///
+    /// - Remark: HTTP `POST /api/blind/favorite-addresses`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/post(create_1)`.
+    func create_1(_ input: Operations.create_1.Input) async throws -> Operations.create_1.Output
+    /// **全量覆盖**，不是 PATCH —— 未传的字段会被清空（例如这次不传坐标，坐标就变成 null）。 与 `EmergencyContactRequest` 的 PATCH 语义**不同**，别照着那边写。 不是自己的地址返 **404 不是 403**：404/403 的差异本身就是一个「这个 id 存在吗」的探测接口。
+    ///
+    /// - Remark: HTTP `PUT /api/blind/favorite-addresses/{id}`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/put(update)`.
+    func update(_ input: Operations.update.Input) async throws -> Operations.update.Output
+    /// 删除一个常用地址。不是自己的返 404，理由同 PUT。
+    ///
+    /// - Remark: HTTP `DELETE /api/blind/favorite-addresses/{id}`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/delete(delete)`.
+    func delete(_ input: Operations.delete.Input) async throws -> Operations.delete.Output
     /// 我的固定搭档，收藏时间倒序。**仅 BLIND**。
     ///
     /// 陪跑的核心成本是**磨合** —— 用什么牵引方式、你习惯别人怎么提醒路况、你的配速。 每单换人等于每单重新磨合。United In Stride 的运营结论是每位视障跑者需要 6~8 名固定陪跑员。
@@ -1643,6 +1665,50 @@ extension APIProtocol {
             headers: headers,
             body: body
         ))
+    }
+    /// 我的常用地址（收藏地点），按创建时间倒序。**仅 BLIND**。
+    ///
+    /// 存在的理由不是「省事」而是「少错」：说地名是盲人下单流程里最容易出错的一步 （语音链路踩过真机事故，说一个地名被定位到外省）。收藏地址把「说一个可能被听错、 可能重名的地名」换成「从自己建好的短列表里挑一个」，这一步的错误率归零。
+    ///
+    /// - Remark: HTTP `GET /api/blind/favorite-addresses`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/get(list)`.
+    public func list(headers: Operations.list.Input.Headers = .init()) async throws -> Operations.list.Output {
+        try await list(Operations.list.Input(headers: headers))
+    }
+    /// 新增一个常用地址。**仅 BLIND**。 每人上限由 `app.favorite-address.max-per-user` 控制（生产默认 20）—— 上限存在的理由是这个列表要被读屏一条条念出来，无限长的收藏夹对盲人不是功能是负担。 到顶返 400 + `FAVORITE_ADDRESS_LIMIT_EXCEEDED`，客户端应据此念「先删一个」， 而不是笼统地念「保存失败」。
+    ///
+    /// - Remark: HTTP `POST /api/blind/favorite-addresses`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/post(create_1)`.
+    public func create_1(
+        headers: Operations.create_1.Input.Headers = .init(),
+        body: Operations.create_1.Input.Body
+    ) async throws -> Operations.create_1.Output {
+        try await create_1(Operations.create_1.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// **全量覆盖**，不是 PATCH —— 未传的字段会被清空（例如这次不传坐标，坐标就变成 null）。 与 `EmergencyContactRequest` 的 PATCH 语义**不同**，别照着那边写。 不是自己的地址返 **404 不是 403**：404/403 的差异本身就是一个「这个 id 存在吗」的探测接口。
+    ///
+    /// - Remark: HTTP `PUT /api/blind/favorite-addresses/{id}`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/put(update)`.
+    public func update(
+        path: Operations.update.Input.Path,
+        headers: Operations.update.Input.Headers = .init(),
+        body: Operations.update.Input.Body
+    ) async throws -> Operations.update.Output {
+        try await update(Operations.update.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// 删除一个常用地址。不是自己的返 404，理由同 PUT。
+    ///
+    /// - Remark: HTTP `DELETE /api/blind/favorite-addresses/{id}`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/delete(delete)`.
+    public func delete(path: Operations.delete.Input.Path) async throws -> Operations.delete.Output {
+        try await delete(Operations.delete.Input(path: path))
     }
     /// 我的固定搭档，收藏时间倒序。**仅 BLIND**。
     ///
@@ -8197,6 +8263,104 @@ public enum Components {
                 case message
                 case passed
                 case status
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FavoriteAddressRequest`.
+        public struct FavoriteAddressRequest: Codable, Hashable, Sendable {
+            /// 地址文字，下单时可原样当 startAddress / endAddress 用
+            ///
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressRequest/address`.
+            public var address: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressRequest/coordinatePaired`.
+            public var coordinatePaired: Swift.Bool?
+            /// 用户自己起的名字，如「家」「公司」「常去的公园」。 刻意不做成 HOME/WORK/OTHER 枚举 —— 那会逼着用户把「我妈家」归进 OTHER， 然后在一堆 OTHER 里靠听地址区分，对读屏用户比没有收藏还慢。
+            ///
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressRequest/label`.
+            public var label: Swift.String
+            /// 与 longitude **成对**，可同时省略（允许「有地址无坐标」：存的地名高德查不到）
+            ///
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressRequest/latitude`.
+            public var latitude: Swift.Double?
+            /// 与 latitude 成对。只给一半返 400 —— 半个坐标会一路传到下单侧变成查不出问题的坏数据
+            ///
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressRequest/longitude`.
+            public var longitude: Swift.Double?
+            /// Creates a new `FavoriteAddressRequest`.
+            ///
+            /// - Parameters:
+            ///   - address: 地址文字，下单时可原样当 startAddress / endAddress 用
+            ///   - coordinatePaired:
+            ///   - label: 用户自己起的名字，如「家」「公司」「常去的公园」。 刻意不做成 HOME/WORK/OTHER 枚举 —— 那会逼着用户把「我妈家」归进 OTHER， 然后在一堆 OTHER 里靠听地址区分，对读屏用户比没有收藏还慢。
+            ///   - latitude: 与 longitude **成对**，可同时省略（允许「有地址无坐标」：存的地名高德查不到）
+            ///   - longitude: 与 latitude 成对。只给一半返 400 —— 半个坐标会一路传到下单侧变成查不出问题的坏数据
+            public init(
+                address: Swift.String,
+                coordinatePaired: Swift.Bool? = nil,
+                label: Swift.String,
+                latitude: Swift.Double? = nil,
+                longitude: Swift.Double? = nil
+            ) {
+                self.address = address
+                self.coordinatePaired = coordinatePaired
+                self.label = label
+                self.latitude = latitude
+                self.longitude = longitude
+            }
+            public enum CodingKeys: String, CodingKey {
+                case address
+                case coordinatePaired
+                case label
+                case latitude
+                case longitude
+            }
+        }
+        /// 刻意不返 userId：这个端点只可能返回调用者本人的地址（归属做进了查询条件）， 下发内部自增 id 没有用处，只提供枚举面。
+        ///
+        /// - Remark: Generated from `#/components/schemas/FavoriteAddressResponse`.
+        public struct FavoriteAddressResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressResponse/address`.
+            public var address: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressResponse/createdAt`.
+            public var createdAt: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressResponse/id`.
+            public var id: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressResponse/label`.
+            public var label: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressResponse/latitude`.
+            public var latitude: Swift.Double?
+            /// - Remark: Generated from `#/components/schemas/FavoriteAddressResponse/longitude`.
+            public var longitude: Swift.Double?
+            /// Creates a new `FavoriteAddressResponse`.
+            ///
+            /// - Parameters:
+            ///   - address:
+            ///   - createdAt:
+            ///   - id:
+            ///   - label:
+            ///   - latitude:
+            ///   - longitude:
+            public init(
+                address: Swift.String? = nil,
+                createdAt: Swift.String? = nil,
+                id: Swift.Int64? = nil,
+                label: Swift.String? = nil,
+                latitude: Swift.Double? = nil,
+                longitude: Swift.Double? = nil
+            ) {
+                self.address = address
+                self.createdAt = createdAt
+                self.id = id
+                self.label = label
+                self.latitude = latitude
+                self.longitude = longitude
+            }
+            public enum CodingKeys: String, CodingKey {
+                case address
+                case createdAt
+                case id
+                case label
+                case latitude
+                case longitude
             }
         }
         /// 刻意**不含电话**：这个列表是「我跟谁跑得来」不是通讯录。要打电话走订单详情的 `volunteerPhone`，那里有状态门；把号码放进长期列表等于绕开那道门。
@@ -18625,6 +18789,551 @@ public enum Operations {
                     .json
                 ]
             }
+        }
+    }
+    /// 我的常用地址（收藏地点），按创建时间倒序。**仅 BLIND**。
+    ///
+    /// 存在的理由不是「省事」而是「少错」：说地名是盲人下单流程里最容易出错的一步 （语音链路踩过真机事故，说一个地名被定位到外省）。收藏地址把「说一个可能被听错、 可能重名的地名」换成「从自己建好的短列表里挑一个」，这一步的错误率归零。
+    ///
+    /// - Remark: HTTP `GET /api/blind/favorite-addresses`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/get(list)`.
+    public enum list {
+        public static let id: Swift.String = "list"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.list.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.list.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.list.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            public init(headers: Operations.list.Input.Headers = .init()) {
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/GET/responses/200/content/application\/json`.
+                    case json([Components.Schemas.FavoriteAddressResponse])
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: [Components.Schemas.FavoriteAddressResponse] {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.list.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.list.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/get(list)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.list.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.list.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// 新增一个常用地址。**仅 BLIND**。 每人上限由 `app.favorite-address.max-per-user` 控制（生产默认 20）—— 上限存在的理由是这个列表要被读屏一条条念出来，无限长的收藏夹对盲人不是功能是负担。 到顶返 400 + `FAVORITE_ADDRESS_LIMIT_EXCEEDED`，客户端应据此念「先删一个」， 而不是笼统地念「保存失败」。
+    ///
+    /// - Remark: HTTP `POST /api/blind/favorite-addresses`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/post(create_1)`.
+    public enum create_1 {
+        public static let id: Swift.String = "create_1"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.create_1.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.create_1.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.create_1.Input.Headers
+            /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.FavoriteAddressRequest)
+            }
+            public var body: Operations.create_1.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            ///   - body:
+            public init(
+                headers: Operations.create_1.Input.Headers = .init(),
+                body: Operations.create_1.Input.Body
+            ) {
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Created: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/POST/responses/201/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/POST/responses/201/content/application\/json`.
+                    case json(Components.Schemas.FavoriteAddressResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.FavoriteAddressResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.create_1.Output.Created.Body
+                /// Creates a new `Created`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.create_1.Output.Created.Body) {
+                    self.body = body
+                }
+            }
+            /// Created
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/post(create_1)/responses/201`.
+            ///
+            /// HTTP response code: `201 created`.
+            case created(Operations.create_1.Output.Created)
+            /// The associated value of the enum case if `self` is `.created`.
+            ///
+            /// - Throws: An error if `self` is not `.created`.
+            /// - SeeAlso: `.created`.
+            public var created: Operations.create_1.Output.Created {
+                get throws {
+                    switch self {
+                    case let .created(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "created",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct BadRequest: Sendable, Hashable {
+                /// Creates a new `BadRequest`.
+                public init() {}
+            }
+            /// 参数非法，或数量到顶（errorCode = FAVORITE_ADDRESS_LIMIT_EXCEEDED）
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/post(create_1)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            case badRequest(Operations.create_1.Output.BadRequest)
+            /// 参数非法，或数量到顶（errorCode = FAVORITE_ADDRESS_LIMIT_EXCEEDED）
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/post(create_1)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            public static var badRequest: Self {
+                .badRequest(.init())
+            }
+            /// The associated value of the enum case if `self` is `.badRequest`.
+            ///
+            /// - Throws: An error if `self` is not `.badRequest`.
+            /// - SeeAlso: `.badRequest`.
+            public var badRequest: Operations.create_1.Output.BadRequest {
+                get throws {
+                    switch self {
+                    case let .badRequest(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "badRequest",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// **全量覆盖**，不是 PATCH —— 未传的字段会被清空（例如这次不传坐标，坐标就变成 null）。 与 `EmergencyContactRequest` 的 PATCH 语义**不同**，别照着那边写。 不是自己的地址返 **404 不是 403**：404/403 的差异本身就是一个「这个 id 存在吗」的探测接口。
+    ///
+    /// - Remark: HTTP `PUT /api/blind/favorite-addresses/{id}`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/put(update)`.
+    public enum update {
+        public static let id: Swift.String = "update"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/PUT/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/PUT/path/id`.
+                public var id: Swift.Int64
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                public init(id: Swift.Int64) {
+                    self.id = id
+                }
+            }
+            public var path: Operations.update.Input.Path
+            /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/PUT/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.update.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.update.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.update.Input.Headers
+            /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/PUT/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/PUT/requestBody/content/application\/json`.
+                case json(Components.Schemas.FavoriteAddressRequest)
+            }
+            public var body: Operations.update.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.update.Input.Path,
+                headers: Operations.update.Input.Headers = .init(),
+                body: Operations.update.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/PUT/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/PUT/responses/200/content/application\/json`.
+                    case json(Components.Schemas.FavoriteAddressResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.FavoriteAddressResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.update.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.update.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/put(update)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.update.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.update.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct NotFound: Sendable, Hashable {
+                /// Creates a new `NotFound`.
+                public init() {}
+            }
+            /// 地址不存在，或不属于当前用户（两者不区分，刻意的）
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/put(update)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Operations.update.Output.NotFound)
+            /// 地址不存在，或不属于当前用户（两者不区分，刻意的）
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/put(update)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            public static var notFound: Self {
+                .notFound(.init())
+            }
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Operations.update.Output.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// 删除一个常用地址。不是自己的返 404，理由同 PUT。
+    ///
+    /// - Remark: HTTP `DELETE /api/blind/favorite-addresses/{id}`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/delete(delete)`.
+    public enum delete {
+        public static let id: Swift.String = "delete"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/blind/favorite-addresses/{id}/DELETE/path/id`.
+                public var id: Swift.Int64
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                public init(id: Swift.Int64) {
+                    self.id = id
+                }
+            }
+            public var path: Operations.delete.Input.Path
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            public init(path: Operations.delete.Input.Path) {
+                self.path = path
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// No Content
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/delete(delete)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.delete.Output.NoContent)
+            /// No Content
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/delete(delete)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.delete.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct NotFound: Sendable, Hashable {
+                /// Creates a new `NotFound`.
+                public init() {}
+            }
+            /// 地址不存在，或不属于当前用户
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/delete(delete)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Operations.delete.Output.NotFound)
+            /// 地址不存在，或不属于当前用户
+            ///
+            /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/delete(delete)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            public static var notFound: Self {
+                .notFound(.init())
+            }
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Operations.delete.Output.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
         }
     }
     /// 我的固定搭档，收藏时间倒序。**仅 BLIND**。

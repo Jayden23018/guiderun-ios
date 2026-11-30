@@ -86,7 +86,8 @@ struct BlindFavoritePlaceListPage: View {
     }
 }
 
-/// 列表页的路由外壳：点一行写默认、朗读、回首页；删除写盘并朗读，留在本页。
+/// 列表页的路由外壳：点一行写默认、朗读、回首页；删除先删云端（#648）再朗读，留在本页。
+/// 删不掉时这一行留在列表里，念出原因并弹提示。
 struct BlindFavoritePlaceListRoute: View {
     @ObservedObject var favoritePlaces: FavoritePlaceStore
     @Binding var path: [BlindRunnerRoute]
@@ -102,9 +103,46 @@ struct BlindFavoritePlaceListRoute: View {
                 path.removeAll()
             },
             onDelete: { place in
-                let wasDefault = favoritePlaces.remove(id: place.id)
-                speechService.speak(BlindStartPlaceCopy.deleted(place.title, wasDefault: wasDefault))
+                Task { await delete(place) }
             }
         )
+        .favoritePlaceWriteFailureAlert(favoritePlaces)
+    }
+
+    private func delete(_ place: ResolvedPlace) async {
+        switch await favoritePlaces.remove(id: place.id) {
+        case .removed(let wasDefault):
+            speechService.speak(BlindStartPlaceCopy.deleted(place.title, wasDefault: wasDefault))
+        case .notFound:
+            break // 已经不在列表里了（比如刚被拉取换掉），没有可删的
+        case .busy:
+            speechService.speak(BlindStartPlaceCopy.busy)
+        case .abandoned:
+            break // 已登出或换号，页面不在了
+        case .failed(let reason):
+            BlindFavoritePlaceAdoption.reportWriteFailure(
+                BlindStartPlaceCopy.notDeleted(place.title, reason: reason),
+                store: favoritePlaces,
+                speech: speechService
+            )
+        }
+    }
+}
+
+extension View {
+    /// 收藏、删除没成功时的提示弹窗。朗读由调用方做（`BlindFavoritePlaceAdoption.reportWriteFailure`），
+    /// 这里只管屏幕上那一份：同紧急联系人页「紧急联系人提示」的做法。
+    func favoritePlaceWriteFailureAlert(_ store: FavoritePlaceStore) -> some View {
+        alert(
+            BlindStartPlaceCopy.failureAlertTitle,
+            isPresented: Binding(
+                get: { store.writeFailureMessage != nil },
+                set: { if !$0 { store.writeFailureMessage = nil } }
+            )
+        ) {
+            Button(BlindStartPlaceCopy.failureAlertDismiss, role: .cancel) {}
+        } message: {
+            Text(store.writeFailureMessage ?? "")
+        }
     }
 }

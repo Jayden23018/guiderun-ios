@@ -563,6 +563,7 @@ struct BlindRunnerHomeView: View {
                     speechService: speechService,
                     speechInputService: speechInputService
                 )
+                connectFavoritePlaces() // 早于用户点得到任何收藏入口
                 // #368：没有位置轨迹同意时不弹系统授权框（告知在前）。
                 // 第一次弹授权框挪到预约向导里（同意页之后的下单页 `onAppear`）。
                 // 开不开定位不在这里定：盲人角色这一份意图由 `AppState.syncRoleLocationIntents` 立和撤（#425）。
@@ -633,6 +634,11 @@ struct BlindRunnerHomeView: View {
             .onChange(of: path.isEmpty) { isEmpty in
                 guard isEmpty else { return }
                 favoritePlaces.reload()
+            }
+            // 常用出发地点以云端为准（#648）：每次回到本页拉一次，拉不到就用本机缓存，不打扰。
+            .task {
+                connectFavoritePlaces()
+                await favoritePlaces.refresh()
             }
             // 订单走完回到首页时要刷新本月次数，所以跟着订单号走。`.task` 切回本 tab 也会重跑，
             // 这里没有播报，重跑只是多拿一次最新数据。有订单时这些数据不显示，不用请求。
@@ -780,6 +786,13 @@ struct BlindRunnerHomeView: View {
             .padding(.bottom, viewModel.homeOrders.isEmpty ? 16 : 28)
             // 内容列在 iPad / 横屏上不铺满整屏，见 `BlindLayout.readableContentWidth`。
             .readableContentColumn()
+    }
+
+    private func connectFavoritePlaces() {
+        guard let userID = appState.userId else { return }
+        favoritePlaces.connect(service: appState.favoriteAddresses, userID: userID) { [weak appState] in
+            appState?.userId
+        }
     }
 
     private func startBooking() {

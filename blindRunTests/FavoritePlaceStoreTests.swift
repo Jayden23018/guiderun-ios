@@ -1,7 +1,7 @@
 import XCTest
 @testable import blindRun
 
-/// 常用出发地点的本地存储。
+/// 常用出发地点的本地存储（没接后端时的行为；接后端的见 `FavoritePlaceSyncTests`）。
 ///
 /// 这块存在的理由是消灭「地名 → 坐标」那一段：真机上出过在深圳南山说「阳光棕榈园」
 /// 被定位到广东其它城市、说「前海万象」被定位到**海南**
@@ -31,9 +31,9 @@ final class FavoritePlaceStoreTests: XCTestCase {
 
     /// 收藏的全部价值在于**下次不用再解析地名**，所以坐标必须逐位存回来。
     /// 这条一旦红，收藏就退化成了一个书签，用户还是会被派到海南去。
-    func testKeepsTheResolvedCoordinateExactly() {
+    func testKeepsTheResolvedCoordinateExactly() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "阳光棕榈园", latitude: 22.53291, longitude: 113.93041))
+        _ = await store.add(makePlace(title: "阳光棕榈园", latitude: 22.53291, longitude: 113.93041))
 
         let saved = try! XCTUnwrap(store.places.first)
         XCTAssertEqual(saved.latitude, 22.53291, accuracy: 0.000001)
@@ -41,9 +41,9 @@ final class FavoritePlaceStoreTests: XCTestCase {
         XCTAssertEqual(saved.title, "阳光棕榈园")
     }
 
-    func testSurvivesAcrossStoreInstances() {
+    func testSurvivesAcrossStoreInstances() async {
         let first = FavoritePlaceStore(directory: directory)
-        first.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
+        _ = await first.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
 
         let reopened = FavoritePlaceStore(directory: directory)
         XCTAssertEqual(reopened.places.count, 1)
@@ -55,23 +55,24 @@ final class FavoritePlaceStoreTests: XCTestCase {
 
     /// 演示坐标是一个北京的固定点。收藏之后它和真实收藏长得一模一样，
     /// 下一次用它下单就是把志愿者派到用户从没去过的地方。
-    func testRejectsDemoFallbackCoordinates() {
+    func testRejectsDemoFallbackCoordinates() async {
         let store = FavoritePlaceStore(directory: directory)
-        let added = store.add(makePlace(
+        let added = await store.add(makePlace(
             title: "当前位置（演示坐标）",
             latitude: 39.9042,
             longitude: 116.4074,
             source: .demoDefault
         ))
 
-        XCTAssertFalse(added)
+        XCTAssertEqual(added, .notCollectable)
         XCTAssertTrue(store.places.isEmpty)
     }
 
     /// 没有名字的地点收藏了也认不出来 —— 列表里一排空行等于没收藏。
-    func testRejectsPlacesWithoutATitle() {
+    func testRejectsPlacesWithoutATitle() async {
         let store = FavoritePlaceStore(directory: directory)
-        XCTAssertFalse(store.add(makePlace(title: "   ", latitude: 39.9, longitude: 116.4)))
+        let added = await store.add(makePlace(title: "   ", latitude: 39.9, longitude: 116.4))
+        XCTAssertEqual(added, .notCollectable)
         XCTAssertTrue(store.places.isEmpty)
     }
 
@@ -80,40 +81,40 @@ final class FavoritePlaceStoreTests: XCTestCase {
     /// 判据是坐标不是名字：同一个点用不同关键词搜出来，高德给的 `title` 可能不同
     /// （「朝阳公园南门」/「朝阳公园(南门)」），按名字判会让同一个点存两遍，
     /// 而两条读起来几乎一样的记录对读屏用户是纯噪音。
-    func testDeduplicatesByCoordinateNotByTitle() {
+    func testDeduplicatesByCoordinateNotByTitle() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
-        let second = store.add(makePlace(title: "朝阳公园(南门)", latitude: 39.9342, longitude: 116.4740))
+        _ = await store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
+        let second = await store.add(makePlace(title: "朝阳公园(南门)", latitude: 39.9342, longitude: 116.4740))
 
-        XCTAssertFalse(second)
+        XCTAssertEqual(second, .alreadySaved)
         XCTAssertEqual(store.places.count, 1)
     }
 
     /// 同一个 POI 两次搜索返回的坐标可能有末位抖动，5 位小数（约 1.1 米）以内算同一个点。
-    func testTinyCoordinateJitterCountsAsTheSamePlace() {
+    func testTinyCoordinateJitterCountsAsTheSamePlace() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "朝阳公园南门", latitude: 39.934200, longitude: 116.474000))
-        let jittered = store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342001, longitude: 116.4740002))
+        _ = await store.add(makePlace(title: "朝阳公园南门", latitude: 39.934200, longitude: 116.474000))
+        let jittered = await store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342001, longitude: 116.4740002))
 
-        XCTAssertFalse(jittered)
+        XCTAssertEqual(jittered, .alreadySaved)
         XCTAssertEqual(store.places.count, 1)
     }
 
     /// 相隔一条街的两个点是**两个**地点，不能被去重吃掉。
-    func testDifferentPlacesAreBothKept() {
+    func testDifferentPlacesAreBothKept() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
-        store.add(makePlace(title: "朝阳公园西门", latitude: 39.9351, longitude: 116.4702))
+        _ = await store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
+        _ = await store.add(makePlace(title: "朝阳公园西门", latitude: 39.9351, longitude: 116.4702))
 
         XCTAssertEqual(store.places.count, 2)
     }
 
     /// 语音解析出来的地点 id 恒为 `voice-resolved`。沿用它当收藏标识会让两条收藏撞成一个 id，
     /// `ForEach` 只渲染一条、删除删错行。
-    func testVoiceResolvedPlacesGetDistinctIdentifiers() {
+    func testVoiceResolvedPlacesGetDistinctIdentifiers() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(id: "voice-resolved", title: "人民广场", latitude: 31.2304, longitude: 121.4737))
-        store.add(makePlace(id: "voice-resolved", title: "五角场", latitude: 31.2989, longitude: 121.5079))
+        _ = await store.add(makePlace(id: "voice-resolved", title: "人民广场", latitude: 31.2304, longitude: 121.4737))
+        _ = await store.add(makePlace(id: "voice-resolved", title: "五角场", latitude: 31.2989, longitude: 121.5079))
 
         XCTAssertEqual(store.places.count, 2)
         XCTAssertEqual(Set(store.places.map(\.id)).count, 2, "两条收藏的 id 撞在了一起")
@@ -122,79 +123,80 @@ final class FavoritePlaceStoreTests: XCTestCase {
     // MARK: - 上限与顺序
 
     /// 上限不是存储成本，是**朗读成本**：读屏用户要从头听到尾才能选中最后一条。
-    func testEvictsTheOldestBeyondCapacity() {
+    /// #648 起满了**不再挤掉最旧的一条**（收藏在云端，挤掉 = 删掉云端数据，用户不知道），改为回 `.full` 让页面念「先删一个」。
+    func testRefusesBeyondCapacityInsteadOfEvictingTheOldest() async {
         let store = FavoritePlaceStore(directory: directory)
-        for index in 0..<(FavoritePlaceStore.capacity + 3) {
-            store.add(makePlace(
-                title: "地点\(index)",
-                latitude: 39.9 + Double(index) / 1000,
-                longitude: 116.4
-            ))
+        for index in 0..<FavoritePlaceStore.capacity {
+            _ = await store.add(makePlace(title: "地点\(index)", latitude: 39.9 + Double(index) / 1000, longitude: 116.4))
         }
 
+        let overflow = await store.add(makePlace(title: "多出来的", latitude: 40.5, longitude: 116.4))
+
+        XCTAssertEqual(overflow, .full)
         XCTAssertEqual(store.places.count, FavoritePlaceStore.capacity)
-        // 最新的在最前面，被挤掉的是最早那几条。
-        XCTAssertEqual(store.places.first?.title, "地点\(FavoritePlaceStore.capacity + 2)")
-        XCTAssertFalse(store.places.contains { $0.title == "地点0" })
+        XCTAssertTrue(store.places.contains { $0.title == "地点0" }, "最旧的一条被挤掉了")
+        // 最新的在最前面。
+        XCTAssertEqual(store.places.first?.title, "地点\(FavoritePlaceStore.capacity - 1)")
     }
 
     // MARK: - 删除
 
-    func testRemoveDropsOnlyTheTargetedPlace() {
+    func testRemoveDropsOnlyTheTargetedPlace() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "人民广场", latitude: 31.2304, longitude: 121.4737))
-        store.add(makePlace(title: "五角场", latitude: 31.2989, longitude: 121.5079))
+        _ = await store.add(makePlace(title: "人民广场", latitude: 31.2304, longitude: 121.4737))
+        _ = await store.add(makePlace(title: "五角场", latitude: 31.2989, longitude: 121.5079))
         let doomed = try! XCTUnwrap(store.places.first { $0.title == "人民广场" })
 
-        store.remove(id: doomed.id)
+        _ = await store.remove(id: doomed.id)
 
         XCTAssertEqual(store.places.map(\.title), ["五角场"])
         XCTAssertEqual(FavoritePlaceStore(directory: directory).places.map(\.title), ["五角场"], "删除没有落盘")
     }
 
-    func testRemovingAnUnknownIdentifierChangesNothing() {
+    func testRemovingAnUnknownIdentifierChangesNothing() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "人民广场", latitude: 31.2304, longitude: 121.4737))
+        _ = await store.add(makePlace(title: "人民广场", latitude: 31.2304, longitude: 121.4737))
 
-        store.remove(id: "favorite-0.00000,0.00000")
+        let removal = await store.remove(id: "favorite-0.00000,0.00000")
 
+        XCTAssertEqual(removal, .notFound)
         XCTAssertEqual(store.places.count, 1)
     }
 
     /// #817：删掉的是默认出发地点时改回当前定位。断言打在 `defaultPlaceID` 上而不是 `defaultPlace`——
     /// 后者在收藏没了之后本来就算出 nil，旧实现（不清默认）也会通过，分辨不出落盘的死 id。
-    func testRemovingTheDefaultPlaceFallsBackToCurrentLocation() {
+    func testRemovingTheDefaultPlaceFallsBackToCurrentLocation() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "人民广场", latitude: 31.2304, longitude: 121.4737))
+        _ = await store.add(makePlace(title: "人民广场", latitude: 31.2304, longitude: 121.4737))
         let doomed = try! XCTUnwrap(store.places.first)
         XCTAssertTrue(store.setDefaultPlace(doomed))
 
-        let wasDefault = store.remove(id: doomed.id)
+        let removal = await store.remove(id: doomed.id)
 
-        XCTAssertTrue(wasDefault)
+        XCTAssertEqual(removal, .removed(wasDefault: true))
         XCTAssertNil(store.defaultPlaceID)
         XCTAssertNil(FavoritePlaceStore(directory: directory).defaultPlaceID, "默认出发地点的死 id 还留在盘上")
     }
 
-    func testRemovingAnotherPlaceKeepsTheDefault() {
+    func testRemovingAnotherPlaceKeepsTheDefault() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "人民广场", latitude: 31.2304, longitude: 121.4737))
-        store.add(makePlace(title: "五角场", latitude: 31.2989, longitude: 121.5079))
+        _ = await store.add(makePlace(title: "人民广场", latitude: 31.2304, longitude: 121.4737))
+        _ = await store.add(makePlace(title: "五角场", latitude: 31.2989, longitude: 121.5079))
         let kept = try! XCTUnwrap(store.places.first { $0.title == "人民广场" })
         let doomed = try! XCTUnwrap(store.places.first { $0.title == "五角场" })
         XCTAssertTrue(store.setDefaultPlace(kept))
 
-        let wasDefault = store.remove(id: doomed.id)
+        let removal = await store.remove(id: doomed.id)
 
-        XCTAssertFalse(wasDefault)
+        XCTAssertEqual(removal, .removed(wasDefault: false))
         XCTAssertEqual(store.defaultPlace?.title, "人民广场")
     }
 
     // MARK: - contains
 
-    func testContainsMatchesTheSameSpotRegardlessOfTitle() {
+    func testContainsMatchesTheSameSpotRegardlessOfTitle() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
+        _ = await store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
 
         XCTAssertTrue(store.contains(makePlace(title: "别的名字", latitude: 39.9342, longitude: 116.4740)))
         XCTAssertFalse(store.contains(makePlace(title: "朝阳公园南门", latitude: 40.0, longitude: 116.4740)))
@@ -219,9 +221,9 @@ final class FavoritePlaceStoreTests: XCTestCase {
     /// 收藏的是「这个人什么时候会在哪」。`UserDefaults` 是 App 容器里的明文 plist、
     /// 没有 data protection class、**且进 iTunes / iCloud 备份**。
     /// 这条钉住：写入之后那把老 key 上一个字节都不许有。
-    func testPlacesNeverLandInUserDefaults() {
+    func testPlacesNeverLandInUserDefaults() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "阳光棕榈园", latitude: 22.53291, longitude: 113.93041))
+        _ = await store.add(makePlace(title: "阳光棕榈园", latitude: 22.53291, longitude: 113.93041))
 
         XCTAssertNil(
             UserDefaults.standard.data(forKey: "aidrun.favorite-start-places.v1"),
@@ -279,9 +281,9 @@ final class FavoritePlaceStoreTests: XCTestCase {
 
     /// 换账号登录后，上一个人的常去地点不该原样留在这台设备上。
     /// `AppState.performLocalSessionCleanup` 调的就是这个静态方法。
-    func testSessionCleanupErasesBothTheFileAndTheLegacyKey() {
+    func testSessionCleanupErasesBothTheFileAndTheLegacyKey() async {
         let store = FavoritePlaceStore(directory: directory)
-        store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
+        _ = await store.add(makePlace(title: "朝阳公园南门", latitude: 39.9342, longitude: 116.4740))
         UserDefaults.standard.set(Data("legacy".utf8), forKey: "aidrun.favorite-start-places.v1")
 
         FavoritePlaceStore.clearPersistedPlaces(directory: directory, defaults: .standard)

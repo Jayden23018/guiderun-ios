@@ -293,11 +293,24 @@ enum BlindStartPlaceCopy {
 
     // 「常用地点」列表页（屏 ⑤）
     static let listTitle = "常用地点"
-    static func listHeader(count: Int) -> String { "\(count) 个，最多 \(FavoritePlaceStore.capacity) 个" }
+    /// 云端条目超过本机上限（别的客户端加的）时只说个数，不说「12 个，最多 10 个」这种自相矛盾的话。
+    static func listHeader(count: Int) -> String {
+        count > FavoritePlaceStore.capacity ? "\(count) 个" : "\(count) 个，最多 \(FavoritePlaceStore.capacity) 个"
+    }
     static let listFootnote = "点一行设为默认出发地点。向左滑可以删除；读屏用户上下轻扫选「删除」操作。删掉的是默认地点时，自动改回当前定位并朗读。"
     static let listEmpty = "还没有常用地点。"
     static let delete = "删除"
     static func deleted(_ title: String, wasDefault: Bool) -> String {
         wasDefault ? "已删除\(title)，默认出发地点改回当前定位。" : "已删除\(title)。"
     }
+
+    // 收藏存在云端（#648）：写失败时念出来、也弹出来
+    static let failureAlertTitle = "常用地点提示"
+    static let failureAlertDismiss = "知道了"
+    /// 本机满 10 个、或云端回 `FAVORITE_ADDRESS_LIMIT_EXCEEDED`。不说数字：云端上限是 20，说哪个都会和另一个对不上。
+    static let full = "常用地点已经存满了，请先在常用地点列表里删掉一个不用的，再添加。"
+    static let busy = "上一个常用地点还在保存，请稍候再试。"
+    static let networkFailure = "网络连接不太好，请稍后再试。"
+    static func notSaved(_ title: String, reason: String) -> String { "没能收藏\(title)。\(reason)" }
+    static func notDeleted(_ title: String, reason: String) -> String { "没能删除\(title)。\(reason)" }
 }
