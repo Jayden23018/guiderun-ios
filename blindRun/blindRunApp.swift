@@ -110,6 +110,8 @@ struct blindRunApp: App {
                     // 会话一直是系统默认的 `.soloAmbient`，合成器得自己去协商，第一句话
                     // 因此有一段能听出来的延迟（2026-08-06 真机报的「点开始约跑之后要等一下」）。
                     speechInputService.prepareForPlaybackAtLaunch()
+                    // 录音期间 App 自己的播报先攒着、停麦再念，免得被录进转写（#571）。
+                    speechInputService.playbackGate = speechService
                     configurePushNotifications()
                     Task { await appState.restoreSession() }
                 }

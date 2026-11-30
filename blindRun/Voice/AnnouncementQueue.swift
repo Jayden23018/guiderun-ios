@@ -130,6 +130,11 @@ struct AnnouncementQueue {
         pending.removeAll()
     }
 
+    /// 排着的最高档，不出队。录音期间攒下的播报要和它比先后（`VoiceService.playNextWhenIdle`）。
+    var highestPendingPriority: AnnouncementPriority? {
+        pending.map(\.priority).max()
+    }
+
     /// VoiceOver 通告（`announce`）走不走得出去。
     ///
     /// 通告没有「播完了」这个回调，所以它**进不了上面那个队列** —— 排进去就再也出不来。
