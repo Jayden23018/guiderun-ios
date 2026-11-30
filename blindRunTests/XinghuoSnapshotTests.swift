@@ -192,6 +192,25 @@ final class XinghuoSnapshotTests: XCTestCase {
         XCTAssertEqual(card.ranking?.mine, "44")
     }
 
+    /// 「全部 N 个区 ›」：完整排行比卡片上列的多才出；展开后是全部有人的区 / 省，按名次排，「你」那一行在里面。
+    func testShowAllListsTheWholeRankingOnlyWhenThereIsMore() throws {
+        let medium = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        let city = try XCTUnwrap(XinghuoCopy.cityCard(medium, metric: .volunteers, mine: nanshan, selected: nil,
+                                                      districtCount: 9, hasLocation: true).ranking)
+        XCTAssertEqual(city.showAllTitle, "全部 9 个区")
+        XCTAssertEqual(city.all.count, 9, "展开后列出全部 9 个有人的区，不只是前 4 个")
+        XCTAssertEqual(city.all.map(\.rank), city.all.map(\.rank).sorted(), "按名次排")
+        XCTAssertTrue(city.all.contains { $0.area.adcode == city.mine }, "你那一行在完整排行里")
+        let nation = try XCTUnwrap(XinghuoCopy.nationCard(medium, metric: .volunteers, selected: nil).ranking)
+        XCTAssertEqual(nation.showAllTitle, "全部 20 个省份")
+        XCTAssertEqual(nation.all.count, 20)
+
+        // 人少时看跑者：全国只有北京、上海两个省级有跑者，卡片已经全列出来了，不出入口。
+        let sparse = XinghuoSnapshot.sample(.sparse, around: shenzhenBay)
+        let few = XinghuoCopy.nationCard(sparse, metric: .runners, selected: nil).ranking
+        XCTAssertNil(few?.showAllTitle, "只有 \(few?.all.count ?? 0) 行，不超过 5 行时不出「全部」")
+    }
+
     func testNationSummarySaysLitCitiesProvincesAndRank() {
         let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
         XCTAssertEqual(XinghuoCopy.nationSummary(snapshot, metric: .volunteers),

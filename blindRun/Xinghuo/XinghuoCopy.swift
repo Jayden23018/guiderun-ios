@@ -38,6 +38,10 @@ struct XinghuoCard: Equatable {
     struct Ranking: Equatable {
         let metric: XinghuoMetric
         let rows: [XinghuoRankRow]
+        /// 完整排行（有人的全部区 / 省）。点「全部 N 个区 ›」后卡片列这些。
+        let all: [XinghuoRankRow]
+        /// 「全部 9 个区」「全部 20 个省份」。完整排行不比卡片上列的多时为 nil（只有 4 行或更少时不显示这个入口）。
+        let showAllTitle: String?
         /// 条长按这个数算（排行第一名的人数）。
         let maxCount: Int
         let mine: String?
@@ -164,6 +168,8 @@ enum XinghuoCopy {
             ranking: ranking.isEmpty ? nil : XinghuoCard.Ranking(
                 metric: metric,
                 rows: XinghuoChoropleth.rows(ranking, limit: XinghuoChoropleth.cityRows, pinned: [mine?.adcode, selected]),
+                all: ranking,
+                showAllTitle: ranking.count > XinghuoChoropleth.cityRows ? "全部 \(ranking.count) 个区" : nil,
                 maxCount: ranking[0].area.count(metric),
                 mine: mine?.adcode,
                 selected: selected
@@ -200,6 +206,8 @@ enum XinghuoCopy {
             ranking: provinces.isEmpty ? nil : XinghuoCard.Ranking(
                 metric: metric,
                 rows: XinghuoChoropleth.rows(provinces, limit: XinghuoChoropleth.nationRows, pinned: [mine, selected]),
+                all: provinces,
+                showAllTitle: provinces.count > XinghuoChoropleth.nationRows ? "全部 \(provinces.count) 个省份" : nil,
                 maxCount: provinces[0].area.count(metric),
                 mine: mine,
                 selected: selected
@@ -218,36 +226,7 @@ enum XinghuoCopy {
         ].compactMap { $0 })
     }
 
-    // MARK: - 排行的一行
-
-    /// 读屏念一行：「第 1 名，南山区，22 位陪跑员，跑者 6 位，你在这里」。另一种人是 0 时：陪跑员说「还没有陪跑员」，
-    /// 跑者不提（后端把不到 3 位压成 0，见 `tally`）。
-    static func rowLabel(_ row: XinghuoRankRow, metric: XinghuoMetric, isMine: Bool) -> String {
-        var parts = ["第 \(row.rank) 名", row.area.name, "\(row.area.count(metric)) 位\(metric.noun)"]
-        let other = row.area.count(metric.other)
-        if other > 0 {
-            parts.append("\(metric.other.noun) \(other) 位")
-        } else if metric.other == .volunteers {
-            parts.append("还没有陪跑员")
-        }
-        if isMine { parts.append("你在这里") }
-        return parts.joined(separator: "，")
-    }
-
-    /// 右上角两个胶囊（「陪跑员 86」「跑者 23」）。
-    /// 数是 0 时只写「跑者」：本市的跑者不到 3 位时后端给 0（可能是一两位），不写、不念「跑者 0」。
-    static func metricChip(_ metric: XinghuoMetric, count: Int) -> String {
-        count > 0 ? "\(metric.noun) \(count.formatted(.number))" : metric.noun
-    }
-
-    static func metricChipHint(_ metric: XinghuoMetric) -> String {
-        "轻点两下，排行换成\(metric.noun)"
-    }
-
-    /// 跑者为 0 时的说明（契约：不到服务端门槛，默认 3 位，给 0）。
-    static let runnerThresholdText = "跑者不到 3 位的地方不单独显示人数"
-
-        // MARK: - 方向
+    // MARK: - 方向
 
     /// 「最密的一片在你西北方向」：取最深一档的陪跑员片区，多个同档时取它们的平均位置。
     /// 没有陪跑员片区时不说方向。离「你」不超过 `nearbyMeters` 时说「就在你身边」—— 这时说方向没有意义。
@@ -379,4 +358,38 @@ enum XinghuoCopy {
     private static func joined(_ sentences: [String]) -> String {
         sentences.joined(separator: "。") + "。"
     }
+}
+
+// MARK: - 排行的一行、胶囊、「全部」
+
+extension XinghuoCopy {
+    /// 读屏念一行：「第 1 名，南山区，22 位陪跑员，跑者 6 位，你在这里」。另一种人是 0 时：陪跑员说「还没有陪跑员」，
+    /// 跑者不提（后端把不到 3 位压成 0，见 `tally`）。
+    static func rowLabel(_ row: XinghuoRankRow, metric: XinghuoMetric, isMine: Bool) -> String {
+        var parts = ["第 \(row.rank) 名", row.area.name, "\(row.area.count(metric)) 位\(metric.noun)"]
+        let other = row.area.count(metric.other)
+        if other > 0 {
+            parts.append("\(metric.other.noun) \(other) 位")
+        } else if metric.other == .volunteers {
+            parts.append("还没有陪跑员")
+        }
+        if isMine { parts.append("你在这里") }
+        return parts.joined(separator: "，")
+    }
+
+    /// 右上角两个胶囊（「陪跑员 86」「跑者 23」）。
+    /// 数是 0 时只写「跑者」：本市的跑者不到 3 位时后端给 0（可能是一两位），不写、不念「跑者 0」。
+    static func metricChip(_ metric: XinghuoMetric, count: Int) -> String {
+        count > 0 ? "\(metric.noun) \(count.formatted(.number))" : metric.noun
+    }
+
+    static let collapseTitle = "收起"
+    static let showAllHint = "轻点两下，在卡片里列出完整排行"
+
+    static func metricChipHint(_ metric: XinghuoMetric) -> String {
+        "轻点两下，排行换成\(metric.noun)"
+    }
+
+    /// 跑者为 0 时的说明（契约：不到服务端门槛，默认 3 位，给 0）。
+    static let runnerThresholdText = "跑者不到 3 位的地方不单独显示人数"
 }

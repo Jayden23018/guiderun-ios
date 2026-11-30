@@ -417,7 +417,7 @@ extension XinghuoMapView {
             if let card = viewModel.card(role: role) {
                 HugContentHeight {
                     ScrollView {
-                        XinghuoCardView(card: card)
+                        XinghuoCardView(card: card, buttonHitHeight: isBlind ? 64 : 44)
                             // 换范围、换陪跑员 / 跑者时排行条重新伸长（和地图上色同时）。
                             .id("\(viewModel.scope.rawValue)-\(viewModel.metric.rawValue)")
                     }

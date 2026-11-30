@@ -26,6 +26,11 @@ final class XinghuoColorContrastTests: XCTestCase {
         assertReadable("highlight", AppColors.Xinghuo.highlightTone, on: halo)
     }
 
+    /// 卡片上「全部 N 个区 ›」用 `highlight` 写在白卡 / 暗色卡上。
+    func testShowAllLinkIsReadableOnTheCard() {
+        assertReadable("highlight", AppColors.Xinghuo.highlightTone, on: AppColors.Flow.surfaceTone)
+    }
+
     /// 验红一：地图图形那一档（饱和橙蓝）当字用是不达标的 —— 卡片里的数字必须用加深的一档，
     /// 有人图省事把 `volunteerGlowTone` 拿去给数字上色时这条会提醒他。
     func testMapGraphicColoursAreTooLightForText() {

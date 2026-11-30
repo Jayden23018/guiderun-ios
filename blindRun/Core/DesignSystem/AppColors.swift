@@ -324,6 +324,8 @@ enum AppColors {
         static let ropeLineTone = Tone(light: 0x1B2A5C, dark: 0xDDE3F5)
         /// 你所在的区 / 点中的区或省的描边、「你在 X」：亮色藏青（`Flow.navy`），暗色提亮（藏青压黑底看不见）。
         static let highlightTone = Tone(light: 0x1B2657, dark: 0x8CA5FF)
+        /// 卡片上「全部 N 个区 ›」的字：`Flow.navy` 的暗色档压在暗色卡片上看不见，暗色用提亮那一档。
+        static let highlight = dynamic(highlightTone.light, highlightTone.dark)
         /// 区名、省名、区里的人数（设计稿 v3 `--lab`）。画在地图层里，对读屏隐藏；字外面描一圈底色（`Flow.surface` / `Flow.page`）。
         static let regionLabelTone = Tone(light: 0x5A3410, dark: 0xF3E6D8)
         /// 没有人的区和省的名字：比 `regionLabelTone` 淡一档，同样描底色。
