@@ -49,8 +49,9 @@ private struct LegalDocumentRow: View {
         case .remote(let url):
             // 外链交给系统浏览器：应用内 WebView 要额外处理加载失败、返回、离线，
             // 而这三种情况下审核员看到的都是空白页。系统浏览器至少会自己给出可理解的错误页。
+            // 外链保持原来的「主题色文字、无箭头」：右箭头表示页内推页，而这里是跳浏览器。
             Link(destination: url) {
-                SettingsRowLabel(title: kind.title)
+                SettingsRowLabel(title: kind.title, titleColor: AppColors.primary, showsChevron: false)
             }
             .accessibilityLabel(kind.title)
             .accessibilityHint("在浏览器中打开\(kind.title)")
