@@ -44,8 +44,8 @@ extension VolunteerHomeViewModel {
         }
         if let activeOrder {
             appState?.liveEscortCoordinator.updateOwnedOrder(
-                orderID: activeOrder.orderId,
-                status: activeOrder.status
+                orderID: activeOrder.orderId, status: activeOrder.status,
+                plannedEnd: activeOrder.plannedEnd
             )
         } else {
             appState?.liveEscortCoordinator.clearOwnedOrder()

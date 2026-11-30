@@ -5,6 +5,13 @@ import Foundation
 // 行为不变：它们不读协调器的任何状态，抽出来本来就只为可测。
 extension LiveEscortSessionCoordinator {
 
+    /// 本单已经在哪个阶段申请过临时精确位置（`lastPreciseLocationRequest`）。
+    /// 从协调器类体里挪出来，给 #609 腾行数（SwiftLint 棘轮），行为不变。
+    struct PreciseLocationRequestKey: Equatable {
+        let orderID: Int64
+        let inProgress: Bool
+    }
+
     /// 同行会话的上行报文。`sample` 必须已是 GCJ-02（`latestEscortBackendSample` 保证）。
     /// 纯函数，只为可测：拿不到的字段一律不传，这是契约的硬要求。
     static func locationMessage(sample: LocatedCoordinate, motion: RunMotionSnapshot?) -> WSLocationUpdateMessage {

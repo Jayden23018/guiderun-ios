@@ -42,7 +42,7 @@ extension BlindRunnerHomeViewModel {
         activeOrder = order
         // 与加载路径同一套登记：WebSocket 推进（`applyRealtimeStatus`）只认登记过的那一单。
         appState?.realtimeCoordinator.registerActiveOrder(order.orderId, status: order.status)
-        appState?.liveEscortCoordinator.updateOwnedOrder(orderID: order.orderId, status: order.status)
+        appState?.liveEscortCoordinator.updateOwnedOrder(orderID: order.orderId, status: order.status, plannedEnd: order.plannedEnd)
     }
 
     func handleOrderCreated(_ response: OrderResponse) {

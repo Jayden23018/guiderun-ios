@@ -178,7 +178,7 @@ extension BlindOrderStatusViewModel {
         order = updated
         announceArrivalCancelUnlockIfNeeded(for: updated, speakChanges: speakChanges)
         announceFinishRequestOnFirstLoad(previousStatus: previousStatus, updated: updated, speakChanges: speakChanges)
-        appState?.liveEscortCoordinator.updateOwnedOrder(orderID: updated.orderId, status: updated.status)
+        appState?.liveEscortCoordinator.updateOwnedOrder(orderID: updated.orderId, status: updated.status, plannedEnd: updated.plannedEnd)
         // 锁屏卡顶行那句「陪跑中 · 张」。姓氏只有这一端拿得到，所以**排在
         // `updateOwnedOrder` 之后** —— 换单时它内部会 `clearRuntimeSession()`，
         // 那里要清掉上一单的名字，排在前面会被当场擦掉。
