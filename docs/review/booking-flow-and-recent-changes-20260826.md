@@ -304,7 +304,7 @@ basicProfile → identityVerification → emergencyContacts → startPoint → a
    （[:415-417](../../blindRun/BlindRunner/BlindBookingView.swift#L415)）。
 3. 这个数字**不是无害的**。后端 `OrderTimeoutScheduler`：
    `plannedEnd + 15min` 推 `ORDER_OVERDUE`、`+60min` **自动完成订单**
-   （[openspec/.../surface-planned-end-and-overdue-alert/design.md:10](../../openspec/changes/surface-planned-end-and-overdue-alert/design.md#L10)）。
+   （[openspec/.../surface-planned-end-and-overdue-alert/design.md:10](../../openspec/changes/archive/2026-11-05-surface-planned-end-and-overdue-alert/design.md#L10)）。
    分享链接有效期也是 `max(plannedEndTime, now) + 2h`（`api_spec.yaml:2375`），
    家属靠 `plannedEndTime` 判断"是不是该到了"（`api_spec.yaml:6048`）。
 4. 服务开始后，这个用户从没同意过的时刻会被**念给他听**：

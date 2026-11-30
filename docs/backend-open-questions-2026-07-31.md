@@ -91,7 +91,7 @@
 
 - **端点覆盖**：把客户端代码里所有 `/api/*` 调用路径与 `docs/api_spec.yaml` 的 60 条路径做了全量比对，**没有任何客户端调用打到不存在的端点**。唯一的例外 `/api/volunteer/mock-verification/approve` 只在 `currentEnvironment == .mock` 下可达（`VolunteerModule.swift:120-123` 门控），走本地 MockAPIClient，不会打到真实后端。
 - **错误码覆盖**：后端 `ErrorCode.java` 的 35 个码，客户端 `ErrorCode` 枚举**全部覆盖，无缺失**。
-- **语义已核对一致、不动的码**：`VOLUNTEER_NOT_AVAILABLE`（对应 `DispatchService.java:290` 关闭可服务状态）、`VOLUNTEER_NOT_VERIFIED`、`IDENTITY_NOT_VERIFIED`、`EMERGENCY_CONTACT_REQUIRED`、`CONTACT_LIMIT_EXCEEDED` / `CONTACT_MINIMUM_REQUIRED` / `CONTACT_FIELD_REQUIRED`。
+- **语义已核对一致、不动的码**：`VOLUNTEER_NOT_AVAILABLE`（对应 `DispatchService.java:290` 关闭可服务状态）、`VOLUNTEER_NOT_VERIFIED`、`IDENTITY_NOT_VERIFIED`（2026-11-05 起视障跑者不再实名（#767），下单不再校验它，枚举仍保留对撞）、`EMERGENCY_CONTACT_REQUIRED`、`CONTACT_LIMIT_EXCEEDED` / `CONTACT_MINIMUM_REQUIRED` / `CONTACT_FIELD_REQUIRED`。
 
 ---
 

@@ -1,6 +1,6 @@
 # 语音下单真机手测脚本（OpenSpec 任务 5.5）
 
-> 对应 `openspec/changes/enable-one-utterance-booking/tasks.md` 的 `5.5`。
+> 对应 `openspec/changes/archive/2026-11-05-enable-one-utterance-booking/tasks.md` 的 `5.5`。
 > **这份脚本存在的理由**：自动化测试跑通不等于语音链路可用。484 条单测全绿，但没有一条
 > 让真人对着麦克风说过话。2026-08-05 刚改的两处——尾静音 12 秒 → 2 秒、确认词白名单
 > 19 条 → 8 条——**只有真人说话才能验**，单测证明不了「2 秒会不会切断中文长句」和
