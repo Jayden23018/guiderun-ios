@@ -76,14 +76,12 @@ struct VolunteerTabView: View {
                 .badge(viewModel.inviteBadgeCount)
                 .tag(Tab.home)
 
-            #if DEBUG
-            // 星火页一期只有演示数据，正式版不编译这个 tab（二期接上聚合端点后放开）。
+            // 星火页 v2（负责人 2026-11-29 批准上线）：接口失败时那一页只显示「加载失败」，不出假数据。
             XinghuoMapView(role: .volunteer)
                 .tabItem {
                     Label("星火", systemImage: "sparkles")
                 }
                 .tag(Tab.xinghuo)
-            #endif
 
             NavigationStack {
                 RunRecordHistoryView(role: .volunteer)

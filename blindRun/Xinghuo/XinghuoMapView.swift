@@ -1,560 +1,502 @@
 import CoreLocation
 import SwiftUI
+import UIKit
 
-#if DEBUG
-// ponytail: 一期只有演示数据，整页只在调试版编译。二期接上聚合端点后去掉这层闸，
-// 并把 `snapshot` 的来源从 `XinghuoSnapshot.demo` 换成接口响应。
-
-/// 星火页：这座城市此刻有多少人在帮忙、在跑。两端共用一个组件，差异只走密度与文案
-/// （design-direction：两端不分叉组件）。长相照负责人给的 HTML 原型「星火同行 MVP」。
+/// 星火页（设计稿 v2，负责人 2026-11-29 批准）：身边、本市、全国此刻有多少人在陪跑。两端共用一个组件，
+/// 差别只在附近那一档的说法（`XinghuoCopy`）。设计稿在 `docs/ui/mockups/xinghuo-presence-20261129/`。
 ///
-/// **这一页固定夜空，不跟随系统明暗** —— design-direction §2 记下的唯一例外
-/// （项目负责人 2026-09-23）：发光的星只在深底上成立，浅色底图上它们看不见。
+/// 三个范围：附近 = 真实高德地图上的柔光（哪一片人多）加「绳」（正在同行的一对，示意）；
+/// 本市 = 各区真实轮廓按人数分四档上色；全国 = 各省按人数分四档上色（设计稿 v3，负责人 2026-11-30 定稿，不再立光柱）。
+/// 右上角「陪跑员 / 跑者」两个胶囊切换两种人。跟随系统明暗。
 ///
-/// 读屏路径：地图、顶栏、定位按钮、图例都对读屏隐藏（信息全在摘要句里），第一个元素就是摘要句，
-/// 摘要句的 hint 念「演示数据」；之后是「听见星光」（足迹加载失败时还有一句提示），最后是卡片把手
-/// （展开 / 收起）—— 第一次划动就听到全部数字。
+/// 画法：三档的底图都是高德。全国在底图上盖一块蒙版，只露出中国（负责人 2026-11-30：全国也要真实地图，只显示中国）。
+/// 本市和全国的色块是地图自己的多边形（`XinghuoRegionMap`），和底图同一帧画出来；附近的光团、各档的名字和「你」的点
+/// 由 `XinghuoScene` 用 Canvas 画。附近不可拖；本市、全国单指拖动、双指缩放（`XinghuoMapGestures`），
+/// 镜头（`XinghuoCamera`）由我们自己算，地图跟着它走，Canvas 用同一个投影。
+/// 取舍理由见 OpenSpec `redesign-xinghuo-presence-map`（backend#378）。
+///
+/// 读屏：地图整层隐藏。第一个元素是标题那一行，念的是一句完整的摘要（`XinghuoViewModel.summary`）；
+/// 之后是陪跑员 / 跑者两个胶囊（本市、全国才有）、三个范围按钮、「回到原位」（拖过、缩放过才有），再之后是卡片；本市和全国的排行每一行是一个元素，可以逐个听。
 struct XinghuoMapView: View {
     let role: UserRole
 
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var locationService: LocationService
-    @EnvironmentObject private var speechService: SpeechService
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// 页面第一次出现时的位置。星围绕它生成，地图中心也锁在它上面 ——
-    /// 走动时 GPS 一更新就把地图拽回来，用户就没法拖了。
-    @State private var anchor: CLLocationCoordinate2D?
-    @State private var snapshot: XinghuoSnapshot?
-    @State private var footprints: [MapPolylineItem] = []
-    @State private var footprintState: FootprintState = .loading
-    @State private var recenterToken = 0
-    /// 卡片收起 / 展开。想多看地图的人把它划下去（负责人 2026-09-23）；跨启动记住，默认展开。
-    @AppStorage("xinghuo.cardCollapsed") private var isCardCollapsed = false
-    /// 把手拖动中的竖向位移。松手归零时按弹簧回位（减弱动态效果时 `handleOffset` 恒为 0，不跟手也就无所谓回位）。
-    @GestureState(resetTransaction: Transaction(animation: XinghuoMapView.cardSnapAnimation))
-    private var handleDrag: CGFloat = 0
+    // 下面几个不设 private：镜头那一段在 `XinghuoMapView+Camera.swift`（文件行数上限）。
+    @StateObject var viewModel = XinghuoViewModel()
+    @State private var isVisible = false
+    @State private var transition = Transition(from: .nearby, to: .nearby, start: .distantPast, fromProgress: 0)
+    /// 减弱动态效果时，过渡结束后要让时间线停下：这个值一变，视图重算、`isAnimating` 读到 false。
+    @State private var settledTransition = Date.distantPast
+    @State private var entryStart: Date?
+    /// 高德回报的「每点多少米」，每档一张地图各记各的，按缩放级别记：换了缩放（3 公里 ↔ 10 公里）旧值就不能用。
+    @State var reportedScales: [XinghuoScope: ReportedScale] = [:]
+    /// 本市 / 全国拖过、缩放过之后的镜头。没动过时没有这一项：镜头跟着初始镜头走（区界查完、卡片变高时自己重算）。
+    @State var movedCameras: [XinghuoScope: XinghuoCamera] = [:]
+    /// 「回到原位」的飞行（减弱动态效果时没有，直接跳回）。
+    @State var flight: CameraFlight?
+    /// 标题区下沿、卡片上沿（全局坐标）。地图的可见区域夹在中间。
+    @State var edges = XinghuoLayoutEdges()
 
-    private static let cardSnapAnimation = Animation.spring(response: 0.35, dampingFraction: 0.85)
-    /// 松手时（按惯性预测的）位移超过它就换档，否则回弹。
-    private static let cardSnapDistance: CGFloat = 60
-    /// 展开态往下拖时跟手的上限。再往下就压到标签栏上了。
-    private static let cardMaxPull: CGFloat = 120
-    /// 收起态往上拖只给一点橡皮筋反馈：面板贴底，往上平移会在下面露出一道缝。
-    private static let cardRubberBand: CGFloat = 40
-
-    private enum FootprintState: Equatable {
-        case loading
-        case loaded
-        case failed
+    struct CameraFlight: Equatable {
+        let scope: XinghuoScope
+        let from: XinghuoCamera
+        let start: Date
     }
+
+    /// 「回到原位」飞回去的时长（秒）。
+    static let flightDuration = 0.45
+
+    struct ReportedScale: Equatable {
+        let zoom: Double
+        let metersPerPoint: Double
+    }
+
+    /// 范围切换的时长（设计稿「切范围」约 0.7 秒；减弱动态效果时只淡入淡出）。
+    static let transitionDuration = 0.7
+    static let reducedTransitionDuration = 0.35
+    /// 「你」在地图上的位置（屏幕比例）。偏上，让出下面的卡片。
+    static let mapAnchor = CGPoint(x: 0.5, y: 0.42)
+    /// 附近那一圈的半径占屏幕短边的比例。
+    static let ringShare = 0.36
+    /// 已授权、还没定到位时，最多等这么久再发不带坐标的请求（秒）。一次定位通常 1–2 秒。
+    static let firstFixWait: TimeInterval = 3
 
     private var isBlind: Bool { role == .blind }
-
-    private var origin: CLLocationCoordinate2D {
-        anchor ?? locationService.effectiveBackendLocation
-    }
+    private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
         ZStack {
-            map
-            vignette
-            overlay
+            AppColors.Flow.page.ignoresSafeArea()
+            GeometryReader { proxy in
+                let visible = visibleRect(proxy)
+                ZStack {
+                    nearbyMap(size: proxy.size)
+                    // 只建正在看的那一档：切走的那张淡出后就拆掉，不留一张看不见的地图在后台按 60 帧画。
+                    Group {
+                        regionMap(.city, size: proxy.size, visible: visible)
+                        regionMap(.nation, size: proxy.size, visible: visible)
+                    }
+                    .animation(.easeInOut(duration: reduceMotion ? Self.reducedTransitionDuration : Self.transitionDuration),
+                               value: viewModel.scope)
+                    scene(size: proxy.size, visible: visible)
+                    if viewModel.scope != .nearby, viewModel.overlay(canOpenSettings: locationService.isDenied) == nil {
+                        XinghuoMapGestures(onPan: { pan(by: $0, visible: visible) },
+                                           onPinch: { pinch(by: $0, at: $1, visible: visible) },
+                                           onTap: { tap(at: $0, visible: visible) })
+                    }
+                }
+            }
+            .ignoresSafeArea(edges: .top)
+            .accessibilityHidden(true)
+
+            // 提示块的压暗底单独一层、对读屏隐藏；提示块本身放进 `chrome`，排在标题（摘要句）后面。
+            // 叠放层里读屏顺序跟绘制顺序走（记忆 `swiftui-traversal-order-follows-paint-order`），
+            // 提示块单独放一层画在 `chrome` 前面时，按钮会先于摘要句被念到。
+            if viewModel.overlay(canOpenSettings: locationService.isDenied) != nil {
+                AppColors.Flow.page.opacity(0.9)
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+            }
+            chrome
         }
-        .environment(\.colorScheme, .dark)
+        .onPreferenceChange(XinghuoLayoutEdgesKey.self) { measured in
+            // 取景按第一次量到的标题和卡片算，之后锁住：点「全部 N 个区 ›」卡片变高时，没拖过的地图不跟着跳。
+            if edges.cardTop == nil || measured.headerBottom == nil || measured.cardTop == nil { edges = measured }
+        }
+        // 字号变了标题和卡片都变：重新量。
+        .onChange(of: dynamicTypeSize) { _ in edges = XinghuoLayoutEdges() }
+        // 区界查完、本市的初始镜头才按全城算：查完之前拖过的那一下作废，换成新的初始镜头。
+        .onChange(of: viewModel.cityExtent == nil) { isPending in
+            if !isPending { movedCameras[.city] = nil }
+        }
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
         .task {
-            if anchor == nil {
-                anchor = locationService.effectiveBackendLocation
-            }
-            if snapshot == nil {
-                snapshot = .demo(around: origin)
-            }
-            await loadFootprints()
+            await refreshIfNeeded()
+            await viewModel.loadBoundaries(using: XinghuoBoundaryService.shared)
         }
+        .onChange(of: locationService.currentLocation != nil) { hasFix in
+            guard hasFix else { return }
+            Task { await refreshIfNeeded() }
+        }
+        .onChange(of: viewModel.snapshot) { snapshot in
+            if snapshot != nil, entryStart == nil { entryStart = Date() }
+            // 定位后才拿到城市、或换了城市：区界跟着查。
+            Task { await viewModel.loadBoundaries(using: XinghuoBoundaryService.shared) }
+        }
+        // 先拿到的快照没有附近（还没定位）、后来才有：光团的浮现从有附近的那一刻算，不然直接蹦出来。
+        .onChange(of: viewModel.snapshot?.nearby != nil) { hasNearby in
+            if hasNearby { entryStart = Date() }
+        }
+    }
+
+    // MARK: - 数据
+
+    /// 请求带的坐标：只认真实定位（GCJ-02）。拿不到就不带，后端回 `nearby` / `city` 为 `null`，页面如实说「还不知道你在哪」。
+    /// 演示坐标只在 UI 测试强制演示定位时用 —— 拿北京的演示坐标去问，说的是别人那座城市有多少人。
+    private var requestOrigin: CLLocationCoordinate2D? {
+        guard locationService.currentLocation != nil || locationService.isDemoLocationForcedForTesting else { return nil }
+        return locationService.effectiveBackendLocation
+    }
+
+    private func refreshIfNeeded() async {
+        // 已授权但还没有位置：只取一次，不开持续定位（位置上报的意图不归这一页管）。
+        if locationService.isAuthorized, locationService.currentLocation == nil {
+            locationService.requestOneTimeLocation()
+            // 已授权就先等一会儿定位，别马上发不带坐标的请求：那样附近一档会先说「还不知道你在哪」，定位到了再改口。
+            // 等不到也照样发（全国不需要定位），定位后面再到时 `onChange` 会补拉一次。
+            if viewModel.snapshot == nil, !locationService.isDemoLocationForcedForTesting {
+                let deadline = Date().addingTimeInterval(Self.firstFixWait)
+                while locationService.currentLocation == nil, Date() < deadline, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 200_000_000)
+                }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        let origin = requestOrigin
+        guard viewModel.needsLoad(origin: origin) else { return }
+        await viewModel.load(using: appState.xinghuo, origin: origin)
+    }
+
+    private func reload() {
+        Task { await viewModel.load(using: appState.xinghuo, origin: requestOrigin) }
+    }
+
+    private func openSystemSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url) // guard:allow raw-open-url 系统设置页，不是拨号
     }
 
     // MARK: - 地图（装饰，对读屏隐藏）
 
-    private var map: some View {
-        MapViewWrapper(
-            centerCoordinate: origin,
-            showsUserLocation: false,
-            annotations: mapAnnotations,
-            // 足迹一律显示，没有开关（负责人 2026-09-24）。
-            polylines: displayedFootprints,
-            zoomLevel: 13,
-            recenterToken: recenterToken,
-            tracksUserLocation: false,
-            animatesCenterChanges: !reduceMotion,
-            isDecorative: true,
-            nightSky: true,
-            snapsBackToCenter: false
-        )
-        .ignoresSafeArea(edges: .top)
+    private func ringPoints(_ size: CGSize) -> Double {
+        Double(min(size.width, size.height)) * Self.ringShare
     }
 
-    /// 每个片区画成一小簇星（`XinghuoSnapshot.sparks`，纯视觉散布），再加上「你」。
-    private var mapAnnotations: [MapAnnotationItem] {
-        guard let snapshot else { return [] }
-        let stars = snapshot.cells(for: role).flatMap { cell in
-            XinghuoSnapshot.sparks(for: cell, origin: origin).map {
-                MapAnnotationItem(id: $0.id, coordinate: $0.coordinate, title: nil, subtitle: nil, kind: .xinghuoSpark($0.spark))
+    private func zoomLevel(radiusKm: Double, size: CGSize, latitude: Double) -> Double {
+        // 取到 0.1 级：同一个半径反复算出来的值要一模一样，不然地图会被 `.id` 反复重建。
+        (XinghuoNearbyProjection.zoomLevel(radiusKm: radiusKm, ringPoints: ringPoints(size), latitude: latitude) * 10).rounded() / 10
+    }
+
+    @ViewBuilder
+    private func nearbyMap(size: CGSize) -> some View {
+        if let origin = viewModel.origin, let nearby = viewModel.snapshot?.nearby {
+            let zoom = zoomLevel(radiusKm: nearby.radiusKm, size: size, latitude: origin.latitude)
+            let isShown = viewModel.scope == .nearby
+            MapViewWrapper(
+                centerCoordinate: origin,
+                showsUserLocation: false,
+                zoomLevel: CGFloat(zoom),
+                showsScale: false,
+                screenAnchor: Self.mapAnchor,
+                tracksUserLocation: false,
+                animatesCenterChanges: false,
+                isDecorative: true,
+                onMetersPerPoint: { record($0, zoom: zoom, for: .nearby) }
+            )
+            // 地图组件只在创建时设缩放：半径从 3 公里放大到 10 公里时换一张。
+            .id(zoom)
+            .allowsHitTesting(false)
+            .opacity(isShown ? 1 : 0)
+            .scaleEffect(isShown || reduceMotion ? 1 : 0.68)
+            .animation(.easeInOut(duration: reduceMotion ? Self.reducedTransitionDuration : Self.transitionDuration),
+                       value: viewModel.scope)
+        }
+    }
+
+    /// 记下某一档地图回报的比例尺。回调在高德的代理方法里，别在那里直接改 SwiftUI 状态。
+    /// 高德偶尔在布局前回报 0：不收，留着公式值。
+    private func record(_ metersPerPoint: Double, zoom: Double, for scope: XinghuoScope) {
+        guard metersPerPoint.isFinite, metersPerPoint > 0 else { return }
+        DispatchQueue.main.async {
+            let previous = reportedScales[scope]
+            if previous?.zoom != zoom || abs((previous?.metersPerPoint ?? 0) - metersPerPoint) > 0.01 {
+                reportedScales[scope] = ReportedScale(zoom: zoom, metersPerPoint: metersPerPoint)
             }
         }
-        let me = MapAnnotationItem(
-            id: "xinghuo-self", coordinate: origin, title: nil, subtitle: nil, kind: .xinghuoSelf(isVolunteer: !isBlind)
+    }
+
+    private func projection(size: CGSize) -> XinghuoNearbyProjection? {
+        guard let origin = viewModel.origin, let nearby = viewModel.snapshot?.nearby else { return nil }
+        let zoom = zoomLevel(radiusKm: nearby.radiusKm, size: size, latitude: origin.latitude)
+        let reported = reportedScales[.nearby]?.zoom == zoom ? reportedScales[.nearby]?.metersPerPoint : nil
+        return XinghuoNearbyProjection(
+            origin: origin,
+            center: CGPoint(x: size.width * Self.mapAnchor.x, y: size.height * Self.mapAnchor.y),
+            metersPerPoint: reported ?? XinghuoNearbyProjection.metersPerPoint(zoomLevel: zoom, latitude: origin.latitude)
         )
-        return stars + [me]
     }
 
-    /// 今天没有跑完的单时，画一条演示足迹（负责人 2026-09-23）—— 否则真机上永远看不到光带。
-    /// 只在**加载成功且为空**时画：加载失败画演示线，等于把「出错了」伪装成「有数据」。
-    private var displayedFootprints: [MapPolylineItem] {
-        guard footprintState == .loaded, footprints.isEmpty else { return footprints }
-        return [MapPolylineItem(id: "footprint-demo", coordinates: XinghuoFootprints.demoLoop(around: origin), isFootprint: true)]
-    }
-
-    /// 四周压暗（原型最后画的那层 vignette），让视线落在中间。
-    private var vignette: some View {
-        GeometryReader { proxy in
-            RadialGradient(
-                colors: [AppColors.Xinghuo.night.opacity(0), AppColors.Xinghuo.night.opacity(0.55)],
-                center: UnitPoint(x: 0.5, y: 0.42),
-                startRadius: min(proxy.size.width, proxy.size.height) * 0.35,
-                endRadius: max(proxy.size.width, proxy.size.height) * 0.8
-            )
+    /// 本市 / 全国的地图：高德底图加地图自己画的色块（`XinghuoRegionMap`）。镜头由我们驱动：拖动、缩放、飞回原位时每帧对齐。
+    /// 只在这一档正显示时建。全国要等中国的轮廓查到才建：没有蒙版会把别国露出来。
+    @ViewBuilder
+    private func regionMap(_ scope: XinghuoScope, size: CGSize, visible: CGRect) -> some View {
+        if let key = regionMapKey(scope), viewModel.scope == scope, XinghuoRegionMap.isAvailable {
+            let isCity = scope == .city
+            let content = XinghuoRegionMap.content(
+                boundaries: isCity ? viewModel.cityBoundaries : viewModel.provinceBoundaries, isCity: isCity, tiers: viewModel.tiers(scope),
+                mine: isCity ? viewModel.mineDistrict?.adcode : viewModel.snapshot?.city.map { XinghuoChoropleth.provinceCode($0.adcode) },
+                selected: viewModel.selected, metric: viewModel.metric, isDark: isDark)
+            TimelineView(.animation(paused: flight == nil)) { timeline in
+                if let request = camera(scope, visible: visible, at: timeline.date)?.projection(in: visible) {
+                    XinghuoRegionMap(
+                        projection: request, size: size, boundaries: content.boundaries, fills: content.fills,
+                        outlines: content.outlines, fillsAboveLabels: scope == .city,
+                        mask: scope == .nation ? viewModel.countryOutline : nil,
+                        maskColor: UIColor(xinghuoRGB: isDark ? AppColors.Flow.pageTone.dark : AppColors.Flow.pageTone.light),
+                        onMetersPerPoint: { record($0, zoom: request.zoomLevel, for: scope) }
+                    )
+                }
+            }
+            // 换了城市换一张；同一座城市里镜头变了不重建。
+            .id(key)
+            .allowsHitTesting(false)
+            .transition(.opacity)
         }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 
-    // MARK: - 浮层
+    private func regionMapKey(_ scope: XinghuoScope) -> String? {
+        switch scope {
+        case .nearby: return nil
+        case .city: return viewModel.snapshot?.city?.adcode
+        case .nation: return viewModel.snapshot != nil && viewModel.countryOutline != nil ? "nation" : nil
+        }
+    }
 
-    /// 顶栏在上、卡片贴底，**中间什么都不放** —— 那块空白不接触摸，手指落在那里拖的就是地图。
+    /// 循环动效只在页面看得见、App 在前台时走（`FlowLoopingPulse` 同一条规矩）。
+    private var isAnimating: Bool {
+        guard isVisible, scenePhase == .active else { return false }
+        if !reduceMotion { return true }
+        // 减弱动态效果：只在淡入淡出那 0.35 秒里走时间线。
+        return settledTransition < transition.start
+    }
+
+    private func scene(size: CGSize, visible: CGRect) -> some View {
+        // 区和省的路径不每帧重算：只有飞回原位途中按时间重算，平时跟着镜头（拖动、缩放）和数据变。
+        let still = regionInputs(visible: visible, at: Date())
+        let projection = projection(size: size)
+        let isAnimating = isAnimating
+        return TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isAnimating && flight == nil)) { timeline in
+            Canvas { context, canvasSize in
+                let now = timeline.date
+                let regions = flight == nil ? still : regionInputs(visible: visible, at: now)
+                XinghuoScene(
+                    snapshot: viewModel.snapshot,
+                    projection: projection,
+                    layers: layers(at: now),
+                    metric: viewModel.metric,
+                    cityRegions: regions.city,
+                    nationRegions: regions.nation,
+                    mineDistrict: viewModel.mineDistrict?.adcode,
+                    cityMe: regions.cityMe,
+                    mineProvince: viewModel.snapshot?.city.map { XinghuoChoropleth.provinceCode($0.adcode) },
+                    nationMe: regions.nationMe,
+                    selected: viewModel.selected,
+                    mapRect: visible,
+                    isDark: isDark,
+                    time: now.timeIntervalSinceReferenceDate,
+                    // 数据刚到、`entryStart` 还没记下的那一帧按 0 算（全不显示），不按 nil（全显示），否则光团先闪一下再浮现。
+                    sinceEntry: reduceMotion ? nil : entryStart.map { now.timeIntervalSince($0) } ?? 0,
+                    loops: !reduceMotion && isAnimating
+                )
+                .draw(in: &context, size: canvasSize)
+            }
+        }
+    }
+
+    /// 点区 / 省：描边加粗，排行里那一行加底色（不在前几名时顶替最后一行）。
+    func select(adcode: String?) {
+        guard adcode != viewModel.selected else { return }
+        HapticFeedback.play(.tick)
+        viewModel.select(adcode: adcode)
+    }
+
+    private func switchMetric(to metric: XinghuoMetric) {
+        guard metric != viewModel.metric else { return }
+        HapticFeedback.play(.tick)
+        // 换一种人也按「切过来」重新依次上色。减弱动态效果时不重放：颜色直接换，时间线不动
+        // （重放会走淡入分支，时间线又已停下，当前这一档会停在透明那一帧）。
+        if !reduceMotion {
+            let now = Date()
+            transition = Transition(from: viewModel.scope, to: viewModel.scope, start: now, fromProgress: Double(viewModel.scope.rawValue))
+        }
+        viewModel.select(metric: metric)
+        edges = XinghuoLayoutEdges()
+        resetCamera()
+    }
+
+    // MARK: - 范围切换的时间线
+
+    struct Transition: Equatable {
+        let from: XinghuoScope
+        let to: XinghuoScope
+        let start: Date
+        /// 切换那一刻的连续进度（0 附近 / 1 本市 / 2 全国）。上一次还没走完就再切，从半路接着走。
+        let fromProgress: Double
+    }
+
+    private func progress(at date: Date) -> Double {
+        let target = Double(transition.to.rawValue)
+        let elapsed = date.timeIntervalSince(transition.start) / Self.transitionDuration
+        return transition.fromProgress + (target - transition.fromProgress) * XinghuoScene.ease(elapsed)
+    }
+
+    private func layers(at date: Date) -> XinghuoScene.Layers {
+        if reduceMotion {
+            // 只淡入淡出：旧范围淡出、新范围淡入，不缩放、不倾斜、不升起。
+            let fade = XinghuoScene.clamp(date.timeIntervalSince(transition.start) / Self.reducedTransitionDuration)
+            func alpha(_ scope: XinghuoScope) -> Double {
+                if scope == transition.to { return fade }
+                return scope == transition.from ? 1 - fade : 0
+            }
+            return XinghuoScene.Layers(nearby: alpha(.nearby), city: alpha(.city), nation: alpha(.nation), nearbyCollapse: 0)
+        }
+        let m = progress(at: date)
+        // 附近和全国直接互切时进度会经过 1（本市），但这时本市底图没有建（`cityMap`）：
+        // 本市层保持不显示，不然本市的色块会在没有底图的画面上闪 0.7 秒。
+        let skipsCity = transition.from != .city && transition.to != .city
+        return XinghuoScene.Layers(
+            nearby: XinghuoScene.clamp(1 - m),
+            city: skipsCity ? 0 : XinghuoScene.clamp(1 - abs(m - 1)),
+            nation: XinghuoScene.clamp(m - 1),
+            nearbyCollapse: XinghuoScene.clamp(m)
+        )
+    }
+
+    private func switchScope(to scope: XinghuoScope) {
+        guard scope != viewModel.scope else { return }
+        let now = Date()
+        transition = Transition(from: viewModel.scope, to: scope, start: now, fromProgress: progress(at: now))
+        viewModel.select(scope: scope)
+        movedCameras = [:]
+        flight = nil
+        edges = XinghuoLayoutEdges()
+        HapticFeedback.play(.tick)
+        if reduceMotion {
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64((Self.reducedTransitionDuration + 0.05) * 1_000_000_000))
+                settledTransition = now
+            }
+        }
+    }
+}
+
+// MARK: - 标题、范围按钮、卡片
+
+extension XinghuoMapView {
+    /// 标题在上、卡片贴底，中间留给地图。
     ///
-    /// 卡片始终在滚动容器里、高度贴合内容（`HugContentHeight`）：默认字号下它只有内容那么高，
-    /// AX5 装不下一屏时才滚。此前整层铺满全屏的 `ScrollView` 吃掉了所有手势，地图拖不动
-    /// （负责人 2026-09-23 真机反馈）。
-    ///
-    /// 不用 `ViewThatFits { 原样; ScrollView { 原样 } }`：那种写法在字号变化时会换一棵
-    /// 视图子树，真机无障碍审计因此把这一页每个文字元素都判成「用户改不了字号」
-    /// （2026-09-23，`testBlindXinghuoPageShowsSummaryAndPassesAudit`）。
-    private var overlay: some View {
-        VStack(spacing: 10) {
+    /// 卡片放进按内容定高的滚动容器（`HugContentHeight`）：默认字号下它只有内容那么高，最大字号装不下时才滚。
+    /// 不用纵向 `ViewThatFits`：字号一变就换一棵子树，真机审计会把整页文字判成「改不了字号」（记忆
+    /// `viewthatfits-fails-dynamic-type-audit`）。
+    private var chrome: some View {
+        VStack(alignment: .leading, spacing: 10) {
             header
-            Spacer(minLength: 0)
-            // 演示标记放在定位按钮那一行的左边空位上（spec：一期必须看得见「演示数据」），不另占高度。
-            // 放在标题后面时真机审计判标题「大字号下会被截断」（2026-09-24，并排、拼成一个 Text 都试过）。
-            // 读屏那一侧由摘要句的 hint 念。
-            HStack(alignment: .bottom) {
-                Text("演示数据 · 仅调试版可见")
-                    .font(AppFonts.caption())
-                    .foregroundColor(AppColors.Xinghuo.muted)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                Spacer()
-                recenterButton
-            }
-            cardPanel
-        }
-        .padding(12)
-        // 往下拖卡片时别让它画到标签栏上。
-        .clipped()
-    }
-
-    /// 把手 + 卡片，共用一块玻璃。标识符沿用 `xinghuoCardScroll`：审计用例靠它量面板的上沿。
-    ///
-    /// 把手在 `ZStack` 里**后画**、内容顶部让出同样高度，而不是放进 `VStack` 第一个，
-    /// 并且挂排序优先级 -1。两样各管一个系统版本：
-    /// - iOS 26 及以前：读屏遍历顺序跟**绘制顺序**走，`accessibilitySortPriority` 在这里真机实测排不动
-    ///   （2026-09-23，把手照样排在摘要句前面；记忆 `swiftui-traversal-order-follows-paint-order`）。
-    /// - iOS 27：后画不再管用，把手排到了内容前面（#384）；挂在**把手**上的 -1 生效了
-    ///   （2026-10-14 真机）。挂在内容那侧的 +1 无效 —— 它外面套着 `HugContentHeight`，
-    ///   优先级落不到里面的 `ScrollView` 上。
-    ///
-    /// 卡片顶上只让出 `handleStrip` 那么高的一条（负责人 2026-09-24：「把手上面空白太多」）；
-    /// 把手的命中区更高，多出来的部分往卡片**上方**伸，见 `cardHandle`。
-    private var cardPanel: some View {
-        ZStack(alignment: .top) {
-            HugContentHeight {
-                ScrollView {
-                    bottomCard.padding(.top, Self.handleStrip)
-                }
-            }
-            cardHandle
-                .accessibilitySortPriority(-1)
-        }
-        .xinghuoGlass(cornerRadius: 22)
-        .offset(y: handleOffset)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("xinghuoCardScroll")
-    }
-
-    /// 拖动**只挂在把手上**：挂在整张卡上会和卡片里的 `ScrollView`（AX5 时要滚）抢手势。
-    /// 轻点也能换档 —— 拖不动的人（手抖、单手牵绳）照样用得上。
-    ///
-    /// 读屏：一个按钮，value 念当前档位，双击换档、上下轻扫也能换档（可调节）；
-    /// 排在卡片内容**之后**（见 `cardPanel`），第一个读屏元素仍是摘要句。
-    ///
-    /// 命中区 `handleHitWidth` × `handleHeight`（盲人端 64pt 高），胶囊画在它底部、落在卡片顶上那条
-    /// `handleStrip` 里，其余部分用 `offset` 抬到卡片上方的地图上 —— 看得见的空白只有一条，能按的仍够大。
-    /// 只占中间一段宽度：右上方是定位按钮，全宽会把它的下半截盖住。
-    ///
-    /// 🔴 拖动位移必须按 `.global` 坐标算。把手随卡片一起 `offset`，按自己的坐标算的话，
-    /// 卡片一动坐标系跟着动、位移又被减回去，卡片就在手指下「上下抽搐」
-    /// （2026-09-24 真机日志：一次拖动里位移归零 4–7 次，惯性预测一度算出反方向 -2662pt）。
-    private var cardHandle: some View {
-        Capsule()
-            .fill(AppColors.Xinghuo.muted)
-            .frame(width: 36, height: 5)
-            .padding(.bottom, (Self.handleStrip - 5) / 2)
-            .frame(width: Self.handleHitWidth, height: handleHeight, alignment: .bottom)
-            .contentShape(Rectangle())
-            .offset(y: Self.handleStrip - handleHeight)
-            .onTapGesture { setCardCollapsed(!isCardCollapsed) }
-            .gesture(
-                DragGesture(minimumDistance: 10, coordinateSpace: .global)
-                    .updating($handleDrag) { value, state, _ in state = value.translation.height }
-                    .onEnded { value in
-                        let travel = value.predictedEndTranslation.height
-                        if !isCardCollapsed, travel > Self.cardSnapDistance {
-                            setCardCollapsed(true)
-                        } else if isCardCollapsed, travel < -Self.cardSnapDistance {
-                            setCardCollapsed(false)
-                        }
-                    }
-            )
-            .accessibilityElement()
-            .accessibilityLabel("星火卡片")
-            .accessibilityValue(isCardCollapsed ? "已收起" : "已展开")
-            .accessibilityHint(isCardCollapsed ? "轻点两下展开，看图例" : "轻点两下收起，多看地图")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { setCardCollapsed(!isCardCollapsed) }
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: setCardCollapsed(false)
-                case .decrement: setCardCollapsed(true)
-                @unknown default: break
-                }
-            }
-            .accessibilityIdentifier("xinghuoCardHandle")
-    }
-
-    /// 把手的命中区高度：盲人端 64pt，志愿者端 44pt。
-    private var handleHeight: CGFloat { isBlind ? 64 : 44 }
-    /// 卡片顶上为胶囊让出的那一条。
-    private static let handleStrip: CGFloat = 20
-    private static let handleHitWidth: CGFloat = 160
-
-    /// 展开态只许往下拖（跟手），收起态只许往上拖（橡皮筋）。减弱动态效果时不跟手。
-    private var handleOffset: CGFloat {
-        guard !reduceMotion else { return 0 }
-        return isCardCollapsed
-            ? max(min(handleDrag, 0) / 3, -Self.cardRubberBand)
-            : min(max(handleDrag, 0), Self.cardMaxPull)
-    }
-
-    private func setCardCollapsed(_ collapsed: Bool) {
-        guard collapsed != isCardCollapsed else { return }
-        withAnimation(reduceMotion ? nil : Self.cardSnapAnimation) {
-            isCardCollapsed = collapsed
-        }
-    }
-
-    /// 字标 + 四个数。对读屏隐藏：同样的数在摘要句里念过，这里再念一遍是纯重复。
-    ///
-    /// ⚠️ **不要给它封字号**（`.dynamicTypeSize(...)`）。对读屏隐藏的元素照样会被真机审计检查，
-    /// 2026-09-23 加了封顶之后，这一排九个文字全部被判成「用户改不了字号」。
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("✦ 星火同行")
-                .font(.system(.title3, design: .serif).weight(.medium))
-                .foregroundColor(AppColors.Xinghuo.ink)
-                .shadow(color: AppColors.Xinghuo.ember.opacity(0.35), radius: 9)
-            if let snapshot {
-                stats(snapshot)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityHidden(true)
-    }
-
-    /// 大字号时四列改两列：四列平分宽度，「86.5」这种不能折行的数字会被截断
-    /// （2026-09-23 真机审计 `Text clipped`）。改版前的写法就是这样，审计验绿过。
-    private func stats(_ snapshot: XinghuoSnapshot) -> some View {
-        // 盲人端三格：不显示在线志愿者数、也不提别的盲人（2026-10-07，同 `summaryText(for:)`）。
-        let cells: [(String, String, Color)] = isBlind
-            ? [
-                ("\(snapshot.pairsRunning)", "正在同行", AppColors.Xinghuo.ember),
-                ("\(snapshot.todayRuns)", "今日陪跑", AppColors.Xinghuo.ink),
-                (XinghuoSnapshot.kmText(snapshot.todayKm), "今日公里", AppColors.Xinghuo.ink),
-            ]
-            : [
-                ("\(snapshot.volunteersOnline)", "陪跑员在线", AppColors.Xinghuo.ember),
-                ("\(snapshot.runnersWaiting)", "视障跑者", AppColors.Xinghuo.moon),
-                ("\(snapshot.pairsRunning)", "正在同行", AppColors.Xinghuo.ink),
-                (XinghuoSnapshot.kmText(snapshot.todayKm), "今日公里", AppColors.Xinghuo.ink),
-            ]
-        let columns = dynamicTypeSize.isAccessibilitySize ? 2 : cells.count
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: 0) {
-            ForEach(cells.indices, id: \.self) { index in
-                statCell(cells[index].0, cells[index].1, cells[index].2, divided: index % columns != 0)
-            }
-        }
-        .xinghuoGlass(cornerRadius: 18)
-    }
-
-    /// 分隔线挂在格子左边的 overlay 上，高度跟格子走。单独放一个 `Rectangle` 进 `HStack`
-    /// 会在竖直方向无限伸展，把整排统计撑满剩余的屏幕（2026-09-23 真机截图实见）。
-    private func statCell(_ value: String, _ label: String, _ color: Color, divided: Bool) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .font(Self.numberFont(.title3))
-                .foregroundColor(color)
-            Text(label)
-                .font(AppFonts.caption())
-                .foregroundColor(AppColors.Xinghuo.muted)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity)
-        .overlay(alignment: .leading) {
-            if divided {
-                Rectangle()
-                    .fill(AppColors.Xinghuo.hairline)
-                    .frame(width: 1)
-                    .padding(.vertical, 12)
-            }
-        }
-    }
-
-    /// 数字用系统衬线（New York）：最接近原型的 Fraunces，且和 SF 一样吃 Dynamic Type。
-    private static func numberFont(_ style: Font.TextStyle) -> Font {
-        .system(style, design: .serif).weight(.medium).monospacedDigit()
-    }
-
-    /// 回到「你」。对读屏隐藏：地图本身对读屏隐藏，读屏用户拖不动地图，也就用不着回来。
-    ///
-    /// 看得见的只有 36pt 的一小块半透明底（负责人 2026-09-24：「更小、更透明」），
-    /// 能点的范围仍是盲人端 64 / 志愿者端 44：看得见但点不准的低视力用户是用手指点它的。
-    private var recenterButton: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        return Button {
-            recenterToken += 1
-        } label: {
-            Image(systemName: "location.fill")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(AppColors.Xinghuo.muted)
-                .frame(width: 36, height: 36)
-                .background(shape.fill(AppColors.Xinghuo.night.opacity(0.45)))
-                .overlay(shape.stroke(AppColors.Xinghuo.hairline, lineWidth: 1))
-                .frame(width: isBlind ? 64 : 44, height: isBlind ? 64 : 44, alignment: .bottomTrailing)
-                .contentShape(Rectangle())
-        }
-        .accessibilityHidden(true)
-    }
-
-    private var summary: String {
-        snapshot?.summaryText(for: role) ?? "正在点亮附近的星光"
-    }
-
-    /// 两档共用一棵视图：收起时摘要缩成一行、「听见星光」缩成行尾的图标按钮，图例藏起来。
-    /// 两档里读屏元素一个不少 —— 摘要句（hint 念「演示数据」）、「听见星光」，足迹加载失败时还有那句提示。
-    private var bottomCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if isCardCollapsed {
-                // 一段文字 + 一个按钮，不是两个次级操作并排（design-direction §4 管的是后者）。
-                HStack(alignment: .center, spacing: 12) {
-                    summaryText
-                    listenIconButton
-                }
+            if let overlay = viewModel.overlay(canOpenSettings: locationService.isDenied) {
+                // 提示块占标题下面的空当，不和标题、范围按钮叠在一起（最大字号横屏时标题区很高）。
+                overlayBlock(overlay)
             } else {
-                summaryText
-                FlowActionButton(
-                    "听见星光",
-                    systemImage: "waveform",
-                    accessibilityHint: "朗读附近陪跑的情况"
-                ) {
-                    speakSummary()
+                Spacer(minLength: 0)
+            }
+            if hasMovedCamera, viewModel.scope != .nearby {
+                HStack {
+                    Spacer(minLength: 0)
+                    XinghuoResetCameraButton(hitHeight: isBlind ? 64 : 44) {
+                        HapticFeedback.play(.tick)
+                        resetCamera()
+                    }
                 }
             }
-
-            // 足迹一律显示，开关去掉了（负责人 2026-09-24）；加载失败仍必须看得见（spec）。
-            if footprintState == .failed {
-                Text("足迹暂时加载不出来")
-                    .font(AppFonts.caption())
-                    .fixedSize(horizontal: false, vertical: true)
-                    .foregroundColor(AppColors.Xinghuo.ember)
-            }
-
-            if !isCardCollapsed {
-                legend
+            if let card = viewModel.card(role: role) {
+                HugContentHeight {
+                    ScrollView {
+                        XinghuoCardView(card: card, buttonHitHeight: isBlind ? 64 : 44)
+                            // 换范围、换陪跑员 / 跑者时排行条重新伸长（和地图上色同时）。
+                            .id("\(viewModel.scope.rawValue)-\(viewModel.metric.rawValue)")
+                    }
+                }
+                .accessibilityIdentifier("xinghuoCardScroll")
+                .reportsXinghuoEdge(\.cardTop, top: true)
             }
         }
         .padding(.horizontal, 12)
+        .padding(.top, 4)
         .padding(.bottom, 12)
     }
 
-    private var summaryText: some View {
-        (isCardCollapsed ? compactHeadline : headline)
-            .lineSpacing(3)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(summary)
-            .accessibilityHint("演示数据，仅调试版可见")
-            .accessibilityIdentifier("xinghuoSummary")
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// 收起态行尾的「听见星光」。金底 + 深色图标，与展开态那枚金色主按钮同一种颜色语义。
-    private var listenIconButton: some View {
-        let side: CGFloat = isBlind ? 64 : 44
-        return Button(action: speakSummary) {
-            Image(systemName: "waveform")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(AppColors.Xinghuo.night)
-                .frame(width: side, height: side)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(AppColors.Xinghuo.ember)
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("听见星光")
-        .accessibilityHint("朗读附近陪跑的情况")
-    }
-
-    private func speakSummary() {
-        speechService.speak(summary, priority: .onDemand, essential: true)
-    }
-
-    /// 卡片头那个金色大数字和它的单位。盲人端是「N 对跑友正在同行」，陪跑员端是「N 位志愿者在线」。
-    /// `nil` = 数字为 0 或还没有数据，改显示 `headlineEmptyText`（不摆一个「0」）。
-    private var headlineNumber: (value: Int, unit: String)? {
-        guard let snapshot else { return nil }
-        if isBlind {
-            return snapshot.pairsRunning > 0 ? (snapshot.pairsRunning, " 对跑友正在同行") : nil
-        }
-        return snapshot.volunteersOnline > 0 ? (snapshot.volunteersOnline, " 位陪跑员在线") : nil
-    }
-
-    private var headlineEmptyText: String {
-        if snapshot == nil { return "正在点亮附近的星光" }
-        return isBlind ? "此刻没有人在同行" : "暂时没有陪跑员在线"
-    }
-
-    /// 收起态的摘要：一行大数字 + 单位。读屏念的仍是完整摘要句（`accessibilityLabel(summary)`）。
-    private var compactHeadline: Text {
-        guard let number = headlineNumber else {
-            return Text(headlineEmptyText)
-                .font(AppFonts.body().weight(.semibold))
-                .foregroundColor(AppColors.Xinghuo.ink)
-        }
-        return Text("\(number.value)")
-            .font(Self.numberFont(.title2))
-            .foregroundColor(AppColors.Xinghuo.ember)
-            + Text(number.unit)
-                .font(AppFonts.body().weight(.semibold))
-                .foregroundColor(AppColors.Xinghuo.ink)
-    }
-
-    /// 卡片头：「本市 · 此刻」/ **金色大数字** + 单位（见 `headlineNumber`）/ 一两行明细。
+    /// 标题「身边」+ 三个范围。标题这一行念的是整句摘要 —— 它是页面第一个读屏元素。
     ///
-    /// 拼成**一个** `Text`：它就是页面第一个读屏元素，念的是完整摘要句（`accessibilityLabel`）。
-    /// 拆成几个 `Text` 再合并成一个元素也能念对，但这一页的字号审计是在「一个 `Text`」
-    /// 这个形状上验绿的，不换形状。
-    private var headline: Text {
-        var text = Text("\(snapshot?.regionName ?? "本市") · 此刻\n")
-            .font(AppFonts.caption())
-            .foregroundColor(AppColors.Xinghuo.muted)
-        if let number = headlineNumber {
-            text = text
-                + Text("\(number.value)")
-                    .font(Self.numberFont(.title))
-                    .foregroundColor(AppColors.Xinghuo.ember)
-                + Text(number.unit)
-                    .font(AppFonts.body().weight(.semibold))
-                    .foregroundColor(AppColors.Xinghuo.ink)
-        } else {
-            text = text
-                + Text(headlineEmptyText)
-                    .font(AppFonts.body().weight(.semibold))
-                    .foregroundColor(AppColors.Xinghuo.ink)
-        }
-        for line in detailLines {
-            text = text + Text("\n" + line).font(AppFonts.body()).foregroundColor(AppColors.Xinghuo.muted)
-        }
-        return text
-    }
-
-    /// 与 `summaryText(for:)` 同口径：盲人端不提别的盲人。
-    private var detailLines: [String] {
-        guard let snapshot else { return [] }
-        var lines: [String] = []
-        if !isBlind {
-            lines.append("\(snapshot.runnersWaiting) 位视障跑者在等待 · \(snapshot.pairsRunning) 对正在同行")
-        }
-        lines.append(
-            snapshot.todayRuns > 0
-                ? "今天 \(snapshot.todayRuns) 次陪跑 · 共 \(XinghuoSnapshot.kmText(snapshot.todayKm)) 公里"
-                : "今天还没有完成的陪跑"
-        )
-        return lines
-    }
-
-    /// 图例（原型卡片最底下那一行）。对读屏隐藏：它解释的是地图，而地图本身对读屏隐藏。
-    private var legend: some View {
-        HStack(spacing: 14) {
-            legendItem("✦", "陪跑员", AppColors.Xinghuo.ember)
-            if !isBlind {
-                legendItem("◉", "视障跑者", AppColors.Xinghuo.moon)
+    /// ⚠️ **不要给任何文字封字号**（`.dynamicTypeSize(...)`），对读屏隐藏的也不行：真机审计照样检查，
+    /// 2026-09-23 旧版加了封顶之后一排文字全被判成「用户改不了字号」。
+    private var header: some View {
+        // 「陪跑员 / 跑者」放在标题那一行的右边（设计稿 v3 是范围按钮右边：我们的范围按钮字更大、盲人端 64pt，同一行放不下）。
+        // 最大字号时竖排。用 `AnyLayout` 不换子树（换子树审计会判「改不了字号」）。
+        let titleRow = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+        return VStack(alignment: .leading, spacing: 10) {
+            titleRow {
+                Text("身边")
+                    .font(.largeTitle.bold())
+                    .foregroundColor(AppColors.Flow.primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(viewModel.summary(role: role, canOpenSettings: locationService.isDenied))
+                    .accessibilityIdentifier("xinghuoSummary")
+                    // iOS 27 起叠放层不再按绘制顺序念（#384）：同时用优先级把摘要句钉在最前。
+                    .accessibilitySortPriority(1)
+                if let totals = metricTotals {
+                    XinghuoMetricPicker(selection: viewModel.metric, volunteers: totals.volunteers, runners: totals.runners,
+                                        hitHeight: isBlind ? 64 : 44, onSelect: switchMetric)
+                }
             }
-            legendItem("⌒", "今日足迹", AppColors.Xinghuo.ember)
+            XinghuoScopePicker(selection: viewModel.scope, hitHeight: isBlind ? 64 : 44, onSelect: switchScope)
         }
-        .font(AppFonts.caption())
-        .accessibilityHidden(true)
+        .padding(.horizontal, 6)
+        .reportsXinghuoEdge(\.headerBottom, top: false)
     }
 
-    private func legendItem(_ mark: String, _ label: String, _ color: Color) -> some View {
-        HStack(spacing: 4) {
-            Text(mark).foregroundColor(color)
-            Text(label).foregroundColor(AppColors.Xinghuo.muted)
+    /// 两个胶囊上的总数：本市是本市的，全国是全国的。附近没有这两个胶囊；本市查不到城市时也没有。
+    private var metricTotals: (volunteers: Int, runners: Int)? {
+        guard let snapshot = viewModel.snapshot, viewModel.overlay(canOpenSettings: locationService.isDenied) == nil else { return nil }
+        switch viewModel.scope {
+        case .nearby: return nil
+        case .city: return snapshot.city.map { ($0.volunteers, $0.runners) }
+        case .nation: return (snapshot.nation.volunteers, snapshot.nation.runners)
         }
     }
 
-    // MARK: - 我的足迹（真实数据）
-
-    private func loadFootprints() async {
-        do {
-            let orders = try await appState.orders.myOrders().content
-            var items: [MapPolylineItem] = []
-            for orderID in XinghuoFootprints.todaysCompletedOrderIDs(in: orders) {
-                let coordinates = try await appState.safety.orderTrack(orderId: orderID).primaryRouteCoordinates
-                guard coordinates.count >= 2 else { continue }
-                items.append(MapPolylineItem(id: "footprint-\(orderID)", coordinates: coordinates, isFootprint: true))
+    private func overlayBlock(_ overlay: XinghuoViewModel.Overlay) -> some View {
+        VStack(spacing: 12) {
+            // 标题和说明已经在摘要句里念过（标题那一行），这里只给看屏幕的人。
+            VStack(spacing: 8) {
+                Text(overlay.title)
+                    .font(.title3.bold())
+                    .foregroundColor(AppColors.Flow.primaryText)
+                Text(overlay.detail)
+                    .font(.body)
+                    .foregroundColor(AppColors.Flow.secondaryText)
             }
-            footprints = items
-            footprintState = .loaded
-        } catch {
-            // 切走 tab 时 `.task` 被取消 —— 那不是加载失败，别把「加载不出来」留在屏幕上。
-            guard !Task.isCancelled else { return }
-            footprintState = .failed
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityHidden(true)
+            switch overlay.action {
+            case .reload:
+                PrimaryButton(XinghuoCopy.reloadButton, tone: .navy, action: reload)
+                    .accessibilityIdentifier("xinghuoReloadButton")
+            case .openSettings:
+                PrimaryButton(XinghuoCopy.openSettingsButton, tone: .navy, action: openSystemSettings)
+                    .accessibilityIdentifier("xinghuoOpenSettingsButton")
+            case nil:
+                EmptyView()
+            }
         }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
-
-private extension View {
-    /// 原型的深色玻璃：深蓝半透明 + 模糊 + 一圈极细的亮边。
-    func xinghuoGlass(cornerRadius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return background(
-            shape
-                .fill(AppColors.Xinghuo.glass)
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(shape.stroke(AppColors.Xinghuo.hairline, lineWidth: 1))
-        )
-    }
-}
-
-#endif

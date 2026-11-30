@@ -1,6 +1,6 @@
 import SwiftUI
 
-// 邀请卡（`VolunteerInviteSheet.card`，#181）与星火页浮层（`XinghuoMapView.overlay`）共用的一份。
+// 邀请卡（`VolunteerInviteSheet.card`，#181）与星火页卡片（`XinghuoMapView.chrome`）共用的一份。
 // 两处原先各有一份逐字相同的私有副本。
 
 /// 高度 = min(子视图的理想高度, 父视图给的高度)。用来让常驻的 `ScrollView` 按内容定高：

@@ -1558,6 +1558,18 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/volunteer/verification/status`.
     /// - Remark: Generated from `#/paths//api/volunteer/verification/status/get(getVerificationStatus)`.
     func getVerificationStatus(_ input: Operations.getVerificationStatus.Input) async throws -> Operations.getVerificationStatus.Output
+    /// 星火页快照：附近、本市、全国的陪跑员和跑者数量
+    ///
+    /// 登录即可（`BLIND`、`VOLUNTEER` 返回同一形状）。`lat` / `lng` 要么都传、要么都不传；不传时 `nearby` 和 `city` 为 null。
+    /// 坐标与 `POST /api/orders` 的起跑点同一坐标系（GCJ-02）。
+    ///
+    /// 只有聚合数，不含任何人的坐标或 id，不下发进行中订单的位置。数字最多约 5 分钟延迟，页面打开时调一次即可，不要轮询。
+    ///
+    /// 限流：按账号每小时 60 次（`rate-limit.xinghuo`），超了 429。拿到 429 或其他错误时保留上一次的画面。
+    ///
+    /// - Remark: HTTP `GET /api/xinghuo/snapshot`.
+    /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)`.
+    func snapshot(_ input: Operations.snapshot.Input) async throws -> Operations.snapshot.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -3789,6 +3801,26 @@ extension APIProtocol {
     public func getVerificationStatus(headers: Operations.getVerificationStatus.Input.Headers = .init()) async throws -> Operations.getVerificationStatus.Output {
         try await getVerificationStatus(Operations.getVerificationStatus.Input(headers: headers))
     }
+    /// 星火页快照：附近、本市、全国的陪跑员和跑者数量
+    ///
+    /// 登录即可（`BLIND`、`VOLUNTEER` 返回同一形状）。`lat` / `lng` 要么都传、要么都不传；不传时 `nearby` 和 `city` 为 null。
+    /// 坐标与 `POST /api/orders` 的起跑点同一坐标系（GCJ-02）。
+    ///
+    /// 只有聚合数，不含任何人的坐标或 id，不下发进行中订单的位置。数字最多约 5 分钟延迟，页面打开时调一次即可，不要轮询。
+    ///
+    /// 限流：按账号每小时 60 次（`rate-limit.xinghuo`），超了 429。拿到 429 或其他错误时保留上一次的画面。
+    ///
+    /// - Remark: HTTP `GET /api/xinghuo/snapshot`.
+    /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)`.
+    public func snapshot(
+        query: Operations.snapshot.Input.Query = .init(),
+        headers: Operations.snapshot.Input.Headers = .init()
+    ) async throws -> Operations.snapshot.Output {
+        try await snapshot(Operations.snapshot.Input(
+            query: query,
+            headers: headers
+        ))
+    }
 }
 
 /// Server URLs defined in the OpenAPI document.
@@ -5308,6 +5340,67 @@ public enum Components {
             public init(
                 code: Swift.Int32,
                 data: Components.Schemas.VolunteerDispatchSummaryResponse? = nil,
+                errorCode: Swift.String? = nil,
+                hasMore: Swift.Bool? = nil,
+                message: Swift.String? = nil,
+                success: Swift.Bool
+            ) {
+                self.code = code
+                self.data = data
+                self.errorCode = errorCode
+                self.hasMore = hasMore
+                self.message = message
+                self.success = success
+            }
+            public enum CodingKeys: String, CodingKey {
+                case code
+                case data
+                case errorCode
+                case hasMore
+                case message
+                case success
+            }
+        }
+        /// `ApiResponse<T>` 信封的**带 data** 形态。用于成功响应，以及少数「失败但仍要回传 data」的
+        /// 端点（目前只有 `POST /api/blind/verify-identity` 的 400，body 里带 `data.verifyStatus`）。
+        /// 纯错误响应请用 `ApiErrorResponse`。
+        ///
+        /// ⚠️ 后端 `dto/ApiResponse.java` 是 Lombok `@Data`、**没有 `@JsonInclude`**，
+        /// 所以这 5 个字段在 JSON 里**总是出现**，用不到的为 null（错误响应里 `data: null`，
+        /// 成功响应里 `errorCode: null`）。客户端不要把「字段存在」当成「字段有值」。
+        ///
+        /// - Remark: Generated from `#/components/schemas/ApiResponseXinghuoSnapshotResponse`.
+        public struct ApiResponseXinghuoSnapshotResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ApiResponseXinghuoSnapshotResponse/code`.
+            public var code: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ApiResponseXinghuoSnapshotResponse/data`.
+            public var data: Components.Schemas.XinghuoSnapshotResponse?
+            /// 业务错误码，成功响应为 null。取值见 `#/components/schemas/ErrorCode` 的权威总表。
+            /// （2026-07-31 补：此前本 schema 漏了这个字段，导致 20 个错误响应的契约里查不到
+            /// 前端赖以分支的 errorCode —— 那 20 处已改用 `ApiErrorResponse`，本字段补齐是为剩下的 6 处。）
+            ///
+            /// - Remark: Generated from `#/components/schemas/ApiResponseXinghuoSnapshotResponse/errorCode`.
+            public var errorCode: Swift.String?
+            /// 窗口里是否还有未返回的通知。`true` ⇒ 拿本次最后一条的 `sentAt` 当新的 `after` 再调一次。**只有本端点会返回这个字段**，其余端点的信封里不会出现它。
+            ///
+            /// - Remark: Generated from `#/components/schemas/ApiResponseXinghuoSnapshotResponse/hasMore`.
+            public var hasMore: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/ApiResponseXinghuoSnapshotResponse/message`.
+            public var message: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ApiResponseXinghuoSnapshotResponse/success`.
+            public var success: Swift.Bool
+            /// Creates a new `ApiResponseXinghuoSnapshotResponse`.
+            ///
+            /// - Parameters:
+            ///   - code:
+            ///   - data:
+            ///   - errorCode: 业务错误码，成功响应为 null。取值见 `#/components/schemas/ErrorCode` 的权威总表。
+            ///   - hasMore: 窗口里是否还有未返回的通知。`true` ⇒ 拿本次最后一条的 `sentAt` 当新的 `after` 再调一次。**只有本端点会返回这个字段**，其余端点的信封里不会出现它。
+            ///   - message:
+            ///   - success:
+            public init(
+                code: Swift.Int32,
+                data: Components.Schemas.XinghuoSnapshotResponse? = nil,
                 errorCode: Swift.String? = nil,
                 hasMore: Swift.Bool? = nil,
                 message: Swift.String? = nil,
@@ -17428,6 +17521,395 @@ public enum Components {
                 case current
                 case currentHours
                 case nextTarget
+            }
+        }
+        /// 不含任何进行中订单的位置；地图上「正在同行的一对」由客户端按 `pairsRunning` 画示意
+        ///
+        /// - Remark: Generated from `#/components/schemas/XinghuoActivity`.
+        public struct XinghuoActivity: Codable, Hashable, Sendable {
+            /// 今天（北京时间）完成的单数
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoActivity/completedToday`.
+            public var completedToday: Swift.Int32
+            /// 今天完成的单的实际距离之和（公里，一位小数）
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoActivity/kmToday`.
+            public var kmToday: Swift.Double
+            /// 正在跑（`IN_PROGRESS`）的单数
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoActivity/pairsRunning`.
+            public var pairsRunning: Swift.Int32
+            /// Creates a new `XinghuoActivity`.
+            ///
+            /// - Parameters:
+            ///   - completedToday: 今天（北京时间）完成的单数
+            ///   - kmToday: 今天完成的单的实际距离之和（公里，一位小数）
+            ///   - pairsRunning: 正在跑（`IN_PROGRESS`）的单数
+            public init(
+                completedToday: Swift.Int32,
+                kmToday: Swift.Double,
+                pairsRunning: Swift.Int32
+            ) {
+                self.completedToday = completedToday
+                self.kmToday = kmToday
+                self.pairsRunning = pairsRunning
+            }
+            public enum CodingKeys: String, CodingKey {
+                case completedToday
+                case kmToday
+                case pairsRunning
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/XinghuoArea`.
+        public struct XinghuoArea: Codable, Hashable, Sendable {
+            /// 柔光代表的人群：`VOLUNTEER` 陪跑员，`RUNNER` 跑者
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoArea/kind`.
+            public struct kindPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/XinghuoArea/kind/value1`.
+                @frozen public enum Value1Payload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case VOLUNTEER = "VOLUNTEER"
+                    case RUNNER = "RUNNER"
+                }
+                /// - Remark: Generated from `#/components/schemas/XinghuoArea/kind/value1`.
+                public var value1: Components.Schemas.XinghuoArea.kindPayload.Value1Payload?
+                /// - Remark: Generated from `#/components/schemas/XinghuoArea/kind/value2`.
+                public var value2: Swift.String?
+                /// Creates a new `kindPayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                ///   - value2:
+                public init(
+                    value1: Components.Schemas.XinghuoArea.kindPayload.Value1Payload? = nil,
+                    value2: Swift.String? = nil
+                ) {
+                    self.value1 = value1
+                    self.value2 = value2
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    var errors: [any Swift.Error] = []
+                    do {
+                        self.value1 = try decoder.decodeFromSingleValueContainer()
+                    } catch {
+                        errors.append(error)
+                    }
+                    do {
+                        self.value2 = try decoder.decodeFromSingleValueContainer()
+                    } catch {
+                        errors.append(error)
+                    }
+                    try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                        [
+                            self.value1,
+                            self.value2
+                        ],
+                        type: Self.self,
+                        codingPath: decoder.codingPath,
+                        errors: errors
+                    )
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                        self.value1,
+                        self.value2
+                    ])
+                }
+            }
+            /// 柔光代表的人群：`VOLUNTEER` 陪跑员，`RUNNER` 跑者
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoArea/kind`.
+            public var kind: Components.Schemas.XinghuoArea.kindPayload
+            /// 格子中心纬度
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoArea/lat`.
+            public var lat: Swift.Double
+            /// 深浅三档：1 人少，3 人多。分界由服务端配置，客户端只按档位画
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoArea/level`.
+            public var level: Swift.Int32
+            /// 格子中心经度
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoArea/lng`.
+            public var lng: Swift.Double
+            /// Creates a new `XinghuoArea`.
+            ///
+            /// - Parameters:
+            ///   - kind: 柔光代表的人群：`VOLUNTEER` 陪跑员，`RUNNER` 跑者
+            ///   - lat: 格子中心纬度
+            ///   - level: 深浅三档：1 人少，3 人多。分界由服务端配置，客户端只按档位画
+            ///   - lng: 格子中心经度
+            public init(
+                kind: Components.Schemas.XinghuoArea.kindPayload,
+                lat: Swift.Double,
+                level: Swift.Int32,
+                lng: Swift.Double
+            ) {
+                self.kind = kind
+                self.lat = lat
+                self.level = level
+                self.lng = lng
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case lat
+                case level
+                case lng
+            }
+        }
+        /// 一个城市或区县的人数。`lat` / `lng` 是行政区的代表点（政府驻地或繁华点），不是任何人的位置
+        ///
+        /// - Remark: Generated from `#/components/schemas/XinghuoAreaCount`.
+        public struct XinghuoAreaCount: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/XinghuoAreaCount/adcode`.
+            public var adcode: Swift.String
+            /// - Remark: Generated from `#/components/schemas/XinghuoAreaCount/lat`.
+            public var lat: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/XinghuoAreaCount/lng`.
+            public var lng: Swift.Double
+            /// - Remark: Generated from `#/components/schemas/XinghuoAreaCount/name`.
+            public var name: Swift.String
+            /// 跑者数。不到服务端门槛（默认 3）时为 0，被挡掉的人仍计入上一级
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoAreaCount/runners`.
+            public var runners: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/XinghuoAreaCount/volunteers`.
+            public var volunteers: Swift.Int32
+            /// Creates a new `XinghuoAreaCount`.
+            ///
+            /// - Parameters:
+            ///   - adcode:
+            ///   - lat:
+            ///   - lng:
+            ///   - name:
+            ///   - runners: 跑者数。不到服务端门槛（默认 3）时为 0，被挡掉的人仍计入上一级
+            ///   - volunteers:
+            public init(
+                adcode: Swift.String,
+                lat: Swift.Double,
+                lng: Swift.Double,
+                name: Swift.String,
+                runners: Swift.Int32,
+                volunteers: Swift.Int32
+            ) {
+                self.adcode = adcode
+                self.lat = lat
+                self.lng = lng
+                self.name = name
+                self.runners = runners
+                self.volunteers = volunteers
+            }
+            public enum CodingKeys: String, CodingKey {
+                case adcode
+                case lat
+                case lng
+                case name
+                case runners
+                case volunteers
+            }
+        }
+        /// 请求者所在城市。没带坐标、或坐标归不到任何城市时为 null
+        ///
+        /// - Remark: Generated from `#/components/schemas/XinghuoCity`.
+        public struct XinghuoCity: Codable, Hashable, Sendable {
+            /// 城市 adcode。直辖市是整个直辖市（如 `110000`）
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoCity/adcode`.
+            public var adcode: Swift.String
+            /// 有人的区县，每个区一根柱子
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoCity/districts`.
+            public var districts: [Components.Schemas.XinghuoAreaCount]
+            /// - Remark: Generated from `#/components/schemas/XinghuoCity/name`.
+            public var name: Swift.String
+            /// 按陪跑员加跑者数（跑者按挡过之后的数）在全国城市里的名次（并列同名次）。本市还没有人时为 null
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoCity/rankInNation`.
+            public var rankInNation: Swift.Int32?
+            /// 本市跑者数。不到服务端门槛（默认 3）时为 0，与 `nation.cities` 里同一座城一致
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoCity/runners`.
+            public var runners: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/XinghuoCity/volunteers`.
+            public var volunteers: Swift.Int32
+            /// Creates a new `XinghuoCity`.
+            ///
+            /// - Parameters:
+            ///   - adcode: 城市 adcode。直辖市是整个直辖市（如 `110000`）
+            ///   - districts: 有人的区县，每个区一根柱子
+            ///   - name:
+            ///   - rankInNation: 按陪跑员加跑者数（跑者按挡过之后的数）在全国城市里的名次（并列同名次）。本市还没有人时为 null
+            ///   - runners: 本市跑者数。不到服务端门槛（默认 3）时为 0，与 `nation.cities` 里同一座城一致
+            ///   - volunteers:
+            public init(
+                adcode: Swift.String,
+                districts: [Components.Schemas.XinghuoAreaCount],
+                name: Swift.String,
+                rankInNation: Swift.Int32? = nil,
+                runners: Swift.Int32,
+                volunteers: Swift.Int32
+            ) {
+                self.adcode = adcode
+                self.districts = districts
+                self.name = name
+                self.rankInNation = rankInNation
+                self.runners = runners
+                self.volunteers = volunteers
+            }
+            public enum CodingKeys: String, CodingKey {
+                case adcode
+                case districts
+                case name
+                case rankInNation
+                case runners
+                case volunteers
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/XinghuoNation`.
+        public struct XinghuoNation: Codable, Hashable, Sendable {
+            /// 有人的城市，按总人数从多到少
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoNation/cities`.
+            public var cities: [Components.Schemas.XinghuoAreaCount]
+            /// 有人的城市数（跑者不到门槛的不算有人）。`cities` 只列已经拿到行政区代表点的城市，新出现的城市要等后台查到才进列表，所以列表可能暂时比它短
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoNation/citiesLit`.
+            public var citiesLit: Swift.Int32
+            /// 全国注册的跑者总数
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoNation/runners`.
+            public var runners: Swift.Int32
+            /// 全国审核通过的陪跑员总数
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoNation/volunteers`.
+            public var volunteers: Swift.Int32
+            /// Creates a new `XinghuoNation`.
+            ///
+            /// - Parameters:
+            ///   - cities: 有人的城市，按总人数从多到少
+            ///   - citiesLit: 有人的城市数（跑者不到门槛的不算有人）。`cities` 只列已经拿到行政区代表点的城市，新出现的城市要等后台查到才进列表，所以列表可能暂时比它短
+            ///   - runners: 全国注册的跑者总数
+            ///   - volunteers: 全国审核通过的陪跑员总数
+            public init(
+                cities: [Components.Schemas.XinghuoAreaCount],
+                citiesLit: Swift.Int32,
+                runners: Swift.Int32,
+                volunteers: Swift.Int32
+            ) {
+                self.cities = cities
+                self.citiesLit = citiesLit
+                self.runners = runners
+                self.volunteers = volunteers
+            }
+            public enum CodingKeys: String, CodingKey {
+                case cities
+                case citiesLit
+                case runners
+                case volunteers
+            }
+        }
+        /// 附近一层。请求坐标先对齐到约 1 公里格子的中心再算，同一个格子里的两个请求得到同样的结果。
+        /// 人也按所在格子的中心计入半径，不按真实坐标。
+        ///
+        /// - Remark: Generated from `#/components/schemas/XinghuoNearby`.
+        public struct XinghuoNearby: Codable, Hashable, Sendable {
+            /// 画柔光用的格子，只给中心和深浅，不给格子里的准确人数。
+            /// 陪跑员是约 1 公里的格子；跑者只给约 3 公里的大格，与 `runners` 的口径一致。
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoNearby/areas`.
+            public var areas: [Components.Schemas.XinghuoArea]
+            /// 实际用的半径（公里）。先算 3 公里，陪跑员不到 3 位时改算 10 公里，两档都以这里为准，不要写死
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoNearby/radiusKm`.
+            public var radiusKm: Swift.Int32
+            /// 半径内的跑者人数。只算所在约 3 公里大格里至少有几位（服务端门槛）实名认证跑者的那些大格：
+            /// 周围只有零星一两位跑者时这里是 0，他们仍计入 `city` 和 `nation`
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoNearby/runners`.
+            public var runners: Swift.Int32
+            /// 半径内的陪跑员人数
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoNearby/volunteers`.
+            public var volunteers: Swift.Int32
+            /// Creates a new `XinghuoNearby`.
+            ///
+            /// - Parameters:
+            ///   - areas: 画柔光用的格子，只给中心和深浅，不给格子里的准确人数。
+            ///   - radiusKm: 实际用的半径（公里）。先算 3 公里，陪跑员不到 3 位时改算 10 公里，两档都以这里为准，不要写死
+            ///   - runners: 半径内的跑者人数。只算所在约 3 公里大格里至少有几位（服务端门槛）实名认证跑者的那些大格：
+            ///   - volunteers: 半径内的陪跑员人数
+            public init(
+                areas: [Components.Schemas.XinghuoArea],
+                radiusKm: Swift.Int32,
+                runners: Swift.Int32,
+                volunteers: Swift.Int32
+            ) {
+                self.areas = areas
+                self.radiusKm = radiusKm
+                self.runners = runners
+                self.volunteers = volunteers
+            }
+            public enum CodingKeys: String, CodingKey {
+                case areas
+                case radiusKm
+                case runners
+                case volunteers
+            }
+        }
+        /// 星火页快照：附近、本市、全国三层的陪跑员和跑者数量。只有聚合数，不含任何人的坐标或 id。
+        ///
+        /// 口径：
+        /// - 附近的陪跑员：审核通过、最近 30 天上报过位置、在半径内的。不要求此刻在线。
+        /// - 附近的跑者：最近 30 天下过单的，用最近一单的起跑点代表他所在的片区；所在约 3 公里大格里实名跑者太少时不计入附近。
+        ///   没下过单的跑者只计入全国总数。
+        /// - 本市和全国：陪跑员是审核通过的总数，跑者是注册总数。城市归属：陪跑员按最后位置，跑者按最近一单的起跑点。
+        ///   归不到城市的人只计入 `nation` 的总数，所以各城市之和可以小于全国总数。
+        /// - 城市和区县的跑者数不到服务端门槛（默认 3 个不同的实名身份）时给 0，这些人仍计入上一级的数（城市、全国总数），
+        ///   所以各区之和可以小于本市、各城市之和可以小于全国。挡过之后一个人都不剩的城市和区县不列出。`nation.runners` 是精确数。
+        /// - 测试账号、已注销、停用中的账号不计入任何数字。
+        /// - 数字最多有约 5 分钟延迟。
+        ///
+        /// - Remark: Generated from `#/components/schemas/XinghuoSnapshotResponse`.
+        public struct XinghuoSnapshotResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/XinghuoSnapshotResponse/activity`.
+            public var activity: Components.Schemas.XinghuoActivity
+            /// - Remark: Generated from `#/components/schemas/XinghuoSnapshotResponse/city`.
+            public var city: Components.Schemas.XinghuoCity?
+            /// 这份快照的计算时间
+            ///
+            /// - Remark: Generated from `#/components/schemas/XinghuoSnapshotResponse/generatedAt`.
+            public var generatedAt: Swift.String
+            /// - Remark: Generated from `#/components/schemas/XinghuoSnapshotResponse/nation`.
+            public var nation: Components.Schemas.XinghuoNation
+            /// - Remark: Generated from `#/components/schemas/XinghuoSnapshotResponse/nearby`.
+            public var nearby: Components.Schemas.XinghuoNearby?
+            /// Creates a new `XinghuoSnapshotResponse`.
+            ///
+            /// - Parameters:
+            ///   - activity:
+            ///   - city:
+            ///   - generatedAt: 这份快照的计算时间
+            ///   - nation:
+            ///   - nearby:
+            public init(
+                activity: Components.Schemas.XinghuoActivity,
+                city: Components.Schemas.XinghuoCity? = nil,
+                generatedAt: Swift.String,
+                nation: Components.Schemas.XinghuoNation,
+                nearby: Components.Schemas.XinghuoNearby? = nil
+            ) {
+                self.activity = activity
+                self.city = city
+                self.generatedAt = generatedAt
+                self.nation = nation
+                self.nearby = nearby
+            }
+            public enum CodingKeys: String, CodingKey {
+                case activity
+                case city
+                case generatedAt
+                case nation
+                case nearby
             }
         }
     }
@@ -39217,6 +39699,257 @@ public enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// 星火页快照：附近、本市、全国的陪跑员和跑者数量
+    ///
+    /// 登录即可（`BLIND`、`VOLUNTEER` 返回同一形状）。`lat` / `lng` 要么都传、要么都不传；不传时 `nearby` 和 `city` 为 null。
+    /// 坐标与 `POST /api/orders` 的起跑点同一坐标系（GCJ-02）。
+    ///
+    /// 只有聚合数，不含任何人的坐标或 id，不下发进行中订单的位置。数字最多约 5 分钟延迟，页面打开时调一次即可，不要轮询。
+    ///
+    /// 限流：按账号每小时 60 次（`rate-limit.xinghuo`），超了 429。拿到 429 或其他错误时保留上一次的画面。
+    ///
+    /// - Remark: HTTP `GET /api/xinghuo/snapshot`.
+    /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)`.
+    public enum snapshot {
+        public static let id: Swift.String = "snapshot"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/xinghuo/snapshot/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// 请求者当前纬度
+                ///
+                /// - Remark: Generated from `#/paths/api/xinghuo/snapshot/GET/query/lat`.
+                public var lat: Swift.Double?
+                /// 请求者当前经度
+                ///
+                /// - Remark: Generated from `#/paths/api/xinghuo/snapshot/GET/query/lng`.
+                public var lng: Swift.Double?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - lat: 请求者当前纬度
+                ///   - lng: 请求者当前经度
+                public init(
+                    lat: Swift.Double? = nil,
+                    lng: Swift.Double? = nil
+                ) {
+                    self.lat = lat
+                    self.lng = lng
+                }
+            }
+            public var query: Operations.snapshot.Input.Query
+            /// - Remark: Generated from `#/paths/api/xinghuo/snapshot/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.snapshot.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.snapshot.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.snapshot.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.snapshot.Input.Query = .init(),
+                headers: Operations.snapshot.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/xinghuo/snapshot/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/xinghuo/snapshot/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ApiResponseXinghuoSnapshotResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiResponseXinghuoSnapshotResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.snapshot.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.snapshot.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.snapshot.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.snapshot.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct BadRequest: Sendable, Hashable {
+                /// Creates a new `BadRequest`.
+                public init() {}
+            }
+            /// 坐标越界，或只传了一个
+            ///
+            /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            case badRequest(Operations.snapshot.Output.BadRequest)
+            /// 坐标越界，或只传了一个
+            ///
+            /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            public static var badRequest: Self {
+                .badRequest(.init())
+            }
+            /// The associated value of the enum case if `self` is `.badRequest`.
+            ///
+            /// - Throws: An error if `self` is not `.badRequest`.
+            /// - SeeAlso: `.badRequest`.
+            public var badRequest: Operations.snapshot.Output.BadRequest {
+                get throws {
+                    switch self {
+                    case let .badRequest(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "badRequest",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Unauthorized: Sendable, Hashable {
+                /// Creates a new `Unauthorized`.
+                public init() {}
+            }
+            /// 未认证
+            ///
+            /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            case unauthorized(Operations.snapshot.Output.Unauthorized)
+            /// 未认证
+            ///
+            /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            public static var unauthorized: Self {
+                .unauthorized(.init())
+            }
+            /// The associated value of the enum case if `self` is `.unauthorized`.
+            ///
+            /// - Throws: An error if `self` is not `.unauthorized`.
+            /// - SeeAlso: `.unauthorized`.
+            public var unauthorized: Operations.snapshot.Output.Unauthorized {
+                get throws {
+                    switch self {
+                    case let .unauthorized(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unauthorized",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct TooManyRequests: Sendable, Hashable {
+                /// Creates a new `TooManyRequests`.
+                public init() {}
+            }
+            /// 查得太频繁
+            ///
+            /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)/responses/429`.
+            ///
+            /// HTTP response code: `429 tooManyRequests`.
+            case tooManyRequests(Operations.snapshot.Output.TooManyRequests)
+            /// 查得太频繁
+            ///
+            /// - Remark: Generated from `#/paths//api/xinghuo/snapshot/get(snapshot)/responses/429`.
+            ///
+            /// HTTP response code: `429 tooManyRequests`.
+            public static var tooManyRequests: Self {
+                .tooManyRequests(.init())
+            }
+            /// The associated value of the enum case if `self` is `.tooManyRequests`.
+            ///
+            /// - Throws: An error if `self` is not `.tooManyRequests`.
+            /// - SeeAlso: `.tooManyRequests`.
+            public var tooManyRequests: Operations.snapshot.Output.TooManyRequests {
+                get throws {
+                    switch self {
+                    case let .tooManyRequests(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "tooManyRequests",
                             response: self
                         )
                     }

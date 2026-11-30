@@ -1,3 +1,5 @@
+> **Superseded（2026-11-29）**：被 `openspec/changes/redesign-xinghuo-presence-map` 取代。负责人批准设计稿 v2（`docs/ui/mockups/xinghuo-presence-20261129/`），撤销固定夜空，接后端 `GET /api/xinghuo/snapshot`（`Jayden23018/blind-run-backend#378`），去掉调试闸。本变更剩下的未勾任务不再做。
+
 ## Why
 
 项目负责人给了 HTML 原型「星火同行」：一张以城市为范围的夜空地图，志愿者是金色四角星，

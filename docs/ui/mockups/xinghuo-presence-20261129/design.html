@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<title>星火页 · 综合设计稿 v2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --navy:#1B2A5C; --sub:#5B6475; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#DDE1E8; font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif; color:#101828; }
+  .wrap { display:flex; gap:36px; padding:24px 28px 50px; align-items:flex-start; flex-wrap:wrap; }
+  .left { width:360px; }
+  .phone { width:360px; height:742px; border-radius:50px; background:#000; padding:10px; box-shadow:0 18px 40px rgba(16,24,40,.25); }
+  .screen { position:relative; width:100%; height:100%; border-radius:40px; overflow:hidden; background:#F2F4F7; color:#101828; }
+  .screen.dark { background:#0B0F1E; color:#fff; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; }
+  .status { position:absolute; top:12px; left:26px; right:26px; display:flex; justify-content:space-between; font-size:14px; font-weight:600; z-index:3; }
+  .top { position:absolute; top:46px; left:18px; right:18px; z-index:3; }
+  .top h2 { margin:0; font-size:30px; }
+  .chips { display:inline-flex; margin-top:10px; background:rgba(255,255,255,.92); border-radius:999px; padding:3px; box-shadow:0 1px 4px rgba(16,24,40,.14); }
+  .dark .chips { background:rgba(40,48,78,.92); }
+  .chips button { border:0; background:transparent; font:inherit; font-size:14px; padding:8px 18px; border-radius:999px; color:var(--sub); cursor:pointer; }
+  .dark .chips button { color:#AEB6C8; }
+  .chips button.on { background:var(--navy); color:#fff; font-weight:600; }
+  .dark .chips button.on { background:#0A6FE0; }
+  .card { position:absolute; left:12px; right:12px; bottom:74px; background:#fff; border-radius:24px; padding:16px 18px; z-index:3; box-shadow:0 6px 22px rgba(16,24,40,.16); }
+  .dark .card { background:#1C1C1E; box-shadow:none; }
+  .k { font-size:13px; color:var(--sub); } .dark .k, .dark .s, .dark .pair u { color:#AEB6C8; }
+  .big { font-size:20px; font-weight:700; margin:4px 0; line-height:1.3; }
+  .big i { font-style:normal; font-size:38px; font-weight:800; font-variant-numeric:tabular-nums; margin-right:3px; }
+  .s { font-size:14px; color:var(--sub); line-height:1.5; }
+  .rope { margin-top:10px; font-size:13px; line-height:1.5; color:#0A6B72; } .dark .rope { color:#4FC3CC; }
+  .rope span { display:inline-block; width:22px; height:9px; margin-right:6px; border-bottom:2px solid currentColor; border-radius:0 0 12px 12px; vertical-align:4px; }
+  .pair { display:flex; gap:10px; margin-top:12px; }
+  .pair div { flex:1; background:#F5F6F8; border-radius:14px; padding:10px 12px; } .dark .pair div { background:#2C2C2E; }
+  .pair u { text-decoration:none; display:block; font-size:12px; color:var(--sub); }
+  .pair em { font-style:normal; font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .pair em.v { color:#B45309; } .pair em.r { color:#1D4ED8; } .dark .pair em.v { color:#FFB25C; } .dark .pair em.r { color:#8CB0FF; }
+  .tab { position:absolute; left:16px; right:16px; bottom:12px; height:54px; border-radius:27px; background:rgba(255,255,255,.95); display:flex; z-index:3; box-shadow:0 2px 10px rgba(16,24,40,.12); }
+  .dark .tab { background:rgba(40,44,60,.95); }
+  .tab span { flex:1; text-align:center; font-size:10px; color:#8A93A3; padding-top:33px; position:relative; }
+  .tab span::before { content:""; position:absolute; left:50%; top:10px; width:19px; height:19px; margin-left:-9.5px; border-radius:6px; background:#C9CED8; }
+  .tab span.on { color:var(--navy); font-weight:700; } .tab span.on::before { background:var(--navy); }
+  .dark .tab span.on { color:#fff; } .dark .tab span.on::before { background:#fff; }
+  .overlay { position:absolute; inset:0; z-index:4; display:none; align-items:center; justify-content:center; text-align:center; padding:40px; background:rgba(242,244,247,.9); }
+  .dark .overlay { background:rgba(11,15,30,.9); }
+  .overlay b { display:block; font-size:19px; margin-bottom:8px; } .overlay p { font-size:14px; color:var(--sub); margin:0 0 16px; line-height:1.6; }
+  .overlay .btn { display:inline-block; padding:13px 26px; border-radius:26px; background:var(--navy); color:#fff; font-weight:600; font-size:15px; }
+  .right { flex:1; min-width:420px; max-width:760px; }
+  h1 { margin:0 0 6px; font-size:22px; } .lead { margin:0 0 16px; color:var(--sub); font-size:14px; line-height:1.65; }
+  .ctl { display:flex; flex-wrap:wrap; gap:8px 18px; margin-bottom:18px; }
+  .ctl label { font-size:12px; color:var(--sub); display:block; margin-bottom:4px; }
+  .seg { display:inline-flex; background:#fff; border-radius:999px; padding:3px; }
+  .seg button { border:0; background:transparent; padding:6px 13px; border-radius:999px; font:inherit; font-size:13px; cursor:pointer; color:var(--sub); }
+  .seg button.on { background:var(--navy); color:#fff; font-weight:600; }
+  .box { background:#fff; border-radius:16px; padding:14px 18px; margin-bottom:14px; }
+  .box h3 { margin:0 0 8px; font-size:15px; }
+  .box table { border-collapse:collapse; width:100%; font-size:13px; line-height:1.6; }
+  .box td { padding:5px 8px 5px 0; vertical-align:top; border-top:1px solid #EEF0F3; } .box tr:first-child td { border-top:0; }
+  .box td:first-child { white-space:nowrap; color:var(--sub); width:104px; }
+  .vo { font-size:14px; line-height:1.7; background:#F5F6F8; border-radius:10px; padding:10px 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="left">
+    <div class="phone"><div class="screen" id="screen">
+      <canvas id="cv"></canvas>
+      <div class="status"><span>9:41</span><span>5G ▮</span></div>
+      <div class="top"><h2>身边</h2>
+        <div class="chips" id="scope"><button data-m="0" class="on">附近</button><button data-m="1">本市</button><button data-m="2">全国</button></div></div>
+      <div class="card" id="card"></div>
+      <div class="tab"><span>首页</span><span class="on">星火</span><span>记录</span><span>我的</span></div>
+      <div class="overlay" id="ov"></div>
+    </div></div>
+  </div>
+  <div class="right">
+    <h1>星火页 · 综合设计稿 v2</h1>
+    <p class="lead">一张连续的地图：<strong>附近</strong>是柔光（哪边人多）加绳（此刻谁在跑：一根绳连着的两个点是一对正在同行的人，淡线是今天跑完的），缩小到<strong>本市</strong>时地图倾斜、光团收拢立成各区的光柱，再缩到<strong>全国</strong>是各城市的光柱。左边手机可以点「附近 / 本市 / 全国」，过渡是真实时长。下面的开关用来看各种情况。</p>
+    <div class="ctl">
+      <div><label>人数</label><div class="seg" data-k="scale"><button data-v="0">人少（刚上线）</button><button data-v="1" class="on">中等</button><button data-v="2">人多</button></div></div>
+      <div><label>谁在看</label><div class="seg" data-k="role"><button data-v="vol" class="on">陪跑员</button><button data-v="run">跑者</button></div></div>
+      <div><label>外观</label><div class="seg" data-k="dark"><button data-v="0" class="on">浅色</button><button data-v="1">深色</button></div></div>
+      <div><label>状态</label><div class="seg" data-k="st"><button data-v="ok" class="on">正常</button><button data-v="load">加载中</button><button data-v="err">加载失败</button><button data-v="noloc">没开定位</button></div></div>
+      <div><label>减弱动态效果</label><div class="seg" data-k="rm"><button data-v="0" class="on">关</button><button data-v="1">开</button></div></div>
+    </div>
+    <div class="box"><h3>读屏念什么（页面第一个元素，也是盲人用户得到的全部内容）</h3><div class="vo" id="vo"></div></div>
+    <div class="box"><h3>动效</h3><table>
+      <tr><td>进页面</td><td>光团从你所在的位置向外依次浮现，一次，约 0.8 秒。数字从 0 滚到实际值，一次。</td></tr>
+      <tr><td>常驻</td><td>光团缓慢起伏，一个来回 6 到 8 秒，幅度约 10%。正在同行的一对沿路慢慢移动，绳子轻轻晃。光柱顶端有极轻的浮动。</td></tr>
+      <tr><td>绳</td><td>一对跑完时，两个点淡出，走过的路留成一条淡线，当天有效。位置不是实时准确位置：延后几分钟，并且只画到片区内的示意路线。</td></tr>
+      <tr><td>切范围</td><td>约 0.7 秒。地图倾斜并缩小，光团向各区中心收拢，立成光柱；到全国时镜头继续拉远，各城市的柱子由近到远依次升起。切换时手机轻震一下。</td></tr>
+      <tr><td>点一根柱子</td><td>柱子变成藏青色，卡片换成这个区或这座城的数字。</td></tr>
+      <tr><td>减弱动态效果</td><td>不起伏、不倾斜、不升起，范围之间只做淡入淡出。信息一条不少。</td></tr>
+    </table></div>
+    <div class="box"><h3>两端差别</h3><table>
+      <tr><td>陪跑员</td><td>橙色是陪跑员，蓝色是跑者。句子写成「N 位陪跑员在你身边，还有 N 位跑者」。</td></tr>
+      <tr><td>跑者</td><td>画面和数字与陪跑员端相同（负责人 2026-11-29 定：跑者也能看到其他跑者）。句子换成「N 位陪跑员愿意陪你跑，还有 N 位和你一样的跑者」。</td></tr>
+      <tr><td>位置精度</td><td>任何人都不画成一个点。附近是一片光，本市到区，全国到城市。跑者一侧人数太少的片区并进相邻片区再显示。</td></tr>
+    </table></div>
+    <div class="box"><h3>人少时</h3><table>
+      <tr><td>附近</td><td>3 公里内不足 3 位时，范围自动放大到 10 公里再到全市，卡片如实写「附近人还不多」。不显示 0。</td></tr>
+      <tr><td>本市 / 全国</td><td>没有人的区和城市只留一个浅色底座，不立柱，表示「这里还没点亮」。</td></tr>
+    </table></div>
+    <div class="box"><h3>和其他页面对齐的地方</h3><table>
+      <tr><td>明暗</td><td>跟随系统，不再固定夜空。</td></tr>
+      <tr><td>绳</td><td>和两端订单页的引导绳是同一个图形：橙点是陪跑员，蓝点是跑者，中间一根下垂的绳。</td></tr>
+      <tr><td>卡片和按钮</td><td>白卡片、藏青选中态、系统字体，和陪跑员首页 v3 同一套。不再用衬线数字、金色按钮、玻璃卡片。</td></tr>
+      <tr><td>颜色</td><td>陪跑员橙、跑者蓝，只用在地图图形上；卡片里的彩色数字用加深的一档，保证看得清。</td></tr>
+    </table></div>
+  </div>
+</div>
+<script>
+const S = { m:0, target:0, scale:1, role:'vol', dark:0, st:'ok', rm:0, sel:null };
+const DPR = Math.min(devicePixelRatio || 1, 2);
+const cv = document.getElementById('cv'), g = cv.getContext('2d'); let W = 340, H = 722;
+function size(){ const r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W*DPR; cv.height = H*DPR; g.setTransform(DPR,0,0,DPR,0,0); } size();
+function rng(seed){ let s = seed >>> 0; return () => (s = (s*1664525 + 1013904223) >>> 0) / 4294967296; }
+const cl = (x,a=0,b=1) => Math.max(a, Math.min(b, x));
+const ease = x => x*x*(3 - 2*x);
+function TH(){ return S.dark ? { bg:'#0B0F1E', road:'#1B2238', park:'#13241F', water:'#12203F', plate:'#161C30', base:'rgba(255,255,255,.10)', txt:'#E6EAF5', me:'#FFFFFF', meIn:'#0A6FE0', vol:'255,170,80', run:'110,160,255', mode:'screen' }
+  : { bg:'#EEF1F5', road:'#FFFFFF', park:'#E0EDDF', water:'#CFE0F5', plate:'#E3E7EF', base:'rgba(27,42,92,.10)', txt:'#333B4A', me:'#FFFFFF', meIn:'#1B2A5C', vol:'240,138,36', run:'47,107,255', mode:'multiply' }; }
+
+const DIST = [['宝安',.17,.44,7],['光明',.30,.20,2],['龙华',.47,.30,6],['南山',.31,.64,9],['福田',.47,.63,8],['罗湖',.60,.60,5],['龙岗',.72,.34,6],['盐田',.74,.60,1],['坪山',.87,.40,2],['大鹏',.90,.70,1]];
+const CITY = [['北京',116.4,39.9,9],['上海',121.5,31.2,9],['广州',113.3,23.1,8],['深圳',114.1,22.5,8],['成都',104.1,30.7,7],['杭州',120.2,30.3,7],['武汉',114.3,30.6,6],['西安',108.9,34.3,6],['重庆',106.5,29.6,6],['南京',118.8,32.1,6],['天津',117.2,39.1,5],['郑州',113.6,34.7,5],['长沙',113,28.2,5],['苏州',120.6,31.3,5],['沈阳',123.4,41.8,4],['济南',117,36.7,4],['青岛',120.4,36.1,4],['厦门',118.1,24.5,4],['合肥',117.3,31.9,4],['哈尔滨',126.6,45.8,3],['长春',125.3,43.9,3],['福州',119.3,26.1,3],['昆明',102.7,25,3],['太原',112.5,37.9,3],['石家庄',114.5,38,3],['南昌',115.9,28.7,3],['大连',121.6,38.9,3],['香港',114.2,22.3,3],['贵阳',106.7,26.6,2],['南宁',108.3,22.8,2],['兰州',103.8,36.1,2],['台北',121.5,25,2],['海口',110.3,20,1],['乌鲁木齐',87.6,43.8,1],['拉萨',91.1,29.7,1],['呼和浩特',111.7,40.8,1],['银川',106.3,38.5,1],['西宁',101.8,36.6,1]];
+const N = { pairNow:[1,3,7], doneToday:[4,9,20], kmToday:[17,43,96], near:[2,12,41], nearRun:[1,4,13], cityV:[9,86,412], cityR:[3,23,97], natV:[146,1204,18650], natR:[39,318,4720], lit:[9,24,38], rank:[6,4,3] };
+const distShare = [.14,.03,.12,.26,.19,.09,.10,.02,.03,.02];
+function distCount(i){ return Math.round(N.cityV[S.scale]*distShare[i]); }
+function cityCount(c){ return Math.round(N.natV[S.scale]*c[3]*c[3]/1040); }
+
+function blobs(){ const n = [3,10,24][S.scale], r = rng(11 + S.scale), out = [];
+  for (let i=0;i<n;i++) out.push({x:20+r()*300, y:150+r()*360, rad:[36,42,48][S.scale]*(0.7+r()*0.9), ph:r()*6.28, run:r()<0.28, sp:.5+r()*.5, d:r()}); return out; }
+function pairs(){ const n = [1,3,7][S.scale], r = rng(51 + S.scale), out = [];
+  for (let i=0;i<n;i++) out.push({cx:50+r()*240, cy:190+r()*290, rx:26+r()*40, ry:20+r()*34, sp:(.10+r()*.10)*(r()<.5?1:-1), ph:r()*6.28, rot:r()*3}); return out; }
+function dones(){ const n = [4,9,20][S.scale], r = rng(91), out = [];
+  for (let i=0;i<n;i++) out.push({cx:40+r()*260, cy:170+r()*320, rx:20+r()*42, ry:16+r()*30, rot:r()*3, a0:r()*6, len:2.5+r()*3}); return out; }
+function ell(o, a){ const x = Math.cos(a)*o.rx, y = Math.sin(a)*o.ry; return [o.cx + x*Math.cos(o.rot) - y*Math.sin(o.rot), o.cy + x*Math.sin(o.rot) + y*Math.cos(o.rot)]; }
+let BL = blobs(), PR = pairs(), DN = dones(), enter = performance.now();
+
+function streetMap(T){ const r = rng(7);
+  g.fillStyle = T.park; [[40,230,100,76],[230,360,90,120],[60,470,80,56]].forEach(p => { g.beginPath(); g.roundRect(p[0],p[1],p[2],p[3],18); g.fill(); });
+  g.strokeStyle = T.water; g.lineWidth = 24; g.lineCap = 'round'; g.beginPath(); g.moveTo(-20,165); g.bezierCurveTo(100,210,170,100,380,155); g.stroke();
+  g.strokeStyle = T.road;
+  for (let i=0;i<10;i++){ g.lineWidth = i%3===0 ? 7 : 3; const y = 120 + i*62 + r()*14; g.beginPath(); g.moveTo(-10,y); g.lineTo(W+10,y+(r()-.5)*50); g.stroke(); }
+  for (let i=0;i<8;i++){ g.lineWidth = i%3===1 ? 7 : 3; const x = 20 + i*48 + r()*12; g.beginPath(); g.moveTo(x,90); g.lineTo(x+(r()-.5)*60,H); g.stroke(); } }
+
+function pillar(T, x, y, h, w, sel, me, showRun, label, a){
+  g.globalAlpha = a;
+  g.beginPath(); g.ellipse(x,y,9+w*.9,4+w*.4,0,0,7); g.fillStyle = T.base; g.fill();
+  if (showRun){ g.beginPath(); g.ellipse(x,y,9+w*.9,4+w*.4,0,0,7); g.strokeStyle = `rgba(${T.run},.8)`; g.lineWidth = 1.8; g.stroke(); }
+  if (h > 1){ const navy = sel || me; const c = navy ? (S.dark ? '140,165,255' : '27,42,92') : T.vol;
+    const gr = g.createLinearGradient(0,y,0,y-h); gr.addColorStop(0,`rgba(${c},.95)`); gr.addColorStop(1,`rgba(${c},.25)`);
+    g.fillStyle = gr; g.beginPath(); g.roundRect(x-4,y-h,8,h,4); g.fill();
+    g.beginPath(); g.arc(x,y-h,4.4,0,7); g.fillStyle = `rgb(${c})`; g.fill();
+    if (label){ g.fillStyle = navy ? `rgb(${c})` : T.txt; g.font = (navy ? '700 ' : '500 ') + '12px -apple-system'; g.fillText(label, x+9, y-h+4); } }
+  g.globalAlpha = 1; }
+
+let HIT = [];
+function frame(now){
+  const T = TH(); const dt = Math.min(.25, (now - (frame.last || now))/1000); frame.last = now;
+  if (S.rm) S.m = S.target; else S.m += (S.target - S.m) * Math.min(1, dt*5.2);
+  if (Math.abs(S.target - S.m) < .002) S.m = S.target;
+  const m = S.m, t = S.rm ? 0 : now; HIT = [];
+  g.fillStyle = T.bg; g.fillRect(0,0,W,H);
+  const showRun = true;
+  // ---- 附近 ----
+  const aN = cl(1 - m), e = ease(cl(m));
+  if (aN > .01){ g.save(); g.globalAlpha = aN; g.translate(W/2, 330); g.scale(1 - .32*e, 1 - .5*e); g.translate(-W/2, -330);
+    streetMap(T);
+    g.globalCompositeOperation = T.mode;
+    const since = (now - enter)/1000;
+    BL.forEach(b => { if (b.run && !showRun) return; const appear = S.rm ? 1 : cl((since - b.d*.8)/.5);
+      const k = 1 + .10*Math.sin(t/1000*b.sp + b.ph); const R = b.rad*k*appear*(1 - .55*e); if (R <= 0) return;
+      const gr = g.createRadialGradient(b.x,b.y,0,b.x,b.y,R); const c = b.run ? T.run : T.vol;
+      gr.addColorStop(0,`rgba(${c},${S.dark?.7:.55})`); gr.addColorStop(.55,`rgba(${c},.22)`); gr.addColorStop(1,`rgba(${c},0)`);
+      g.fillStyle = gr; g.beginPath(); g.arc(b.x,b.y,R,0,7); g.fill(); });
+    g.globalCompositeOperation = 'source-over';
+    g.lineCap = 'round'; const teal = S.dark ? '79,195,204' : '10,107,114';
+    DN.forEach(o => { g.beginPath(); for (let a=0;a<=o.len;a+=.12){ const [x,y] = ell(o,o.a0+a); a ? g.lineTo(x,y) : g.moveTo(x,y); } g.strokeStyle = `rgba(${teal},.28)`; g.lineWidth = 3; g.stroke(); });
+    PR.forEach(o => { const a = t/1000*o.sp + o.ph, sg = Math.sign(o.sp); const [x1,y1] = ell(o,a), [x2,y2] = ell(o,a - .42*sg);
+      g.beginPath(); for (let k=0;k<=1.6;k+=.1){ const [x,y] = ell(o,a - (.42+k)*sg); k ? g.lineTo(x,y) : g.moveTo(x,y); } g.strokeStyle = `rgba(${teal},.45)`; g.lineWidth = 3; g.stroke();
+      const mx = (x1+x2)/2, my = (y1+y2)/2 + 9 + (S.rm ? 0 : 2*Math.sin(now/260 + o.ph));
+      g.beginPath(); g.moveTo(x1,y1); g.quadraticCurveTo(mx,my,x2,y2); g.strokeStyle = S.dark ? '#DDE3F5' : '#1B2A5C'; g.lineWidth = 2; g.stroke();
+      [[x1,y1,T.vol],[x2,y2,T.run]].forEach(d => { g.beginPath(); g.arc(d[0],d[1],8,0,7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(d[0],d[1],5.6,0,7); g.fillStyle = `rgb(${d[2]})`; g.fill(); }); });
+    const far = S.scale === 0; const ringR = far ? 168 : 124;
+    g.setLineDash([4,6]); g.strokeStyle = S.dark ? 'rgba(255,255,255,.4)' : 'rgba(27,42,92,.38)'; g.lineWidth = 1.5; g.beginPath(); g.arc(W/2,330,ringR,0,7); g.stroke(); g.setLineDash([]);
+    g.fillStyle = S.dark ? 'rgba(255,255,255,.8)' : 'rgba(27,42,92,.75)'; g.font = '600 12px -apple-system'; g.fillText(far ? '10 公里' : '3 公里', W/2 + ringR*.72, 330 - ringR*.72);
+    const p = S.rm ? 0 : (now % 2800)/2800;
+    g.beginPath(); g.arc(W/2,330,11+p*18,0,7); g.fillStyle = S.dark ? `rgba(76,111,255,${.3*(1-p)})` : `rgba(27,42,92,${.2*(1-p)})`; g.fill();
+    g.beginPath(); g.arc(W/2,330,10,0,7); g.fillStyle = T.me; g.fill(); g.beginPath(); g.arc(W/2,330,6.5,0,7); g.fillStyle = T.meIn; g.fill();
+    g.restore(); }
+  // ---- 本市 ----
+  const aC = cl(1 - Math.abs(m - 1));
+  if (aC > .01){ const gc = ease(aC); const z = 1 + (m < 1 ? (1-m)*.5 : -(m-1)*.6);
+    g.save(); g.translate(W/2, 350); g.scale(z, z); g.translate(-W/2, -350);
+    g.globalAlpha = aC;
+    g.fillStyle = T.water; g.beginPath(); g.ellipse(W/2,372,190,112,-.12,0,7); g.fill();
+    g.fillStyle = T.plate; g.beginPath(); g.moveTo(8,330); g.bezierCurveTo(30,250,120,236,190,246); g.bezierCurveTo(260,232,330,262,338,318); g.bezierCurveTo(346,372,318,412,292,402); g.bezierCurveTo(250,386,214,404,170,398); g.bezierCurveTo(128,418,84,404,62,372); g.bezierCurveTo(30,372,6,356,8,330); g.fill();
+    g.save(); g.clip();
+    g.fillStyle = T.park; [[150,262,60,26],[236,300,46,22],[292,360,40,20]].forEach(q => { g.beginPath(); g.ellipse(q[0],q[1],q[2]/2,q[3]/2,0,0,7); g.fill(); });
+    g.strokeStyle = T.road; g.lineCap = 'round';
+    [[4, [10,340, 110,318, 230,352, 340,330]], [3, [60,260, 120,330, 150,380, 150,420]], [3, [200,236, 210,300, 230,360, 250,410]], [2, [20,300, 140,280, 250,276, 340,290]], [2, [280,250, 270,310, 300,370, 320,410]]].forEach(r => { g.lineWidth = r[0]; const q = r[1]; g.beginPath(); g.moveTo(q[0],q[1]); g.bezierCurveTo(q[2],q[3],q[4],q[5],q[6],q[7]); g.stroke(); });
+    g.setLineDash([3,5]); g.strokeStyle = S.dark ? 'rgba(255,255,255,.16)' : 'rgba(27,42,92,.16)'; g.lineWidth = 1;
+    [[120,236,104,410],[176,240,196,404],[236,244,222,402],[282,250,300,404],[40,300,330,304]].forEach(q => { g.beginPath(); g.moveTo(q[0],q[1]); g.lineTo(q[2],q[3]); g.stroke(); }); g.setLineDash([]);
+    g.restore(); g.globalAlpha = 1;
+    DIST.map((d,i) => ({d,i,x:14 + d[1]*(W-28), y:262 + d[2]*190})).sort((a,b) => a.y-b.y).forEach(o => {
+      const cnt = distCount(o.i); const h = cnt === 0 ? 0 : (14 + Math.sqrt(cnt)*[26,19,10.5][S.scale]) * gc * (1 + (S.rm?0:.025*Math.sin(now/900+o.i)));
+      const me = false, sel = S.sel === 'd'+o.i; // 契约不给用户所在区，本市不标「你在」
+      pillar(T, o.x, o.y, h, o.d[3], sel, me && S.sel === null, showRun && cnt > 0, cnt ? (me && S.sel===null ? '你在'+o.d[0] : o.d[0]) : '', aC);
+      if (m > .6 && m < 1.4) HIT.push({k:'d'+o.i, x:o.x, y:o.y - h/2, r:Math.max(22,h/2+10)}); });
+    g.restore(); }
+  // ---- 全国 ----
+  const aG = cl(m - 1);
+  if (aG > .01){ const gg = ease(aG); const z = 1 + (1-gg)*1.4; const sz = CITY.find(c => c[0]==='深圳'); const ax = 14 + (sz[1]-73)/62*(W-28), ay = 190 + (53-sz[2])/35*300;
+    g.save(); g.translate(ax, ay); g.scale(z, z); g.translate(-ax, -ay);
+    CITY.map((c,i) => ({c,i,x:14 + (c[1]-73)/62*(W-28), y:190 + (53-c[2])/35*300})).sort((a,b) => a.y-b.y).forEach((o,idx) => {
+      const lit = o.i < N.lit[S.scale] || o.c[0]==='深圳'; const cnt = lit ? Math.max(1, cityCount(o.c)) : 0;
+      const dist = Math.hypot(o.x-ax, o.y-ay)/330; const grow = S.rm ? 1 : cl((gg - dist*.5)/.5);
+      const h = cnt === 0 ? 0 : (10 + o.c[3]*o.c[3]*[.7,1.15,1.5][S.scale]) * grow * (1 + (S.rm?0:.025*Math.sin(now/900+o.i)));
+      const me = o.c[0]==='深圳', sel = S.sel === 'c'+o.i;
+      pillar(T, o.x, o.y, h, o.c[3]*.7, sel, me && S.sel === null, showRun && cnt > 0, (o.c[3] >= 8 || me || sel) && cnt ? (me && S.sel===null ? '你在'+o.c[0] : o.c[0]) : '', aG);
+      if (m > 1.6) HIT.push({k:'c'+o.i, x:o.x, y:o.y - h/2, r:Math.max(20,h/2+8)}); });
+    g.restore(); }
+  requestAnimationFrame(frame);
+}
+
+// ---- 卡片与读屏文案 ----
+function roll(el, to){ if (S.rm){ el.textContent = to.toLocaleString('en-US'); return; } const t0 = performance.now();
+  (function st(n){ const p = cl((n - t0)/600); el.textContent = Math.round(to*ease(p)).toLocaleString('en-US'); if (p < 1) requestAnimationFrame(st); })(t0); }
+function card(){ const s = S.scale, vol = S.role === 'vol', el = document.getElementById('card'); let html = '', vo = '', big = 0;
+  const pairHTML = (a,av,b,bv) => `<div class="pair"><div><u>${a}</u><em class="v">${av.toLocaleString('en-US')}</em></div>` + `<div><u>${b}</u><em class="r">${bv.toLocaleString('en-US')}</em></div></div>`;
+  if (S.target === 0){ big = N.near[s]; const far = s === 0;
+    html = `<div class="k">以你为中心 · ${far ? '10' : '3'} 公里内</div><div class="big"><i id="bn"></i>${vol ? '位陪跑员在你身边' : '位陪跑员愿意陪你跑'}</div>
+      <div class="s">${far ? '3 公里内人还不多，已经帮你看到 10 公里' : (vol ? `附近还有 ${N.nearRun[s]} 位跑者 · 最密的一片在你西北方向` : `附近还有 ${N.nearRun[s]} 位和你一样的跑者 · 陪跑员最密的一片在你西北方向`)}</div>
+      <div class="rope"><span></span>此刻 <b>${N.pairNow[s]}</b> 对正在同行 · 今天已有 ${N.doneToday[s]} 对跑完，共 ${N.kmToday[s]} 公里</div>` + pairHTML('本市陪跑员',N.cityV[s],'本市跑者',N.cityR[s]);
+    vo = `${far ? '10' : '3'} 公里内有 ${big} 位陪跑员${vol ? `，还有 ${N.nearRun[s]} 位跑者` : `愿意陪你跑，还有 ${N.nearRun[s]} 位和你一样的跑者`}。${far ? '附近人还不多。' : '最密的一片在你西北方向。'}此刻 ${N.pairNow[s]} 对正在同行，今天已有 ${N.doneToday[s]} 对跑完，共 ${N.kmToday[s]} 公里。本市一共 ${N.cityV[s]} 位陪跑员、${N.cityR[s]} 位跑者。`;
+  } else if (S.target === 1){ const i = S.sel && S.sel[0]==='d' ? +S.sel.slice(1) : 3; const name = DIST[i][0]; big = S.sel ? distCount(i) : N.cityV[s];
+    html = `<div class="k">${S.sel ? '深圳 · ' + name + '区' : '深圳 · 本市'}</div><div class="big"><i id="bn"></i>位陪跑员</div>
+      <div class="s">${S.sel ? '点别的柱子看其他区，点空白处回到全市' : `南山区陪跑员最多，${distCount(3)} 位` + ` · 每位跑者身边约有 ${Math.round(N.cityV[s]/N.cityR[s])} 位陪跑员`}</div>` + pairHTML('全国陪跑员',N.natV[s],'全国跑者',N.natR[s]);
+    vo = `深圳一共 ${N.cityV[s]} 位陪跑员、${N.cityR[s]} 位跑者，每位跑者身边约有 ${Math.round(N.cityV[s]/N.cityR[s])} 位陪跑员。南山区陪跑员最多，${distCount(3)} 位。`;
+  } else { const i = S.sel && S.sel[0]==='c' ? +S.sel.slice(1) : -1; big = i >= 0 ? Math.max(1,cityCount(CITY[i])) : N.natV[s];
+    html = `<div class="k">${i >= 0 ? '全国 · ' + CITY[i][0] : '全国 · 截至今天'}</div><div class="big"><i id="bn"></i>位陪跑员</div>
+      <div class="s">${i >= 0 ? '点别的柱子看其他城市，点空白处回到全国' : `已点亮 ${N.lit[s]} 座城市 · 深圳排第 ${N.rank[s]}`}</div>` + (i >= 0 ? '' : pairHTML('全国跑者',N.natR[s],'今天完成的陪跑',[5,37,410][s]).replace('class="v"', 'class="r"').replace(/<em class="r">(\d[\d,]*)<\/em><\/div><\/div>$/, '<em>$1</em></div></div>'));
+    vo = `全国一共 ${N.natV[s].toLocaleString('en-US')} 位陪跑员、${N.natR[s].toLocaleString('en-US')} 位跑者，已点亮 ${N.lit[s]} 座城市，深圳排第 ${N.rank[s]}。`; }
+  el.innerHTML = html; roll(document.getElementById('bn'), big);
+  const ov = document.getElementById('ov'); const msg = { load:['正在看看身边','马上就好'], err:['暂时看不到身边的情况','网络可能不太好。你的预约和陪跑不受影响。','重新加载'], noloc:['还不知道你在哪','打开定位后，才能告诉你附近和本市有多少陪跑员。全国不需要定位。','去打开定位'] }[S.st];
+  ov.style.display = msg && (S.st !== 'noloc' || S.target === 0) ? 'flex' : 'none';
+  if (msg) ov.innerHTML = `<div><b>${msg[0]}</b><p>${msg[1]}</p>${msg[2] ? `<span class="btn">${msg[2]}</span>` : ''}</div>`;
+  document.getElementById('vo').textContent = S.st === 'ok' ? vo : (msg[0] + '。' + msg[1]);
+}
+document.querySelectorAll('#scope button').forEach(b => b.onclick = () => { S.target = +b.dataset.m; S.sel = null; document.querySelectorAll('#scope button').forEach(x => x.classList.toggle('on', x === b)); if (S.target === 0) enter = performance.now(); card(); });
+document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.onclick = () => { const k = seg.dataset.k, v = b.dataset.v;
+  S[k] = (k === 'role' || k === 'st') ? v : +v; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  if (k === 'dark') document.getElementById('screen').classList.toggle('dark', !!S.dark);
+  if (k === 'scale'){ BL = blobs(); PR = pairs(); DN = dones(); S.sel = null; enter = performance.now(); } card(); }));
+cv.onclick = ev => { const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top; let best = null, bd = 1e9;
+  HIT.forEach(h => { const d = Math.hypot(h.x-x, h.y-y); if (d < h.r && d < bd){ bd = d; best = h.k; } }); S.sel = best; card(); };
+card(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,217 +1,277 @@
 import CoreLocation
-import MAMapKit
-import QuartzCore
 import XCTest
 @testable import blindRun
 
+/// 星火页 v2（backend#378 契约 2026-11-29、设计稿 `docs/ui/mockups/xinghuo-presence-20261129/design.html`）。
 @MainActor
 final class XinghuoSnapshotTests: XCTestCase {
     private let shenzhenBay = CLLocationCoordinate2D(latitude: 22.5159, longitude: 113.9446)
 
-    // MARK: - 摘要句
+    // MARK: - 解码
 
-    /// 2026-10-07（`redesign-blind-runner-screens-a`）：盲人端不念在线志愿者人数，改念同行对数。
-    /// 志愿者 48 与同行 3 取不同的数，旧实现会念出「48」，这条才分得出新旧。
-    func testBlindSummaryCountsPairsNotOnlineVolunteersOrOtherRunners() {
-        let text = makeSnapshot(volunteers: 48, runners: 9).summaryText(for: .blind)
-        XCTAssertEqual(text, "本市现在有 3 对跑友正在同行。今天完成了 5 次陪跑，一共 12.5 公里。")
-        XCTAssertFalse(text.contains("48"), "盲人端不显示、不念在线志愿者人数")
-        XCTAssertFalse(text.contains("视障跑者"), "盲人端要的是有人愿意帮忙，不是还有别的盲人")
+    /// 契约示例形状。`adcode` 一处给字符串一处给数字：两种都要收。
+    private static let fullJSON = """
+    {
+      "generatedAt": "2026-11-29T09:41:00+08:00",
+      "nearby": { "radiusKm": 3, "volunteers": 12, "runners": 4,
+                  "areas": [ { "lat": 22.52, "lng": 113.93, "kind": "VOLUNTEER", "level": 3 },
+                             { "lat": 22.51, "lng": 113.95, "kind": "RUNNER", "level": 1 },
+                             { "lat": 22.50, "lng": 113.96, "kind": "COACH", "level": 2 } ] },
+      "activity": { "pairsRunning": 3, "completedToday": 9, "kmToday": 43.5 },
+      "city": { "name": "深圳", "adcode": "440300", "volunteers": 86, "runners": 23, "rankInNation": 4,
+                "districts": [ { "name": "南山区", "adcode": 440305, "lat": 22.53, "lng": 113.93, "volunteers": 22, "runners": 6 } ] },
+      "nation": { "volunteers": 1204, "runners": 318, "citiesLit": 24,
+                  "cities": [ { "name": "深圳", "adcode": "440300", "lat": 22.5, "lng": 114.1, "volunteers": 86, "runners": 23 } ] }
+    }
+    """
+
+    func testDecodesTheContractShapeAndKeepsUnknownKindsWithoutFailing() throws {
+        let snapshot = try JSONDecoder().decode(XinghuoSnapshot.self, from: Data(Self.fullJSON.utf8))
+        let nearby = try XCTUnwrap(snapshot.nearby)
+        XCTAssertEqual(nearby.radiusKm, 3)
+        XCTAssertEqual(nearby.areas.map(\.kind), [.volunteer, .runner, .unknown("COACH")],
+                       "后端加了新的 kind：这一片不画，整份响应不能因此解码失败")
+        XCTAssertEqual(snapshot.activity.kmToday, 43.5)
+        XCTAssertEqual(snapshot.city?.districts.first?.adcode, "440305", "数字形式的 adcode 也要收")
+        XCTAssertEqual(snapshot.city?.rankInNation, 4)
+        XCTAssertEqual(snapshot.nation.cities.count, 1)
     }
 
-    func testVolunteerSummaryAlsoCountsWaitingRunnersAndPairs() {
-        let text = makeSnapshot(volunteers: 48, runners: 9).summaryText(for: .volunteer)
+    /// 不带坐标时 `nearby` 与 `city` 都是 `null`（契约）。
+    func testDecodesNullNearbyAndCity() throws {
+        let json = """
+        { "generatedAt": null, "nearby": null, "activity": { "pairsRunning": 0, "completedToday": 0, "kmToday": 0 },
+          "city": null, "nation": { "volunteers": 146, "runners": 39, "citiesLit": 9, "cities": [] } }
+        """
+        let snapshot = try JSONDecoder().decode(XinghuoSnapshot.self, from: Data(json.utf8))
+        XCTAssertNil(snapshot.nearby)
+        XCTAssertNil(snapshot.city)
+        XCTAssertEqual(snapshot.nation.volunteers, 146)
+    }
+
+    // MARK: - 附近的摘要句（两端各一组）
+
+    func testVolunteerNearbySummaryMatchesTheDesign() throws {
+        let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        let text = XinghuoCopy.nearbySummary(snapshot, nearby: try XCTUnwrap(snapshot.nearby), role: .volunteer, origin: shenzhenBay)
         XCTAssertEqual(
             text,
-            "本市现在有 48 位陪跑员在线，9 位视障跑者在等待陪跑，3 对正在同行。今天完成了 5 次陪跑，一共 12.5 公里。"
+            "3 公里内有 12 位陪跑员，还有 4 位跑者。最密的一片在你西北方向。此刻 3 对正在同行，今天已有 9 对跑完，共 43 公里。本市一共 86 位陪跑员、23 位跑者。"
         )
     }
 
-    func testSummarySaysNobodyInsteadOfInventingNumbers() {
-        let blind = makeSnapshot(volunteers: 5, runners: 0, pairs: 0, todayRuns: 0).summaryText(for: .blind)
-        XCTAssertEqual(blind, "本市此刻没有人在同行。今天还没有完成的陪跑。")
-        let volunteer = makeSnapshot(volunteers: 0, runners: 0, todayRuns: 0).summaryText(for: .volunteer)
-        XCTAssertEqual(volunteer, "本市暂时没有陪跑员在线。今天还没有完成的陪跑。")
+    /// 跑者端也提别的跑者（负责人 2026-11-29），但换成跑者的说法。
+    func testRunnerNearbySummaryUsesTheRunnerWording() throws {
+        let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        let text = XinghuoCopy.nearbySummary(snapshot, nearby: try XCTUnwrap(snapshot.nearby), role: .blind, origin: shenzhenBay)
+        XCTAssertEqual(
+            text,
+            "3 公里内有 12 位陪跑员愿意陪你跑，还有 4 位和你一样的跑者。陪跑员最密的一片在你西北方向。此刻 3 对正在同行，今天已有 9 对跑完，共 43 公里。本市一共 86 位陪跑员、23 位跑者。"
+        )
     }
 
-    // MARK: - 片区可见性
-
-    func testBlindRunnerSeesOnlyVolunteerCells() {
-        let snapshot = XinghuoSnapshot.demo(around: shenzhenBay)
-        XCTAssertTrue(snapshot.cells.contains { $0.kind == .runner }, "演示数据里本来就该有跑者片区，否则下面的断言恒真")
-        XCTAssertTrue(snapshot.cells(for: .blind).allSatisfy { $0.kind == .volunteer })
-        XCTAssertEqual(snapshot.cells(for: .volunteer).count, snapshot.cells.count)
+    /// 人少：后端已放大到 10 公里。如实说「附近人还不多」，不说方向。
+    func testSparseNearbySaysItWidenedTheRadius() throws {
+        let snapshot = XinghuoSnapshot.sample(.sparse, around: shenzhenBay)
+        let nearby = try XCTUnwrap(snapshot.nearby)
+        XCTAssertEqual(
+            XinghuoCopy.nearbySummary(snapshot, nearby: nearby, role: .volunteer, origin: shenzhenBay),
+            "10 公里内有 2 位陪跑员，还有 1 位跑者。附近人还不多。此刻 1 对正在同行，今天已有 4 对跑完，共 17 公里。本市一共 9 位陪跑员、3 位跑者。"
+        )
+        let card = XinghuoCopy.nearbyCard(snapshot, nearby: nearby, role: .blind, origin: shenzhenBay)
+        XCTAssertEqual(card.detail, "3 公里内人还不多，已经帮你看到 10 公里")
+        XCTAssertEqual(card.headline, "位陪跑员愿意陪你跑")
     }
 
-    // MARK: - 演示数据
-
-    func testDemoIsDeterministicAndConservesHeadcount() {
-        let first = XinghuoSnapshot.demo(around: shenzhenBay)
-        XCTAssertEqual(first, XinghuoSnapshot.demo(around: shenzhenBay))
-        let volunteers = first.cells.filter { $0.kind == .volunteer }.reduce(0) { $0 + $1.count }
-        let runners = first.cells.filter { $0.kind == .runner }.reduce(0) { $0 + $1.count }
-        XCTAssertEqual(volunteers, first.volunteersOnline)
-        XCTAssertEqual(runners, first.runnersWaiting)
-    }
-
-    func testDemoCellsStayWithinAboutThreeKilometres() {
-        let origin = CLLocation(latitude: shenzhenBay.latitude, longitude: shenzhenBay.longitude)
-        for cell in XinghuoSnapshot.demo(around: shenzhenBay).cells {
-            let distance = CLLocation(latitude: cell.center.latitude, longitude: cell.center.longitude)
-                .distance(from: origin)
-            // 单轴最远 6 格 ≈ 3 km，对角格是 3 km × √2 ≈ 4.25 km。阈值卡在 4.5 km：
-            // 正确实现的对角格能过，而网格跨度翻倍（±12 格 ≈ 6 km）这类错误过不了。
-            XCTAssertLessThan(distance, 4_500, "片区 \(cell.id) 离中心 \(Int(distance)) 米")
+    /// 全是 0：不念、不显示「0 位」。
+    func testZeroCountsSayNotYetInsteadOfZero() {
+        let snapshot = Self.emptySnapshot(withCity: true)
+        let nearby = snapshot.nearby!
+        for role in [UserRole.volunteer, .blind] {
+            let text = XinghuoCopy.nearbySummary(snapshot, nearby: nearby, role: role, origin: shenzhenBay)
+            XCTAssertEqual(text, "10 公里内还没有陪跑员。附近人还不多。此刻没有人在同行，今天还没有跑完的。本市还没有陪跑员。", "\(role)")
+            XCTAssertFalse(text.contains("0 位"), "\(role)：不念「0 位」")
+            let card = XinghuoCopy.nearbyCard(snapshot, nearby: nearby, role: role, origin: shenzhenBay)
+            XCTAssertNil(card.number, "\(role)：0 不当主角数字")
+            XCTAssertEqual(card.headline, "10 公里内还没有陪跑员")
         }
     }
 
-    // MARK: - 地图明暗与图形
+    // MARK: - 本市 / 全国的摘要句
 
-    func testMapTypeFollowsColorScheme() {
-        XCTAssertEqual(AMapContainer.mapType(isDark: true), .standardNight)
-        XCTAssertEqual(AMapContainer.mapType(isDark: false), .standard)
+    func testCitySummaryNamesTheDensestDistrictAndWhereYouAre() {
+        let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        XCTAssertEqual(
+            XinghuoCopy.citySummary(snapshot, metric: .volunteers, mine: nanshan, hasLocation: true),
+            "深圳一共 86 位陪跑员、23 位跑者，每位跑者身边约有 4 位陪跑员。南山区陪跑员最多，22 位。你在南山区，这里有 22 位陪跑员。"
+        )
+        XCTAssertEqual(
+            XinghuoCopy.citySummary(snapshot, metric: .runners, mine: nil, hasLocation: true),
+            "深圳一共 86 位陪跑员、23 位跑者，每位跑者身边约有 4 位陪跑员。南山区跑者最多，6 位。",
+            "换成跑者时「最多」说跑者；区界没查到（不知道你在哪个区）时不说「你在」"
+        )
     }
 
-    // MARK: - 片区 → 一簇星（纯视觉散布）
-
-    func testSparksAreDeterministicCappedAndStayInsideTheirCell() {
-        let cell = XinghuoSnapshot.Cell(id: "volunteer-1-2", center: shenzhenBay, kind: .volunteer, count: 30)
-        let first = XinghuoSnapshot.sparks(for: cell, origin: shenzhenBay)
-        let second = XinghuoSnapshot.sparks(for: cell, origin: shenzhenBay)
-
-        XCTAssertEqual(first.count, XinghuoSnapshot.maxSparksPerCell, "人再多也封顶，否则星糊成一团光")
-        XCTAssertEqual(first.map { $0.spark }, second.map { $0.spark }, "同一个片区每次要画得一样，不能一刷新就跳")
-        XCTAssertEqual(first.map { $0.coordinate.latitude }, second.map { $0.coordinate.latitude })
-
-        let center = CLLocation(latitude: cell.center.latitude, longitude: cell.center.longitude)
-        for placed in first {
-            let distance = CLLocation(latitude: placed.coordinate.latitude, longitude: placed.coordinate.longitude)
-                .distance(from: center)
-            // 卡在 180 m（+1 m 容差）而不是片区半宽 250 m：半径 250 的实现 12 颗全落在 181 m 内的
-            // 概率约 0.04%，所以这条能区分「散进隔壁片区」的实现。
-            XCTAssertLessThanOrEqual(distance, XinghuoSnapshot.sparkScatterMeters + 1, "\(placed.id) 散出了片区")
-        }
-
-        let few = XinghuoSnapshot.Cell(id: "runner-0-0", center: shenzhenBay, kind: .runner, count: 3)
-        XCTAssertEqual(XinghuoSnapshot.sparks(for: few, origin: shenzhenBay).count, 3)
-    }
-
-    /// 棋盘感的直接成因是「每格一颗、正好在格子中心、一模一样大」。三件事各钉一条。
-    func testSparksAreSpreadOutAndVaried() {
-        let cell = XinghuoSnapshot.Cell(id: "volunteer-3-3", center: shenzhenBay, kind: .volunteer, count: 12)
-        let sparks = XinghuoSnapshot.sparks(for: cell, origin: shenzhenBay)
-        let center = CLLocation(latitude: cell.center.latitude, longitude: cell.center.longitude)
-        let squares = sparks.map {
-            pow(CLLocation(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude).distance(from: center), 2)
-        }
-        let rms = (squares.reduce(0, +) / Double(squares.count)).squareRoot()
-        // 半径 180 m 圆内均匀分布的均方根是 127 m；全堆在中心是 0。
-        XCTAssertGreaterThan(rms, 40, "星挤在片区中心，画出来还是一格一个点")
-        XCTAssertGreaterThan(Set(sparks.map { $0.spark.scale }).count, 1, "每颗一样大")
-        XCTAssertGreaterThan(Set(sparks.map { $0.spark.phase }).count, 1, "每颗同时闪")
-    }
-
-    func testSparksIgniteOutwardFromTheViewer() {
-        let far = CLLocationCoordinate2D(latitude: shenzhenBay.latitude + 0.027, longitude: shenzhenBay.longitude)  // 约 3 km
-        func meanDelay(_ center: CLLocationCoordinate2D) -> Double {
-            let cell = XinghuoSnapshot.Cell(id: "volunteer-\(center.latitude)", center: center, kind: .volunteer, count: 12)
-            let delays = XinghuoSnapshot.sparks(for: cell, origin: shenzhenBay).map { $0.spark.igniteDelay }
-            return delays.reduce(0, +) / Double(delays.count)
-        }
-        // 原型：每公里晚 0.33 s。近处约 0.85 s、3 km 外约 1.8 s；随机抖动只有 0–0.25 s，分得开。
-        XCTAssertLessThan(meanDelay(shenzhenBay) + 0.5, meanDelay(far))
-    }
-
-    /// 种子不能用 `String.hashValue`：它每次启动加盐，同一个片区会换一种撒法。钉死一个常数。
-    func testSparkSeedIsStableAcrossLaunches() {
-        XCTAssertEqual(XinghuoRandom.fnv1a("volunteer-0-0"), 3_636_356_901_234_404_313)
-    }
-
-    // MARK: - 动效与「减弱动态效果」
-
-    func testSparkViewAddsNoAnimationWhenReduceMotionIsOn() throws {
-        let cell = XinghuoSnapshot.Cell(id: "volunteer-0-0", center: shenzhenBay, kind: .volunteer, count: 1)
-        let spark = try XCTUnwrap(XinghuoSnapshot.sparks(for: cell, origin: shenzhenBay).first).spark
-        let view = try XCTUnwrap(XinghuoSparkView(annotation: nil, reuseIdentifier: XinghuoSparkView.reuseID))
-        let epoch = CACurrentMediaTime()
-
-        view.configure(spark: spark, animates: true, epoch: epoch)
-        XCTAssertTrue(view.activeAnimationKeys.contains { $0.hasPrefix("twinkle") }, "动效开着却没有闪烁 —— 下面那条断言恒真")
-        XCTAssertTrue(view.activeAnimationKeys.contains("ignite"), "刚进页面的星该有点亮动画")
-
-        // 运行中打开「减弱动态效果」：同一个视图重新配置后一个动画都不能剩。
-        view.configure(spark: spark, animates: false, epoch: epoch)
-        XCTAssertEqual(view.activeAnimationKeys, [])
-    }
-
-    // MARK: - 演示足迹
-
-    func testDemoFootprintLoopStaysAroundTheViewer() {
-        let loop = XinghuoFootprints.demoLoop(around: shenzhenBay)
-        XCTAssertGreaterThanOrEqual(loop.count, 2)
-        let origin = CLLocation(latitude: shenzhenBay.latitude, longitude: shenzhenBay.longitude)
-        for point in loop {
-            let distance = CLLocation(latitude: point.latitude, longitude: point.longitude).distance(from: origin)
-            XCTAssertLessThan(distance, 1_500, "演示足迹离「你」\(Int(distance)) 米，屏幕上看不到")
+    /// 不带坐标时 `city` 是 null：本市那档说清楚为什么看不到，而不是空着。
+    /// 带了坐标仍是 null = 后端暂时归不到城市（高德失败等），不是没有人：不能说「还没有陪跑员」「还没有点亮」。
+    func testCitySummaryExplainsAMissingCity() {
+        let snapshot = XinghuoSnapshot.sample(.medium, around: nil)
+        XCTAssertEqual(
+            XinghuoCopy.citySummary(snapshot, metric: .volunteers, mine: nil, hasLocation: false),
+            "还不知道你在哪座城市。打开定位后，才能看到本市各区的人数。全国不需要定位。"
+        )
+        let located = XinghuoCopy.citySummary(snapshot, metric: .volunteers, mine: nil, hasLocation: true)
+        XCTAssertEqual(located, "暂时查不到你在哪座城市。过一会儿再来看看。全国的人数照常能看。")
+        let card = XinghuoCopy.cityCard(snapshot, metric: .volunteers, mine: nil, selected: nil, districtCount: nil, hasLocation: true)
+        XCTAssertEqual(card.headline, "暂时查不到你在哪座城市")
+        XCTAssertNil(card.ranking, "查不到城市时没有排行")
+        for text in [located, card.spokenLabel] {
+            XCTAssertFalse(text.contains("还没有陪跑员"), "查不到城市不等于没有人：\(text)")
+            XCTAssertFalse(text.contains("还没有点亮"), "查不到城市不等于没点亮：\(text)")
         }
     }
 
-    // MARK: - 我的足迹
-
-    func testFootprintsKeepOnlyTodaysCompletedOrders() {
-        let now = Date()
-        let formatter = DateFormatter.aidRunBackendLocalDateTime
-        let today = formatter.string(from: now)
-        let yesterday = formatter.string(from: now.addingTimeInterval(-86_400))
-        let orders = [
-            makeOrder(id: 1, status: .completed, plannedStart: today),
-            makeOrder(id: 2, status: .completed, plannedStart: yesterday),
-            makeOrder(id: 3, status: .inProgress, plannedStart: today),
-            makeOrder(id: 4, status: .completed, plannedStart: nil),
-        ]
-        XCTAssertEqual(XinghuoFootprints.todaysCompletedOrderIDs(in: orders, now: now), [1])
+    /// 后端把本市不到 3 位实名跑者压成 0（backend#378 口径）：0 可能是「有一两位」，所以不说「还没有跑者」，也不出「本市跑者 0」那一格。
+    func testZeroRunnersInACityAreNotCalledNone() throws {
+        let base = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        let city = try XCTUnwrap(base.city)
+        let snapshot = XinghuoSnapshot(
+            generatedAt: nil, nearby: base.nearby, activity: base.activity,
+            city: .init(name: city.name, adcode: city.adcode, volunteers: 9, runners: 0, rankInNation: 6,
+                        districts: city.districts.map { .init(name: $0.name, adcode: $0.adcode, lat: $0.lat, lng: $0.lng,
+                                                              volunteers: $0.volunteers, runners: 0) }),
+            nation: base.nation
+        )
+        XCTAssertEqual(XinghuoCopy.citySummary(snapshot, metric: .volunteers, mine: nil, hasLocation: true)
+            .components(separatedBy: "。").first, "深圳一共 9 位陪跑员")
+        let nearby = XinghuoCopy.nearbyCard(snapshot, nearby: try XCTUnwrap(snapshot.nearby), role: .blind, origin: shenzhenBay)
+        XCTAssertEqual(nearby.tiles.map(\.label), ["本市陪跑员"])
+        let runners = XinghuoCopy.cityCard(snapshot, metric: .runners, mine: nanshan, selected: nil, districtCount: 9, hasLocation: true)
+        XCTAssertEqual(runners.eyebrow, "深圳 · 本市", "不能说「9 个区里 0 个有跑者」")
+        XCTAssertEqual(runners.headline, "深圳的跑者人数暂不显示")
+        XCTAssertEqual(runners.detail, "你在南山区", "跑者是 0 时不说「这里还没有跑者」")
+        XCTAssertNil(runners.ranking)
     }
 
-    // MARK: - Helpers
+    /// 所在城市没有人时后端给的是人数为 0 的城市（不是 null）：这时才说「某某还没有陪跑员」。
+    func testCityWithNobodySaysNotYet() {
+        let snapshot = Self.emptySnapshot(withCity: true)
+        XCTAssertEqual(XinghuoCopy.citySummary(snapshot, metric: .volunteers, mine: nil, hasLocation: true), "深圳还没有陪跑员。")
+        let card = XinghuoCopy.cityCard(snapshot, metric: .volunteers, mine: nil, selected: nil, districtCount: nil, hasLocation: true)
+        XCTAssertNil(card.number)
+        XCTAssertEqual(card.headline, "深圳还没有陪跑员")
+    }
 
-    private func makeSnapshot(volunteers: Int, runners: Int, pairs: Int = 3, todayRuns: Int = 5) -> XinghuoSnapshot {
+    // MARK: - 本市 / 全国的卡片（设计稿 v3）
+
+    /// 本市卡片：一句结论 + 前 4 个区；区数来自区界。数字对照设计稿 v3 正常数据那一屏。
+    func testCityCardMatchesTheV3Design() throws {
+        let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        let card = XinghuoCopy.cityCard(snapshot, metric: .volunteers, mine: nanshan, selected: nil, districtCount: 9, hasLocation: true)
+        XCTAssertEqual(card.eyebrow, "深圳 · 9 个区里 9 个有陪跑员")
+        XCTAssertEqual(card.headline, "南山区陪跑员最多，22 位")
+        XCTAssertEqual(card.detail, "你在南山区，这里有 22 位陪跑员")
+        XCTAssertEqual(card.footer, "此刻 3 对正在同行 · 今天 9 对跑完")
+        let ranking = try XCTUnwrap(card.ranking)
+        XCTAssertEqual(ranking.rows.map(\.area.name), ["南山区", "福田区", "宝安区", "龙华区"])
+        XCTAssertEqual(ranking.rows.map { $0.area.count(.volunteers) }, [22, 16, 12, 10])
+        XCTAssertEqual(ranking.maxCount, 22)
+        XCTAssertEqual(ranking.mine, "440305")
+    }
+
+    /// 全国卡片：已点亮几座城市、几个省份 + 前 5 个省；你所在的省在第一行。数字对照设计稿 v3。
+    func testNationCardMatchesTheV3Design() throws {
+        let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        let card = XinghuoCopy.nationCard(snapshot, metric: .volunteers, selected: nil)
+        XCTAssertEqual(card.eyebrow, "全国 · 广东排第 1，深圳在城市里排第 3")
+        XCTAssertEqual(card.headline, "已点亮 24 座城市 · 20 个省份")
+        XCTAssertEqual(card.footer, "全国 \(1204.formatted(.number)) 位陪跑员 · 318 位跑者")
+        let rows = try XCTUnwrap(card.ranking?.rows)
+        XCTAssertEqual(rows.map(\.area.name), ["广东", "北京", "上海", "江苏", "四川"])
+        XCTAssertEqual(rows.map(\.rank), [1, 2, 2, 4, 5], "北京上海并列第 2")
+        XCTAssertEqual(card.ranking?.mine, "44")
+    }
+
+    /// 「全部 N 个区 ›」：完整排行比卡片上列的多才出；展开后是全部有人的区 / 省，按名次排，「你」那一行在里面。
+    func testShowAllListsTheWholeRankingOnlyWhenThereIsMore() throws {
+        let medium = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        let city = try XCTUnwrap(XinghuoCopy.cityCard(medium, metric: .volunteers, mine: nanshan, selected: nil,
+                                                      districtCount: 9, hasLocation: true).ranking)
+        XCTAssertEqual(city.showAllTitle, "全部 9 个区")
+        XCTAssertEqual(city.all.count, 9, "展开后列出全部 9 个有人的区，不只是前 4 个")
+        XCTAssertEqual(city.all.map(\.rank), city.all.map(\.rank).sorted(), "按名次排")
+        XCTAssertTrue(city.all.contains { $0.area.adcode == city.mine }, "你那一行在完整排行里")
+        let nation = try XCTUnwrap(XinghuoCopy.nationCard(medium, metric: .volunteers, selected: nil).ranking)
+        XCTAssertEqual(nation.showAllTitle, "全部 20 个省份")
+        XCTAssertEqual(nation.all.count, 20)
+
+        // 人少时看跑者：全国只有北京、上海两个省级有跑者，卡片已经全列出来了，不出入口。
+        let sparse = XinghuoSnapshot.sample(.sparse, around: shenzhenBay)
+        let few = XinghuoCopy.nationCard(sparse, metric: .runners, selected: nil).ranking
+        XCTAssertNil(few?.showAllTitle, "只有 \(few?.all.count ?? 0) 行，不超过 5 行时不出「全部」")
+    }
+
+    func testNationSummarySaysLitCitiesProvincesAndRank() {
+        let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
+        XCTAssertEqual(XinghuoCopy.nationSummary(snapshot, metric: .volunteers),
+                       "全国一共 1204 位陪跑员、318 位跑者。已点亮 24 座城市、20 个省份。广东排第 1，深圳在城市里排第 3。")
+        XCTAssertEqual(
+            XinghuoCopy.nationSummary(XinghuoSnapshot.sample(.medium, around: nil), metric: .volunteers),
+            "全国一共 1204 位陪跑员、318 位跑者。已点亮 24 座城市、20 个省份。",
+            "不知道在哪座城市时不说排名"
+        )
+    }
+
+    /// 排行每一行读屏念一句：名次、名字、人数、另一种人、是不是你那里。另一种人为 0：陪跑员说「还没有」，跑者不提。
+    func testRankRowLabelsReadEachRowOnItsOwn() {
+        let row = XinghuoRankRow(rank: 1, area: XinghuoAreaTotal(adcode: "440305", name: "南山区", volunteers: 22, runners: 6))
+        XCTAssertEqual(XinghuoCopy.rowLabel(row, metric: .volunteers, isMine: true), "第 1 名，南山区，22 位陪跑员，跑者 6 位，你在这里")
+        let noRunners = XinghuoRankRow(rank: 2, area: XinghuoAreaTotal(adcode: "440308", name: "盐田区", volunteers: 2, runners: 0))
+        XCTAssertEqual(XinghuoCopy.rowLabel(noRunners, metric: .volunteers, isMine: false), "第 2 名，盐田区，2 位陪跑员",
+                       "跑者 0 可能是后端压掉的一两位，不提")
+        let noVolunteers = XinghuoRankRow(rank: 3, area: XinghuoAreaTotal(adcode: "440310", name: "坪山区", volunteers: 0, runners: 4))
+        XCTAssertEqual(XinghuoCopy.rowLabel(noVolunteers, metric: .runners, isMine: false), "第 3 名，坪山区，4 位跑者，还没有陪跑员")
+    }
+
+    private var nanshan: XinghuoPlace { XinghuoPlace(adcode: "440305", name: "南山区") }
+
+    // MARK: - 方向
+
+    func testDensestDirectionUsesTheDeepestVolunteerArea() {
+        func area(east: Double, north: Double, kind: XinghuoSnapshot.Kind = .volunteer, level: Int) -> XinghuoSnapshot.Area {
+            let lat = shenzhenBay.latitude + north / XinghuoCopy.metersPerDegreeLatitude
+            let lng = shenzhenBay.longitude + east / (XinghuoCopy.metersPerDegreeLatitude * cos(shenzhenBay.latitude * .pi / 180))
+            return XinghuoSnapshot.Area(lat: lat, lng: lng, kind: kind, level: level)
+        }
+        // 最深的跑者片区在正北，最深的陪跑员片区在正东 —— 说的是陪跑员。
+        let areas = [area(east: 0, north: 2000, kind: .runner, level: 3), area(east: 2000, north: 0, level: 3),
+                     area(east: -2000, north: 0, level: 1)]
+        XCTAssertEqual(XinghuoCopy.densestDirection(areas, from: shenzhenBay), "在你正东方向")
+        XCTAssertEqual(XinghuoCopy.densestDirection([area(east: 100, north: 100, level: 2)], from: shenzhenBay), "就在你身边")
+        XCTAssertNil(XinghuoCopy.densestDirection([area(east: 0, north: 2000, kind: .runner, level: 3)], from: shenzhenBay))
+    }
+
+    /// 后端格子约 1 公里：站在最密那一格里的人离格子中心最远约 707 米（半个对角线）。
+    /// 500 米：旧的 300 米阈值会说「在你正东方向」，其实人就在那一格里。800 米已经出了半个对角线，照说方向。
+    func testDensestAreaWithinHalfAGridDiagonalIsBesideYou() {
+        func east(_ meters: Double) -> [XinghuoSnapshot.Area] {
+            let lng = shenzhenBay.longitude + meters / (XinghuoCopy.metersPerDegreeLatitude * cos(shenzhenBay.latitude * .pi / 180))
+            return [XinghuoSnapshot.Area(lat: shenzhenBay.latitude, lng: lng, kind: .volunteer, level: 3)]
+        }
+        XCTAssertEqual(XinghuoCopy.nearbyMeters, 707, accuracy: 1)
+        XCTAssertEqual(XinghuoCopy.densestDirection(east(500), from: shenzhenBay), "就在你身边")
+        XCTAssertEqual(XinghuoCopy.densestDirection(east(800), from: shenzhenBay), "在你正东方向")
+    }
+
+    // MARK: - 工具
+
+    private static func emptySnapshot(withCity: Bool) -> XinghuoSnapshot {
         XinghuoSnapshot(
-            regionName: "本市",
-            volunteersOnline: volunteers,
-            runnersWaiting: runners,
-            pairsRunning: pairs,
-            todayRuns: todayRuns,
-            todayKm: 12.5,
-            cells: []
-        )
-    }
-
-    private func makeOrder(id: Int64, status: RunOrderStatus, plannedStart: String?) -> OrderDetailResponse {
-        OrderDetailResponse(
-            orderId: id,
-            status: status,
-            startAddress: nil,
-            startLatitude: nil,
-            startLongitude: nil,
-            endAddress: nil,
-            endLatitude: nil,
-            endLongitude: nil,
-            plannedStart: plannedStart,
-            plannedEnd: nil,
-            blindName: nil,
-            blindPhone: nil,
-            volunteerPhone: nil,
-            acceptedAt: nil,
-            createdAt: nil,
-            expectedDurationMinutes: nil,
-            pacePreference: nil,
-            routePreference: nil,
-            routeNotes: nil,
-            hasGuideDogThisRun: nil,
-            specialNotes: nil,
-            visionLevel: nil,
-            tetherPreference: nil,
-            chatPreference: nil
+            generatedAt: nil,
+            nearby: .init(radiusKm: 10, volunteers: 0, runners: 0, areas: []),
+            activity: .init(pairsRunning: 0, completedToday: 0, kmToday: 0),
+            city: withCity ? .init(name: "深圳", adcode: "440300", volunteers: 0, runners: 0, rankInNation: nil, districts: []) : nil,
+            nation: .init(volunteers: 0, runners: 0, citiesLit: 0, cities: [])
         )
     }
 }
