@@ -630,10 +630,8 @@ struct BlindRunnerHomeView: View {
                 await viewModel.loadActiveOrder(announcesStatus: !showsFirstRunHelp)
             }
             // 从预约页回来时可能多了新收藏。「添加常用地点」页选完已当场设为默认（#807），这里只重新读盘。
-            .onChange(of: path.isEmpty) { isEmpty in
-                guard isEmpty else { return }
-                favoritePlaces.reload()
-            }
+            .onChange(of: path.isEmpty) { isEmpty in if isEmpty { favoritePlaces.reload() } }
+            .task { await favoritePlaces.refresh(connectingTo: appState) } // #648 以云端为准，每次回本页拉一次
             // 订单走完回到首页时要刷新本月次数，所以跟着订单号走。`.task` 切回本 tab 也会重跑，
             // 这里没有播报，重跑只是多拿一次最新数据。有订单时这些数据不显示，不用请求。
             // 回前台重拉（#1011）：后台时错过的状态变化要补上，有变化才念。

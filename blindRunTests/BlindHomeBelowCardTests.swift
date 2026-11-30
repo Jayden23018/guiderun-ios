@@ -56,11 +56,11 @@ final class BlindHomeBelowCardTests: XCTestCase {
         XCTAssertTrue(VoiceOrderWizard.unresolvedStartNotice(hasFallback: true).contains("当前位置"))
     }
 
-    func testNewestFavoriteBecomesDefaultOnlyWhenOneWasAdded() throws {
+    func testNewestFavoriteBecomesDefaultOnlyWhenOneWasAdded() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = FavoritePlaceStore(directory: directory)
-        store.add(place)
+        _ = await store.add(place)
 
         store.adoptNewestPlace(ifCountExceeds: 1)
         XCTAssertNil(store.defaultPlace)
@@ -91,25 +91,25 @@ final class BlindHomeBelowCardTests: XCTestCase {
         XCTAssertEqual(summary?.period, "11月已跑")
     }
 
-    func testDefaultPlaceSurvivesReloadAndFallsBackWhenRemoved() throws {
+    func testDefaultPlaceSurvivesReloadAndFallsBackWhenRemoved() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = FavoritePlaceStore(directory: directory)
-        store.add(place)
+        _ = await store.add(place)
         let saved = try XCTUnwrap(store.places.first)
 
         store.setDefaultPlace(saved)
         XCTAssertEqual(FavoritePlaceStore(directory: directory).defaultPlace?.title, "家附近操场")
 
-        store.remove(id: saved.id)
+        _ = await store.remove(id: saved.id)
         XCTAssertNil(store.defaultPlace)
     }
 
-    func testClearingPlacesAlsoClearsDefaultPlace() throws {
+    func testClearingPlacesAlsoClearsDefaultPlace() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = FavoritePlaceStore(directory: directory)
-        store.add(place)
+        _ = await store.add(place)
         store.setDefaultPlace(try XCTUnwrap(store.places.first))
 
         FavoritePlaceStore.clearPersistedPlaces(directory: directory, defaults: UserDefaults(suiteName: UUID().uuidString)!)

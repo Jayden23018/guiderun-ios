@@ -32,6 +32,8 @@ filter:
     - /api/auth/refresh
     - /api/auth/send-code
     - /api/auth/verify-code
+    - /api/blind/favorite-addresses
+    - /api/blind/favorite-addresses/{id}
     - /api/blind/favorite-volunteers
     - /api/blind/favorite-volunteers/{volunteerId}
     - /api/blind/partners/streaks

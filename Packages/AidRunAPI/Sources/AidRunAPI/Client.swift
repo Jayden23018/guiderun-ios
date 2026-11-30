@@ -432,6 +432,252 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// 我的常用地址（收藏地点），按创建时间倒序。**仅 BLIND**。
+    ///
+    /// 存在的理由不是「省事」而是「少错」：说地名是盲人下单流程里最容易出错的一步 （语音链路踩过真机事故，说一个地名被定位到外省）。收藏地址把「说一个可能被听错、 可能重名的地名」换成「从自己建好的短列表里挑一个」，这一步的错误率归零。
+    ///
+    /// - Remark: HTTP `GET /api/blind/favorite-addresses`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/get(list)`.
+    public func list(_ input: Operations.list.Input) async throws -> Operations.list.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.list.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/blind/favorite-addresses",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.list.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            [Components.Schemas.FavoriteAddressResponse].self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// 新增一个常用地址。**仅 BLIND**。 每人上限由 `app.favorite-address.max-per-user` 控制（生产默认 20）—— 上限存在的理由是这个列表要被读屏一条条念出来，无限长的收藏夹对盲人不是功能是负担。 到顶返 400 + `FAVORITE_ADDRESS_LIMIT_EXCEEDED`，客户端应据此念「先删一个」， 而不是笼统地念「保存失败」。
+    ///
+    /// - Remark: HTTP `POST /api/blind/favorite-addresses`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/post(create_1)`.
+    public func create_1(_ input: Operations.create_1.Input) async throws -> Operations.create_1.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.create_1.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/blind/favorite-addresses",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 201:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.create_1.Output.Created.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.FavoriteAddressResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .created(.init(body: body))
+                case 400:
+                    return .badRequest(.init())
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// **全量覆盖**，不是 PATCH —— 未传的字段会被清空（例如这次不传坐标，坐标就变成 null）。 与 `EmergencyContactRequest` 的 PATCH 语义**不同**，别照着那边写。 不是自己的地址返 **404 不是 403**：404/403 的差异本身就是一个「这个 id 存在吗」的探测接口。
+    ///
+    /// - Remark: HTTP `PUT /api/blind/favorite-addresses/{id}`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/put(update)`.
+    public func update(_ input: Operations.update.Input) async throws -> Operations.update.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.update.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/blind/favorite-addresses/{}",
+                    parameters: [
+                        input.path.id
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .put
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.update.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.FavoriteAddressResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 404:
+                    return .notFound(.init())
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// 删除一个常用地址。不是自己的返 404，理由同 PUT。
+    ///
+    /// - Remark: HTTP `DELETE /api/blind/favorite-addresses/{id}`.
+    /// - Remark: Generated from `#/paths//api/blind/favorite-addresses/{id}/delete(delete)`.
+    public func delete(_ input: Operations.delete.Input) async throws -> Operations.delete.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.delete.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/blind/favorite-addresses/{}",
+                    parameters: [
+                        input.path.id
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .delete
+                )
+                suppressMutabilityWarning(&request)
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                case 404:
+                    return .notFound(.init())
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
     /// 我的固定搭档，收藏时间倒序。**仅 BLIND**。
     ///
     /// 陪跑的核心成本是**磨合** —— 用什么牵引方式、你习惯别人怎么提醒路况、你的配速。 每单换人等于每单重新磨合。United In Stride 的运营结论是每位视障跑者需要 6~8 名固定陪跑员。

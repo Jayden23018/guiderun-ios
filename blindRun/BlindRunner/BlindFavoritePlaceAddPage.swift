@@ -225,20 +225,41 @@ struct BlindHomeStartPlaceRoute: View {
             onShowAllFavorites: { path.append(.favoritePlaceList) },
             onPickRecent: { place in
                 // 和「添加常用地点」页点最近一行同一个动作：收藏并设为默认（定稿 ①A 说明）。
-                if BlindFavoritePlaceAdoption.collectAndSetDefault(place, store: favoritePlaces, speech: speechService) {
-                    path.removeAll()
+                Task {
+                    if await BlindFavoritePlaceAdoption.collectAndSetDefault(place, store: favoritePlaces, speech: speechService) {
+                        path.removeAll()
+                    }
                 }
             }
         )
+        .favoritePlaceWriteFailureAlert(favoritePlaces)
     }
 }
 
 /// 「收藏这个地点并设为默认出发地点」。添加页的搜索结果 / 最近一行、默认出发地点页的最近一行共用。
 enum BlindFavoritePlaceAdoption {
-    /// - Returns: 收藏并设默认都成了吗。成了调用方回首页；没成已经朗读了原因，留在原页。
+    /// - Returns: 收藏并设默认都成了吗。成了调用方回首页；没成已经朗读了原因（写失败还弹了提示），留在原页。
+    ///
+    /// 收藏存在云端（#648）：先等请求回来再说「已收藏」。
     @MainActor
-    static func collectAndSetDefault(_ place: ResolvedPlace, store: FavoritePlaceStore, speech: SpeechService) -> Bool {
-        store.add(place)
+    static func collectAndSetDefault(_ place: ResolvedPlace, store: FavoritePlaceStore, speech: SpeechService) async -> Bool {
+        switch await store.add(place) {
+        case .added, .alreadySaved:
+            break
+        case .notCollectable:
+            break // 落到下面「没能收藏」那一句，同改动前
+        case .full:
+            reportWriteFailure(BlindStartPlaceCopy.full, store: store, speech: speech)
+            return false
+        case .busy:
+            speech.speak(BlindStartPlaceCopy.busy)
+            return false
+        case .abandoned:
+            return false // 已登出或换号，页面不在了
+        case .failed(let reason):
+            reportWriteFailure(BlindStartPlaceCopy.notSaved(place.title, reason: reason), store: store, speech: speech)
+            return false
+        }
         guard let stored = store.storedPlace(matching: place) else {
             speech.speakError("没能收藏\(place.title)，请换一个地点再试。")
             return false
@@ -250,6 +271,13 @@ enum BlindFavoritePlaceAdoption {
         }
         speech.speak("已收藏\(stored.title)，之后默认从这里出发。")
         return true
+    }
+
+    /// 写失败：念出来，同时交给页面弹提示（不开读屏的低视力用户屏幕上也要有东西变）。
+    @MainActor
+    static func reportWriteFailure(_ message: String, store: FavoritePlaceStore, speech: SpeechService) {
+        speech.speakError(message)
+        store.writeFailureMessage = message
     }
 }
 
@@ -269,6 +297,7 @@ struct BlindFavoritePlaceAddRoute: View {
             onUseCurrentLocation: useCurrentLocation,
             onPick: pick
         )
+        .favoritePlaceWriteFailureAlert(favoritePlaces)
     }
 
     private func useCurrentLocation() {
@@ -285,8 +314,10 @@ struct BlindFavoritePlaceAddRoute: View {
     }
 
     private func pick(_ place: ResolvedPlace) {
-        if BlindFavoritePlaceAdoption.collectAndSetDefault(place, store: favoritePlaces, speech: speechService) {
-            finish()
+        Task {
+            if await BlindFavoritePlaceAdoption.collectAndSetDefault(place, store: favoritePlaces, speech: speechService) {
+                finish()
+            }
         }
     }
 

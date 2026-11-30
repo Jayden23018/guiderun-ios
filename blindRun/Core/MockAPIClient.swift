@@ -96,6 +96,13 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     /// 后端默认 `app.favorite-volunteer.max-per-user=10`。
     static let mockFavoriteVolunteerLimit = 10
 
+    /// 盲人常用出发地点的云端那一份（`/api/blind/favorite-addresses`，#648）。新账号从空开始，
+    /// 本机已有的收藏由 App 首次拉取时迁移上来。最新的排在最前，同后端「按创建时间倒序」。
+    var favoriteAddresses: [FavoriteAddressResponse] = []
+    var nextFavoriteAddressId: Int64 = 700
+    /// 后端默认 `app.favorite-address.max-per-user=20`。
+    static let mockFavoriteAddressLimit = 20
+
     /// Mock 订单接单之后那位志愿者是谁 —— `OrderDetailResponse.volunteerId` / `volunteerName` 的取值。
     ///
     /// **刻意选一个初始未收藏、但在 `blindFavoriteSeeds` 里的 id**：订单详情页的
