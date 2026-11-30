@@ -17,7 +17,7 @@ Issue #857。方法照 `mattpocock-skills:improve-codebase-architecture` 1.3.2�
 | 2 | 远端数据「加载 / 失败 / 已加载」只留一种 module | 强 | 大（约 25 个 ViewModel） | 低 | 否 | 已合并：模块 `blindRun/Shared/RemoteContent.swift`，#863 → PR #867、#864 → PR #868、#866 → PR #869、#865 → PR #871（均 11-08）。用例已写，未执行。`CompletedTrackSummaryView` 属订单页红线，没迁 |
 | 3 | 两端跑后记录页共用页面骨架（第 2 轮 D9） | 值得探 | 中 | 低 | 否 | 已合并：#879 → PR #880（11-08），三态部分早先由 PR #867 做掉。新用例 3 条，已写，未执行；画面不变只读代码确认，没有装机截图对比 |
 | 4 | 401 处理收进 APIClient 的 seam | 值得探 | 中（65 处 / 41 文件） | 中（认证） | 否，要过 security-reviewer | 已合并：OpenSpec 变更 `centralize-session-expiry-handling`（PR #874），第 1 批 #872 → PR #876（security-reviewer 无 CRITICAL / HIGH），第 2 批 #873 → PR #877（均 11-08）。用例已写，未执行；真机跑（tasks 3.1）与归档（3.2）未做 |
-| 5 | 订单实时跟踪：两端订单页订阅、对方位置过期、轮询合成一个 module | 强 | 大 | 高 | **是，只报告** | 方案待批：OpenSpec 变更 `unify-order-live-tracking`，#881 → 草稿 PR #884（11-08）。批准前不改 Swift 文件 |
+| 5 | 订单实时跟踪：两端订单页订阅、对方位置过期、轮询合成一个 module | 强 | 大 | 高 | **是，只报告** | 已合并：OpenSpec 变更 `unify-order-live-tracking`，方案 #881 → PR #884；第 1 批 #886 → PR #891、第 2 批 #887 → PR #893、第 3 批 #888 → PR #892（均 11-08）；第 4 批守卫与收尾 #889。用例已写，真机未执行（任务 5.1 待负责人） |
 | 6 | ViewModel 构造时注入窄依赖，不再 `configure(with: AppState)` + weak | 有条件推广：新写或重写的页面用，旧页面顺手迁 | 大（剩 23 个 view model） | 中 | 否 | 试点已合并：`RunRecordViewModel`，#894 → PR #897（11-08）。用例已写，未执行；推广待负责人定 |
 | 7 | Mock 后端里复制的业务规则拆开、与后端对照 | 设想 | 中 | 低 | 部分（通话磨合） | 待选 |
 
