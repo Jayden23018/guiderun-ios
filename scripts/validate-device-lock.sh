@@ -2,7 +2,7 @@
 set -uo pipefail
 
 # device-test.sh 在 xcodebuild 之前那几道闸的自测：设备锁（1–3）、工作区完整性（4–5）、Xcode 图形界面占用（6–7）、
-# 个人前缀用独立 DerivedData（8–10，#452）、一次跑多少条（11–12，#616）。
+# 跑测永远用独立 DerivedData（8–10，#452）、一次跑多少条（11–12，#616）、空 pid 的锁不立刻回收（13–14，#794）。
 #
 # 锁存在的理由见 device-test.sh 的「0. 设备互斥」注释：并发跑同一台真机会互相把
 # runner 装掉，两边都报 `Test crashed with signal kill`，与真回归无法区分。
@@ -176,19 +176,24 @@ esac
 # （`Failed to create directory on device … runtime profiles`）。第 8 条对照「不设 / 设了」两种，
 # 第 9 条对照同一前缀下两个工作区 —— 按工作区分才不会让两个 worktree 互相覆盖编译产物。
 # 都走 AIDRUN_LOCK_SELFTEST：拿到锁就报出路径并退出，不跑 xcodebuild。
-echo "[validate-device-lock] 8/9 设了 AIDRUN_BUNDLE_ID_PREFIX 才换成独立的 DerivedData"
+echo "[validate-device-lock] 8/9 跑测永远用独立的 DerivedData，设没设前缀各一份（#452）"
 dd_of() { printf '%s\n' "$1" | sed -n 's/^\[device-test\] derivedDataPath=//p'; }
 # `env -u`：开发者 shell 里 export 过个人前缀时，「不设前缀」这一问不能被它污染。
 DEFAULT_DD="$(dd_of "$(env -u AIDRUN_BUNDLE_ID_PREFIX -u AIDRUN_DERIVED_DATA_PATH -u DERIVED_DATA AIDRUN_DEVICE_ID="$FAKE_ID" AIDRUN_LOCK_SELFTEST=0 bash "$SCRIPT" 2>&1)")"
 PREFIX_DD="$(dd_of "$(AIDRUN_DEVICE_ID="$FAKE_ID" AIDRUN_BUNDLE_ID_PREFIX=com.example.aidrun AIDRUN_LOCK_SELFTEST=0 bash "$SCRIPT" 2>&1)")"
 case "$DEFAULT_DD" in
-  "（默认）") ok "不设前缀时不改 DerivedData（与编译门禁同一份，bundle id 两边一致）" ;;
-  *) bad "不设前缀时期望用默认目录，实际：'$DEFAULT_DD'" ;;
+  */DerivedData/aidrun-device-_default-*) ok "不设前缀也用独立目录：$DEFAULT_DD（不与编译门禁的默认目录共用）" ;;
+  *) bad "不设前缀时期望也用独立 DerivedData，实际：'$DEFAULT_DD'" ;;
 esac
 case "$PREFIX_DD" in
   */DerivedData/aidrun-device-com.example.aidrun-*) ok "设了前缀改用独立目录：$PREFIX_DD" ;;
   *) bad "设了前缀却没换成独立的 DerivedData，实际：'$PREFIX_DD'" ;;
 esac
+if [ -n "$DEFAULT_DD" ] && [ "$DEFAULT_DD" != "$PREFIX_DD" ]; then
+  ok "带前缀与不带前缀各一份 —— 「先带、再不带」不会互相改写 runner"
+else
+  bad "带前缀与不带前缀算出同一份目录：'$DEFAULT_DD' / '$PREFIX_DD'"
+fi
 
 echo "[validate-device-lock] 9/9 同一前缀在两个工作区各用各的"
 OTHER_DD="$(dd_of "$(cd "$SANDBOX" && AIDRUN_DEVICE_ID="$FAKE_ID" AIDRUN_BUNDLE_ID_PREFIX=com.example.aidrun AIDRUN_LOCK_SELFTEST=0 bash "$SCRIPT_ABS" 2>&1)")"
@@ -224,6 +229,33 @@ case "$TWELFTH" in
   *'超过上限'*) bad "设了 AIDRUN_ALLOW_WIDE_RUN=1 仍被拦下" ;;
   *) ok "放行后往下走（假设备会在后面的闸停下，不碰真机）" ;;
 esac
+
+# ---- 13–14：空 pid 的锁（device-test.sh 第 0 节 + scripts/lib/dir-lock.sh，#794）----
+# mkdir 成功到写入 pid 之间有个窗口，窗口里读到空 pid。立刻回收会把别人刚拿到的锁删掉。
+# 13 造「刚建、还没写 pid」的锁，期望被拒且锁目录原样还在；14 把它的修改时间拨到很久以前
+# （持有者在窗口里被 kill -9），期望被回收。两条对照才证明 13 拦的是「新」而不是「空」。
+echo "[validate-device-lock] 13 刚建出、还没写 pid 的锁不被回收"
+rm -rf "$LOCK"
+mkdir -p "$LOCK"
+THIRTEENTH="$(AIDRUN_DEVICE_ID="$FAKE_ID" AIDRUN_LOCK_SELFTEST=0 bash "$SCRIPT" 2>&1)"
+THIRTEENTH_STATUS=$?
+if [ "$THIRTEENTH_STATUS" -eq 0 ]; then
+  bad "空 pid 的新锁被当死锁回收了（退出码 0），输出：$THIRTEENTH"
+elif [ -d "$LOCK" ]; then
+  ok "空 pid 新锁被拒（退出码 $THIRTEENTH_STATUS），锁目录原样保留"
+else
+  bad "被拒了但锁目录被删掉了，别人刚拿到的锁没了"
+fi
+
+echo "[validate-device-lock] 14 空 pid 且很久没变的锁会被回收"
+touch -t 202001010000 "$LOCK"
+FOURTEENTH="$(AIDRUN_DEVICE_ID="$FAKE_ID" AIDRUN_LOCK_SELFTEST=0 bash "$SCRIPT" 2>&1)"
+FOURTEENTH_STATUS=$?
+if [ "$FOURTEENTH_STATUS" -eq 0 ]; then
+  ok "空 pid 旧锁被回收 —— 证明第 13 条拦的是「新」"
+else
+  bad "空 pid 旧锁没被回收，退出码 ${FOURTEENTH_STATUS}，输出：$FOURTEENTH"
+fi
 
 echo
 printf '[validate-device-lock] 通过 %s 条，失败 %s 条\n' "$PASS" "$FAIL"

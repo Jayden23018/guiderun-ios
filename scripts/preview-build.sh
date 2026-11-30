@@ -66,26 +66,21 @@ done
 LOCKS_HELD=()
 release_locks() { local d; for d in ${LOCKS_HELD[@]+"${LOCKS_HELD[@]}"}; do rm -rf "$d"; done; }
 trap release_locks EXIT
-STALE_EMPTY_LOCK_SECONDS=30
+# 判定（含「空 pid 超过 30 秒没变才回收」）在 scripts/lib/dir-lock.sh，与 device-test.sh 共用（#794）。
+# shellcheck source=lib/dir-lock.sh
+. "$SCRIPT_DIR/lib/dir-lock.sh"
 acquire_lock() {   # $1 锁目录  $2 给人看的名字
-  local dir="$1" what="$2" waited=0 owner age
-  while ! mkdir "$dir" 2>/dev/null; do
-    [ -w "$(dirname "$dir")" ] || die "建不了锁目录 ${dir}（所在目录不可写）"
-    if [ ! -d "$dir" ]; then continue; fi        # 刚被释放：马上再抢
-    owner="$(cat "$dir/pid" 2>/dev/null || true)"
-    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
-      rm -rf "$dir"; continue                     # 持有者已不在：回收死锁
-    fi
-    if [ -z "$owner" ]; then
-      # 对方刚 mkdir、还没写 pid。空 pid 放久了才当死锁，免得把别人刚拿到的锁删掉。
-      age=$(( $(date +%s) - $(stat -f %m "$dir" 2>/dev/null || date +%s) ))
-      if [ "$age" -gt "$STALE_EMPTY_LOCK_SECONDS" ]; then rm -rf "$dir"; continue; fi
-    fi
-    [ "$waited" = 0 ] && say "${what}正被占用（pid ${owner:-刚建}），排队等…"
+  local dir="$1" what="$2" waited=0 rc
+  while :; do
+    rc=0; dir_lock_try "$dir" || rc=$?
+    case "$rc" in
+      0) break ;;
+      2) die "建不了锁目录 ${dir}（所在目录不可写）" ;;
+    esac
+    [ "$waited" = 0 ] && say "${what}正被占用（pid ${DIR_LOCK_OWNER:-刚建}），排队等…"
     [ "$waited" -ge "$LOCK_WAIT" ] && die "等${what}超过 ${LOCK_WAIT}s，放弃。"
     sleep 5; waited=$((waited + 5))
   done
-  printf '%s\n' "$$" >"$dir/pid"
   LOCKS_HELD+=("$dir")
 }
 acquire_lock "${TMPDIR:-/tmp}/aidrun-preview-build.lock" "预览工作区"
