@@ -266,10 +266,11 @@ extension XinghuoScene {
                              at: CGPoint(x: point.x + 9, y: point.y + 10), anchor: .leading, in: context)
             }
         }
-        drawLegend(tones: tones, empty: empty, in: context)
+        drawLegend(tones: tones, empty: empty, backdrop: writesCounts, in: context)
     }
 
     /// 区名（和人数）、省名。摆放规则在 `XinghuoLabelLayout.place`（纯计算，单测覆盖）。
+    /// 只有本市（`writesCounts`）把字限在可见区域里：本市刚打开就放大到你所在的区，邻区会伸到标题底下；全国照旧。
     private func drawRegionLabels(_ regions: [Region], writesCounts: Bool, avoiding avoid: CGRect?, in context: GraphicsContext) {
         let ink = Self.color(pick(AppColors.Xinghuo.regionLabelTone))
         let faint = Self.color(pick(AppColors.Xinghuo.emptyLabelTone))
@@ -290,7 +291,7 @@ extension XinghuoScene {
             )
         }
         let byCode = Dictionary(regions.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
-        for placed in XinghuoLabelLayout.place(items, avoiding: avoid, within: mapRect) {
+        for placed in XinghuoLabelLayout.place(items, avoiding: avoid, within: writesCounts ? mapRect : nil) {
             guard let region = byCode[placed.code] else { continue }
             if let namePoint = placed.namePoint {
                 drawHaloText(name(region), color: region.tier == 0 ? faint : ink, at: namePoint, anchor: .center, in: context)
@@ -302,8 +303,8 @@ extension XinghuoScene {
     }
 
     /// 图例：「少 ■■■■ 多 · 颜色越深陪跑员越多」，放在地图块左下角下面。
-    /// 垫一块页面底色：你所在的区放在正中时，邻区的色块会铺到图例这一行，不垫读不出。
-    private func drawLegend(tones: [AppColors.Tone], empty: Color, in context: GraphicsContext) {
+    /// 本市垫一块页面底色（`backdrop`）：你所在的区放在正中时，邻区的色块会铺到图例这一行，不垫读不出。全国照旧不垫。
+    private func drawLegend(tones: [AppColors.Tone], empty: Color, backdrop showsBackdrop: Bool, in context: GraphicsContext) {
         let ink = Self.color(pick(AppColors.Flow.secondaryTextTone))
         let y = mapRect.maxY + 14
         let less = context.resolve(Text("少").font(.caption).foregroundColor(ink))
@@ -314,8 +315,10 @@ extension XinghuoScene {
         let swatches = CGFloat(tones.count) * 16
         let width = lessWidth + 4 + swatches + 2 + moreSize.width
         let backdrop = CGRect(x: mapRect.minX - 4, y: y - moreSize.height / 2 - 4, width: width + 16, height: moreSize.height + 8)
-        context.fill(Path(roundedRect: backdrop, cornerRadius: backdrop.height / 2),
-                     with: .color(Self.color(pick(AppColors.Flow.pageTone)).opacity(0.92)))
+        if showsBackdrop {
+            context.fill(Path(roundedRect: backdrop, cornerRadius: backdrop.height / 2),
+                         with: .color(Self.color(pick(AppColors.Flow.pageTone)).opacity(0.92)))
+        }
         var x = mapRect.minX + 4
         context.draw(less, at: CGPoint(x: x, y: y), anchor: .leading)
         x += lessWidth + 4

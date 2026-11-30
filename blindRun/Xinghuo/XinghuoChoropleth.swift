@@ -85,10 +85,13 @@ struct XinghuoBoundary: Codable, Equatable, Sendable {
     }
 
     /// 你站的那一块（环）；你不在这个区里、或不知道你在哪时是最大的那一块。
+    /// 每个区、每个省每次重画都会走到这里，所以只有你真在这个区里时才逐块找，其余只取一次最大值。
     private func block(containing coordinate: CLLocationCoordinate2D?) -> [Double]? {
+        let largest = rings.max(by: { abs(Self.area($0)) < abs(Self.area($1)) })
+        guard let coordinate, contains(coordinate) else { return largest }
         // 面积从大到小找：洞（环套环）比外面那一圈小，先碰到的是外圈。
         let ordered = rings.sorted { abs(Self.area($0)) > abs(Self.area($1)) }
-        return coordinate.flatMap { point in ordered.first { single($0).contains(point) } } ?? ordered.first
+        return ordered.first { single($0).contains(coordinate) } ?? largest
     }
 
     private func single(_ ring: [Double]) -> XinghuoBoundary {
