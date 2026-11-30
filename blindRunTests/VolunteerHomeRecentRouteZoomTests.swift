@@ -26,8 +26,8 @@ final class VolunteerHomeRecentRouteZoomTests: XCTestCase {
     /// 而且必须低于默认的 15 级 —— 默认值放不下，正是这条用例要守的缺陷。
     @MainActor
     func testTallRouteIsLimitedByTheMapHeight() {
-        let zoom = VolunteerProfileFirstScreen.fittingZoomLevel(
-            route(northSouthMetres: 600, eastWestMetres: 400), in: mapSize, padding: padding
+        let zoom = RouteMapFraming.zoomLevel(
+            fitting: route(northSouthMetres: 600, eastWestMetres: 400), in: mapSize, padding: padding
         )
         let usableHeight = Double(mapSize.height - 2 * padding)
         XCTAssertGreaterThanOrEqual(metresPerPoint(atZoom: zoom) * usableHeight, 600 * 0.999, "算出的级别下路线放不进地图高度")
@@ -38,8 +38,8 @@ final class VolunteerHomeRecentRouteZoomTests: XCTestCase {
     /// 东西 3 公里、南北 100 米：换成宽度卡住。
     @MainActor
     func testWideRouteIsLimitedByTheMapWidth() {
-        let zoom = VolunteerProfileFirstScreen.fittingZoomLevel(
-            route(northSouthMetres: 100, eastWestMetres: 3_000), in: mapSize, padding: padding
+        let zoom = RouteMapFraming.zoomLevel(
+            fitting: route(northSouthMetres: 100, eastWestMetres: 3_000), in: mapSize, padding: padding
         )
         let usableWidth = Double(mapSize.width - 2 * padding)
         XCTAssertGreaterThanOrEqual(metresPerPoint(atZoom: zoom) * usableWidth, 3_000 * 0.999)
@@ -62,16 +62,16 @@ final class VolunteerHomeRecentRouteZoomTests: XCTestCase {
         XCTAssertEqual(map.annotations.map(\.kind), [.routeStart, .routeEnd])
         XCTAssertEqual(map.annotations.first?.coordinate.latitude, coordinates.first?.latitude)
         XCTAssertEqual(map.annotations.last?.coordinate.latitude, coordinates.last?.latitude)
-        XCTAssertEqual(map.zoomLevel, VolunteerProfileFirstScreen.fittingZoomLevel(coordinates, in: mapSize, padding: padding))
+        XCTAssertEqual(map.zoomLevel, RouteMapFraming.zoomLevel(fitting: coordinates, in: mapSize, padding: padding))
     }
 
     /// 很短的路线不无限放大，停在 18 级；没有点时同样给 18 级，不崩。
     @MainActor
     func testTinyOrEmptyRouteStopsAtTheMaximumZoom() {
-        let tiny = VolunteerProfileFirstScreen.fittingZoomLevel(
-            route(northSouthMetres: 2, eastWestMetres: 2), in: mapSize, padding: padding
+        let tiny = RouteMapFraming.zoomLevel(
+            fitting: route(northSouthMetres: 2, eastWestMetres: 2), in: mapSize, padding: padding
         )
         XCTAssertEqual(tiny, 18)
-        XCTAssertEqual(VolunteerProfileFirstScreen.fittingZoomLevel([], in: mapSize, padding: padding), 18)
+        XCTAssertEqual(RouteMapFraming.zoomLevel(fitting: [], in: mapSize, padding: padding), 18)
     }
 }

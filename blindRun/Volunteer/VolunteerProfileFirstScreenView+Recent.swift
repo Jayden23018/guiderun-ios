@@ -98,7 +98,7 @@ extension VolunteerProfileFirstScreen {
     /// 地图是装饰：不可拖动（点卡片照常进跑后详情）、对读屏隐藏（同样的信息在卡片的读屏标签里）。
     /// 写法同 `CompletedTrackSummaryView`：主路线 + 起点 / 终点标注。
     ///
-    /// 🔴 **缩放级别在这里按路线范围与地图实际宽高算好再传进去**，不靠 `AMapContainer` 的主路线取景：
+    /// 🔴 **缩放级别在这里按路线范围与地图实际宽高算好再传进去**（`RouteMapFraming`），不靠 `AMapContainer` 的主路线取景：
     /// 2026-11-04 真机，这张 140pt 高的扁图上取景没有生效，停在默认 15 级，一圈 1 公里的路线下半截出框。
     /// 地图宽度要等排版才知道，所以包一层 `GeometryReader`，拿到宽度再建地图。
     ///
@@ -125,7 +125,7 @@ extension VolunteerProfileFirstScreen {
     /// 地图本身。抽成静态函数是为了单测能直接读这些参数（装饰、不跟随定位、主路线、起终点）——
     /// UI 测试构建默认关地图，截图用例又不断言，参数被改了不会有别的信号。
     static func recentRouteMap(_ coordinates: [CLLocationCoordinate2D], size: CGSize) -> MapViewWrapper {
-        let mapCenter = center(of: coordinates)
+        let mapCenter = RouteMapFraming.center(of: coordinates)
         let first = coordinates.first ?? mapCenter
         let last = coordinates.last ?? mapCenter
         return MapViewWrapper(
@@ -144,7 +144,7 @@ extension VolunteerProfileFirstScreen {
                 )
             ],
             polylines: [MapPolylineItem(id: "recent-route", coordinates: coordinates, isPrimary: true)],
-            zoomLevel: fittingZoomLevel(coordinates, in: size, padding: routeMapPadding),
+            zoomLevel: RouteMapFraming.zoomLevel(fitting: coordinates, in: size, padding: routeMapPadding),
             tracksUserLocation: false,
             animatesCenterChanges: false,
             fitEdgePadding: UIEdgeInsets(
@@ -159,41 +159,6 @@ extension VolunteerProfileFirstScreen {
     private static var routeMapHeight: CGFloat { 140 }
     /// 路线与地图边缘至少留的距离。起点 / 终点标注的图钉有 20pt 左右高，留得比它多一点。
     static var routeMapPadding: CGFloat { 24 }
-
-    /// 让整条路线落在 `size` 减去四边 `padding` 的框里的最大缩放级别。
-    ///
-    /// 高德与常见网络地图同一套墨卡托分级：z 级下每个点代表 `156543.03 × cos(纬度) / 2^z` 米。
-    /// 南北、东西分别算出放得下的级别取较小的那个；结果夹在 3–18 级（18 级已经看得到楼栋）。
-    static func fittingZoomLevel(_ coordinates: [CLLocationCoordinate2D], in size: CGSize, padding: CGFloat) -> CGFloat {
-        let lats = coordinates.map(\.latitude)
-        let lngs = coordinates.map(\.longitude)
-        guard let minLat = lats.min(), let maxLat = lats.max(), let minLng = lngs.min(), let maxLng = lngs.max() else {
-            return maximumRouteZoom
-        }
-        let metresPerDegree = 111_320.0
-        let cosLat = cos((minLat + maxLat) / 2 * .pi / 180)
-        let spanNorthSouth = (maxLat - minLat) * metresPerDegree
-        let spanEastWest = (maxLng - minLng) * metresPerDegree * cosLat
-        let usableWidth = max(1, Double(size.width - 2 * padding))
-        let usableHeight = max(1, Double(size.height - 2 * padding))
-        func zoom(span: Double, points: Double) -> Double {
-            span > 0 ? log2(156_543.03 * cosLat * points / span) : Double(maximumRouteZoom)
-        }
-        let fitted = min(zoom(span: spanEastWest, points: usableWidth), zoom(span: spanNorthSouth, points: usableHeight))
-        return CGFloat(min(Double(maximumRouteZoom), max(3, fitted)))
-    }
-
-    private static var maximumRouteZoom: CGFloat { 18 }
-
-    /// 外框中心。缩放级别由 `fittingZoomLevel` 按同一个外框算，两者合起来整条路线居中落在框里。
-    static func center(of coordinates: [CLLocationCoordinate2D]) -> CLLocationCoordinate2D {
-        let lats = coordinates.map(\.latitude)
-        let lngs = coordinates.map(\.longitude)
-        guard let minLat = lats.min(), let maxLat = lats.max(), let minLng = lngs.min(), let maxLng = lngs.max() else {
-            return CLLocationCoordinate2D()
-        }
-        return CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2)
-    }
 
     private func recentMessage(_ text: String, identifier: String) -> some View {
         VolunteerSecondaryCard {

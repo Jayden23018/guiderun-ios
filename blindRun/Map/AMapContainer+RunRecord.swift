@@ -3,6 +3,7 @@ import MAMapKit
 import UIKit
 
 // 跑步记录（#823）在高德桥接层上加的三件事：低饱和底图、取景边距变了就重新取景、地图尺寸变了就重新取景。
+// 后两件只对标了 `isPrimary` 的折线生效，也就是跑后详情的通栏大图；小图的取景见 `RouteMapFraming`（#1004）。
 // 单独成文件：`AMapContainer.swift` 已超长，SwiftLint 棘轮不许它再变长。
 
 extension AMapContainer {
@@ -46,9 +47,10 @@ extension AMapContainer {
 }
 
 extension AMapContainer.Coordinator {
-    /// 地图尺寸变了就按上次的边距重新取景（负责人 11-07 第二轮第 4 条：列表小图只看得到一段路线）。
-    /// 根因：SwiftUI 第一次 `updateUIView` 时地图还是零尺寸，那次取景按 0×0 算出的缩放级别不对；
-    /// 详情大图后来因为头部量出高度、边距变了而重新取景，碰巧好了，列表小图边距固定，一直停在错的那次。
+    /// 地图尺寸变了就按上次的边距重新取景。现在只有跑后详情的通栏大图走到这里（有 `isPrimary` 的折线）。
+    /// 当初是为列表小图加的（负责人 11-07 第二轮第 4 条），以为根因是第一次取景时地图还是零尺寸；
+    /// 2026-11-22 真机证明小图照样只露出一段路线（#1004）。小图现在按路线外框自己算级别（`RouteMapFraming`），
+    /// 折线不标 `isPrimary`，这里对它们什么也不做。详情大图实测正常，这条保留不动。
     func refitPrimaryIfSizeChanged(on mapView: MAMapView) {
         let size = mapView.bounds.size
         guard size.width > 0, size.height > 0, size != lastFittedSize,

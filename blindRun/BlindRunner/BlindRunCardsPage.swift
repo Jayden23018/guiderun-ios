@@ -252,46 +252,56 @@ struct BlindCloseReasonNote: View {
 /// 整条路线的缩略图。装饰、不可交互：里程和用时卡片里都有文字版；要细看进跑步详情。
 /// 轨迹不足两个点、或所有点重合时不占位置。
 ///
-/// 🔴 配置照跑步记录列表小图（`RunRecordListMap`），不用 `TrackRouteMap`：`mutedBasemap` 那条路径会在地图
-/// 摆到真实尺寸后重新取景（`AMapContainer.configureRunRecordMap`）。不开的话第一次取景按 0×0 算，
-/// 84pt 高的扁图上只看得到一段路线（负责人 2026-11-12 装机第三轮）。
+/// 🔴 配置照跑步记录列表小图（`RunRecordListMap`）：缩放级别按路线外框和地图实际尺寸算好再传进去
+/// （`RouteMapFraming`，#1004），折线不标 `isPrimary`，不走 `AMapContainer` 的自动取景。
+/// 自动取景在小图上不生效：84pt 高的扁图上只看得到一段路线（负责人 2026-11-12 装机第三轮）。
+/// 宽度要等排版才知道，所以包一层 `GeometryReader`，拿到宽度再建地图。
 struct BlindRunCardsRouteMap: View {
     let track: OrderTrackResponse?
 
-    /// 起终点圆点以坐标为中心画，四边让出整个圆点再留几点空（同 `RunRecordListMap.routeInsets`）。
-    static let routeInsets = UIEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+    /// 起终点圆点以坐标为中心画，四边让出整个圆点再留几点空（同 `RunRecordListMap.routePadding`）。
+    static let routePadding: CGFloat = 16
 
     var body: some View {
         if let coordinates = track?.primaryRouteCoordinates, coordinates.count >= 2,
-           let first = coordinates.first, let last = coordinates.last,
            RunRouteShape.hasExtent(coordinates.map { RunLatLng(lat: $0.latitude, lng: $0.longitude) }) {
-            MapViewWrapper(
-                centerCoordinate: RunRecordListMap.center(of: coordinates),
-                showsUserLocation: false,
-                annotations: [
-                    MapAnnotationItem(
-                        id: "cards-route-start", coordinate: first, title: nil, subtitle: nil,
-                        kind: .runEndpoint(isStart: true, compact: true)
-                    ),
-                    MapAnnotationItem(
-                        id: "cards-route-end", coordinate: last, title: nil, subtitle: nil,
-                        kind: .runEndpoint(isStart: false, compact: true)
-                    )
-                ],
-                polylines: [
-                    MapPolylineItem(id: "cards-route-outline", coordinates: coordinates, isPrimary: true, routeStyle: .outline),
-                    MapPolylineItem(id: "cards-route", coordinates: coordinates, routeStyle: .pace(indexes: [], fractions: [0]))
-                ],
-                tracksUserLocation: false,
-                animatesCenterChanges: false,
-                fitEdgePadding: Self.routeInsets,
-                isDecorative: true,
-                mutedBasemap: true
-            )
+            GeometryReader { proxy in
+                if proxy.size.width > 0 {
+                    Self.map(coordinates, size: proxy.size)
+                }
+            }
             .frame(height: BlindRunCardsMetrics.routeHeight)
             .clipShape(RoundedRectangle(cornerRadius: BlindRunCardsMetrics.routeCornerRadius, style: .continuous))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    /// 地图本身，抽成静态函数好让单测直接读缩放级别（同 `RunRecordListMap.map`）。
+    static func map(_ coordinates: [CLLocationCoordinate2D], size: CGSize) -> MapViewWrapper {
+        let center = RouteMapFraming.center(of: coordinates)
+        return MapViewWrapper(
+            centerCoordinate: center,
+            showsUserLocation: false,
+            annotations: [
+                MapAnnotationItem(
+                    id: "cards-route-start", coordinate: coordinates.first ?? center, title: nil, subtitle: nil,
+                    kind: .runEndpoint(isStart: true, compact: true)
+                ),
+                MapAnnotationItem(
+                    id: "cards-route-end", coordinate: coordinates.last ?? center, title: nil, subtitle: nil,
+                    kind: .runEndpoint(isStart: false, compact: true)
+                )
+            ],
+            polylines: [
+                MapPolylineItem(id: "cards-route-outline", coordinates: coordinates, routeStyle: .outline),
+                MapPolylineItem(id: "cards-route", coordinates: coordinates, routeStyle: .pace(indexes: [], fractions: [0]))
+            ],
+            zoomLevel: RouteMapFraming.zoomLevel(fitting: coordinates, in: size, padding: routePadding),
+            tracksUserLocation: false,
+            animatesCenterChanges: false,
+            isDecorative: true,
+            mutedBasemap: true
+        )
     }
 }

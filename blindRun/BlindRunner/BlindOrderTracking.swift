@@ -184,10 +184,10 @@ enum BlindOrderTrackingLayout {
         guard !framed.isEmpty else { return nil }
         let zoom = min(
             singlePointZoom,
-            VolunteerProfileFirstScreen.fittingZoomLevel(framed, in: size, padding: mapPadding)
+            RouteMapFraming.zoomLevel(fitting: framed, in: size, padding: mapPadding)
         )
         return BlindTrackingMapContent(
-            center: VolunteerProfileFirstScreen.center(of: framed),
+            center: RouteMapFraming.center(of: framed),
             zoomLevel: zoom,
             annotations: annotations,
             polylines: polylines,
