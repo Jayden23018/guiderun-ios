@@ -51,33 +51,30 @@ struct AppIdentitySection: View {
     private static let iconSide: CGFloat = 80
 
     var body: some View {
-        Section {
-            VStack(spacing: 6) {
-                if let icon = AppIdentity.iconImage() {
-                    Image(uiImage: icon)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: Self.iconSide, height: Self.iconSide)
-                        .clipShape(RoundedRectangle(cornerRadius: Self.iconSide * 0.225, style: .continuous))
-                        .padding(.bottom, 6)
-                        .accessibilityHidden(true)
-                }
-                Text(AppIdentity.name)
-                    .font(.title2.weight(.bold))
-                    .foregroundColor(AppColors.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("aboutAppName")
-                Text(AppIdentity.versionLine())
-                    .font(.subheadline)
-                    .foregroundColor(AppColors.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("aboutAppVersion")
+        VStack(spacing: 6) {
+            if let icon = AppIdentity.iconImage() {
+                Image(uiImage: icon)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: Self.iconSide, height: Self.iconSide)
+                    .clipShape(RoundedRectangle(cornerRadius: Self.iconSide * 0.225, style: .continuous))
+                    .padding(.bottom, 6)
+                    .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            Text(AppIdentity.name)
+                .font(.title2.weight(.bold))
+                .foregroundColor(AppColors.textPrimary)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("aboutAppName")
+            Text(AppIdentity.versionLine())
+                .font(.subheadline)
+                .foregroundColor(AppColors.textSecondary)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("aboutAppVersion")
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
     }
 }
 
@@ -87,53 +84,55 @@ struct AppFilingSection: View {
     let mapApprovalNumber: String?
 
     var body: some View {
-        Section {
-            DisclosureValueRow(
-                title: "App 备案编号",
-                value: AppFilingDisclosure.appFilingNumber,
-                spellsOutValue: true,
-                layout: .inline
-            )
-            .accessibilityIdentifier("aboutAppFilingNumber")
+        VStack(alignment: .leading, spacing: 8) {
+            GroupedCardHeader(text: "备案信息")
+            GroupedCard {
+                DisclosureValueRow(
+                    title: "App 备案编号",
+                    value: AppFilingDisclosure.appFilingNumber,
+                    spellsOutValue: true,
+                    layout: .inline
+                )
+                .accessibilityIdentifier("aboutAppFilingNumber")
 
-            // 外链交给系统浏览器，理由见 `LegalDocumentsSection`。
-            // 定稿 #755：蓝字「工信部备案查询」+ 箭头；网址仍显示在下面一行，通知要求网址在编号下方。
-            Link(destination: AppFilingDisclosure.filingQueryURL) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(AppFilingDisclosure.filingQueryTitle)
-                            .font(AppFonts.body())
-                            .foregroundColor(AppColors.primary)
-                        Text(AppFilingDisclosure.filingQueryURL.absoluteString)
-                            .font(.subheadline)
-                            .foregroundColor(AppColors.textSecondary)
+                GroupedCardDivider()
+                // 外链交给系统浏览器，理由见 `LegalDocumentsSection`。
+                // 定稿 #755：蓝字「工信部备案查询」+ 箭头；网址仍显示在下面一行，通知要求网址在编号下方。
+                Link(destination: AppFilingDisclosure.filingQueryURL) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(AppFilingDisclosure.filingQueryTitle)
+                                .font(AppFonts.body())
+                                .foregroundColor(AppColors.primary)
+                            Text(AppFilingDisclosure.filingQueryURL.absoluteString)
+                                .font(.subheadline)
+                                .foregroundColor(AppColors.textSecondary)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        SettingsChevron()
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    SettingsChevron()
+                    .padding(.horizontal, GroupedCardMetrics.rowHorizontalPadding)
+                    .frame(maxWidth: .infinity, minHeight: AppTouchTarget.blindPrimary, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, minHeight: AppTouchTarget.blindPrimary, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel(AppFilingDisclosure.filingQueryLabel)
-            // 语音控制按屏幕上看到的字匹配，读屏标签里没有完整网址。
-            .accessibilityInputLabels([
-                AppFilingDisclosure.filingQueryLabel,
-                AppFilingDisclosure.filingQueryTitle,
-                AppFilingDisclosure.filingQueryURL.absoluteString
-            ])
-            .accessibilityHint("在浏览器里打开")
-            .accessibilityIdentifier("aboutFilingQueryLink")
+                .accessibilityLabel(AppFilingDisclosure.filingQueryLabel)
+                // 语音控制按屏幕上看到的字匹配，读屏标签里没有完整网址。
+                .accessibilityInputLabels([
+                    AppFilingDisclosure.filingQueryLabel,
+                    AppFilingDisclosure.filingQueryTitle,
+                    AppFilingDisclosure.filingQueryURL.absoluteString
+                ])
+                .accessibilityHint("在浏览器里打开")
+                .accessibilityIdentifier("aboutFilingQueryLink")
 
-            // 地图左下角那行读屏是隐藏的，这里给一份能念的（后端 issue #382）。
-            if let mapApprovalNumber {
-                DisclosureValueRow(title: "地图审图号", value: mapApprovalNumber, spellsOutValue: true)
-                    .accessibilityIdentifier("aboutMapApprovalNumber")
+                // 地图左下角那行读屏是隐藏的，这里给一份能念的（后端 issue #382）。
+                if let mapApprovalNumber {
+                    GroupedCardDivider()
+                    DisclosureValueRow(title: "地图审图号", value: mapApprovalNumber, spellsOutValue: true)
+                        .accessibilityIdentifier("aboutMapApprovalNumber")
+                }
             }
-        } header: {
-            Text("备案信息")
-                .foregroundColor(AppColors.textSecondary)
-                .accessibilityAddTraits(.isHeader)
         }
     }
 }
@@ -159,7 +158,10 @@ struct DisclosureValueRow: View {
 
     var body: some View {
         content
-            .padding(.vertical, 4)
+            // 行内留白自己给：原来 `List` 行自带的那一截，换成 `GroupedCard` 后没有了（#629）。
+            .padding(.horizontal, GroupedCardMetrics.rowHorizontalPadding)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: GroupedCardMetrics.rowMinHeight, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("\(title)：") + spokenValue)
     }

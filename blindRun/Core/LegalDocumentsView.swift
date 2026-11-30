@@ -13,15 +13,28 @@ import SwiftUI
 /// **绝不出现空白页、报错弹窗或禁用的灰按钮** —— 那三种都会让审核直接被拒。
 struct LegalDocumentsSection: View {
     let links: LegalLinksResponse?
+    /// 内置文案页推哪一篇。`nil` = 没推。
+    @State private var openedFallback: LegalDocumentKind?
 
     var body: some View {
-        Section {
-            ForEach(LegalDocumentKind.allCases) { kind in
-                LegalDocumentRow(kind: kind, destination: kind.destination(in: links))
+        VStack(alignment: .leading, spacing: 8) {
+            GroupedCardHeader(text: "法律条款")
+            GroupedCard {
+                ForEach(Array(LegalDocumentKind.allCases.enumerated()), id: \.element.id) { index, kind in
+                    if index > 0 { GroupedCardDivider() }
+                    LegalDocumentRow(kind: kind, destination: kind.destination(in: links)) { openedFallback = kind }
+                }
             }
-        } header: {
-            Text("法律条款")
-                .foregroundColor(AppColors.textSecondary)
+        }
+        // 挂在整组上、不挂在行上：`navigationDestination` 放进行里不可靠（同空闲时间编辑页）。
+        // iOS 16 没有 `navigationDestination(item:)`，用 isPresented 包一层。
+        .navigationDestination(isPresented: Binding(
+            get: { openedFallback != nil },
+            set: { if !$0 { openedFallback = nil } }
+        )) {
+            if let openedFallback {
+                LegalFallbackDocumentView(kind: openedFallback)
+            }
         }
     }
 }
@@ -29,22 +42,27 @@ struct LegalDocumentsSection: View {
 private struct LegalDocumentRow: View {
     let kind: LegalDocumentKind
     let destination: LegalDocumentDestination
+    let openFallback: () -> Void
 
     var body: some View {
         switch destination {
         case .remote(let url):
             // 外链交给系统浏览器：应用内 WebView 要额外处理加载失败、返回、离线，
             // 而这三种情况下审核员看到的都是空白页。系统浏览器至少会自己给出可理解的错误页。
+            // 外链保持原来的「主题色文字、无箭头」：右箭头表示页内推页，而这里是跳浏览器。
             Link(destination: url) {
-                Text(kind.title)
+                SettingsRowLabel(title: kind.title, titleColor: AppColors.primary, showsChevron: false)
             }
             .accessibilityLabel(kind.title)
             .accessibilityHint("在浏览器中打开\(kind.title)")
 
         case .builtInFallback:
-            NavigationLink(kind.title) {
-                LegalFallbackDocumentView(kind: kind)
+            // 不用 `NavigationLink`：它的标签文字被真机审计判「放大字号可能被裁」，
+            // 普通按钮 + `navigationDestination` 推同一页就过了（记忆 `text-clipped-audit-trailing-fullwidth-paren` 第 2 条）。
+            Button(action: openFallback) {
+                SettingsRowLabel(title: kind.title)
             }
+            .buttonStyle(.plain)
             .accessibilityLabel(kind.title)
             .accessibilityHint("查看\(kind.title)")
         }

@@ -41,15 +41,6 @@ enum VolunteerAvailabilityScheduleEditing {
 
     static let invalidRangeMessage = "结束时间要晚于开始时间。跨午夜的时段请拆成两段。"
 
-    /// 上屏用的日期串：以全角「）」结尾时补一个窄空格（U+202F）。
-    ///
-    /// 「仅 10月19日（周一）」这种以全角右括号收尾的字，真机整页审计（#466）在亮 / 暗、默认 / 最大字号下
-    /// 全部报「放大字号可能被裁」，元素截图里「）」顶着框的右边；同屏不带括号的字（含折行的页脚）都过。
-    /// 只改上屏的字，读屏标签与发给后端的值都不经过这里。
-    static func displayText(_ text: String) -> String {
-        text.hasSuffix("）") ? text + "\u{202F}" : text
-    }
-
     /// 页脚那句匹配规则。后端（#410）：**一条每周时段都没有 = 随时可接**，一次性时段只放宽、
     /// 不算「填过」。所以只有存在每周时段时才能说「空闲时间以外不发邀请」；只填了按日期的、
     /// 或一段都没填时那句话是错的 —— 照它理解，他会以为别的日子收不到邀请（#455）。
@@ -648,7 +639,8 @@ private struct VolunteerAvailabilitySlotEditor: View {
                 .foregroundColor(AppColors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
-            Text(VolunteerAvailabilityScheduleEditing.displayText(value))
+            // 日期不以全角「）」收尾，与列表行同一写法（`rowDayText`，#673）。
+            Text(VolunteerAvailabilityScheduleEditing.rowDayText(value))
                 .foregroundColor(AppColors.textSecondary)
                 .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
                 .fixedSize(horizontal: false, vertical: true)
@@ -699,7 +691,7 @@ private struct VolunteerAvailabilityDateList: View {
                         dismiss()
                     } label: {
                         HStack {
-                            Text(VolunteerAvailabilityScheduleEditing.displayText(
+                            Text(VolunteerAvailabilityScheduleEditing.rowDayText(
                                 VolunteerAvailabilitySlotEditor.dateOptionText(day)
                             ))
                             .foregroundColor(AppColors.textPrimary)
@@ -717,7 +709,7 @@ private struct VolunteerAvailabilityDateList: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    // 读屏标签用不带窄空格的原串：UI 用例按「10月20日（周二）」整串找这一行。
+                    // 读屏标签用原串（全角括号）：UI 用例按「10月20日（周二）」整串找这一行。
                     .accessibilityLabel(VolunteerAvailabilitySlotEditor.dateOptionText(day))
                     .accessibilityAddTraits(day == selected ? .isSelected : [])
                 }
