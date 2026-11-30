@@ -13,7 +13,11 @@ final class MicrophonePlaybackGateTests: XCTestCase {
 
     private func makeRecordingPair() -> (VoiceService, SpeechInputService) {
         RecordingCue.observerForTesting = { _ in }
-        addTeardownBlock { @MainActor in RecordingCue.observerForTesting = nil }
+        AnnouncementCue.observerForTesting = { _ in }
+        addTeardownBlock { @MainActor in
+            RecordingCue.observerForTesting = nil
+            AnnouncementCue.observerForTesting = nil
+        }
         let voice = VoiceService()
         voice.isCallActive = { false }
         voice.resetSpokenHistoryForTesting()
@@ -101,6 +105,79 @@ final class MicrophonePlaybackGateTests: XCTestCase {
             ["陪跑员已到达出发地点。", "陪跑员已到达出发地点。"],
             "被开麦打断的那句停麦后整句重念，不能只留半句"
         )
+        voice.stop()
+    }
+
+    /// 走散 / 失联这类警示（AGENTS §6）与求助同样先停麦再念，排在已攒的普通句子前面。
+    func testAlertDuringRecordingStopsTheMicrophoneAndIsSpokenBeforeOrdinarySpeech() {
+        let (voice, input) = makeRecordingPair()
+        var completions: [SpeechInputCompletion] = []
+        input.startRecognitionForTesting(field: .remark, onCompletion: { completions.append($0) })
+        voice.speak("陪跑员已出发，正在前往出发地点。")
+
+        voice.speak("你们可能走散了，请停下等一等。", priority: .alert)
+
+        XCTAssertFalse(input.isListening, "安全警示不等用户说完：先停麦")
+        XCTAssertEqual(completions.count, 1, "停麦必须送出完成回调")
+        XCTAssertEqual(voice.spokenHistoryForTesting, ["你们可能走散了，请停下等一等。"], "警示排在攒下的普通句子前面")
+
+        voice.clearStaleUtteranceIfNeeded(now: .distantFuture)
+        XCTAssertEqual(
+            voice.spokenHistoryForTesting,
+            ["你们可能走散了，请停下等一等。", "陪跑员已出发，正在前往出发地点。"]
+        )
+        voice.stop()
+    }
+
+    /// 停麦回调丢了、之后也再没有新播报：到 `microphoneHoldLimit` 闸自己打开，攒下的照念。
+    func testHeldSpeechIsSpokenWhenTheHoldExpiresWithoutAStopCallback() {
+        let voice = VoiceService()
+        voice.isCallActive = { false }
+        voice.resetSpokenHistoryForTesting()
+        var scheduledDelay: TimeInterval?
+        var fireExpiry: (@MainActor () -> Void)?
+        voice.microphoneGate.scheduleExpiry = { delay, fire in
+            scheduledDelay = delay
+            fireExpiry = fire
+            return Task {}
+        }
+        let recorder = NSObject()
+
+        withExtendedLifetime(recorder) {
+            voice.microphoneDidOpen(by: recorder, interrupt: {})
+            voice.speak("陪跑员已出发，正在前往出发地点。")
+            XCTAssertEqual(voice.spokenHistoryForTesting, [], "开着麦不出声")
+
+            fireExpiry?()
+        }
+
+        XCTAssertEqual(scheduledDelay, VoiceService.microphoneHoldLimit)
+        XCTAssertEqual(voice.spokenHistoryForTesting, ["陪跑员已出发，正在前往出发地点。"], "到点没停麦也要把攒下的念出来")
+        voice.stop()
+    }
+
+    /// 正常停麦取消定时；上一次开麦的定时晚到，不许关掉这一次开着的麦。
+    func testNormalStopCancelsTheExpiryAndALateExpiryDoesNotOpenTheNextHold() {
+        let (voice, input) = makeRecordingPair()
+        var scheduled: [(task: Task<Void, Never>, fire: @MainActor () -> Void)] = []
+        voice.microphoneGate.scheduleExpiry = { _, fire in
+            let task = Task<Void, Never> {}
+            scheduled.append((task, fire))
+            return task
+        }
+
+        input.startRecognitionForTesting(field: .remark)
+        input.finishRecognitionForTesting(text: "带一瓶水")
+        XCTAssertEqual(scheduled.count, 1)
+        XCTAssertTrue(scheduled[0].task.isCancelled, "正常停麦后定时要取消")
+
+        input.startRecognitionForTesting(field: .remark)
+        voice.speak("陪跑员已出发，正在前往出发地点。")
+        scheduled[0].fire()
+
+        XCTAssertEqual(voice.spokenHistoryForTesting, [], "上一次的定时不许打开这一次的闸")
+        input.finishRecognitionForTesting(text: "带两瓶水")
+        XCTAssertEqual(voice.spokenHistoryForTesting, ["陪跑员已出发，正在前往出发地点。"])
         voice.stop()
     }
 }
