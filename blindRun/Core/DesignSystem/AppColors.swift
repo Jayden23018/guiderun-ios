@@ -76,7 +76,7 @@ enum AppColors {
 
     /// 主色实心面，上面压白色**正文**（接单页三张说明卡的圆底图标、注册身份页的序号圈与按钮底）。取值同 `voiceStageSurface`。
     /// 不能直接用 `primary`：暗色 `#0A84FF` 白字 3.65:1，只够 `PrimaryButton` 那种 20pt 粗体大字。
-    /// 自己的检查在 `LowVisionChannelTests.testPrimarySolidSurfaceKeepsWhiteTextReadable`（#618）：
+    /// 自己的检查在 `PrimaryButtonContrastTests.testPrimarySolidSurfaceKeepsWhiteTextReadable`（#618）：
     /// 解析的是这个 `Color` 本身，改回 `primary` 会红。
     static let primarySolidSurface = voiceStageSurface
 

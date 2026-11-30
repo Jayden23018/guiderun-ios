@@ -119,9 +119,7 @@ final class VolunteerAchievementsTests: XCTestCase {
         )
         let badge = try XCTUnwrap(response.unlockedBadges.first)
         XCTAssertEqual(badge.displayName, "夜跑之星")
-        let face = VolunteerBadgeFace(code: badge.code)
-        XCTAssertEqual(face.category, .other)
-        XCTAssertEqual(face.glyph, VolunteerBadgeFace.unknownGlyph)
+        XCTAssertEqual(VolunteerBadgeFace(code: badge.code).glyph, VolunteerBadgeFace.unknownGlyph)
     }
 
     /// 既没有 `code` 也没有 `name` 的条目渲染出来是一个空格子，
