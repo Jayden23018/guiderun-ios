@@ -107,9 +107,8 @@ final class BlindRunPhaseTests: XCTestCase {
 
     /// 副标题是**空串**，而读屏标签不许因此多出一个句号。
     ///
-    /// 这条盯的是 `BlindOrderFlowView.statusAccessibilityLabel` 里那个 `filter`：
-    /// 漏掉它的写法（直接 `joined(separator: "。")`）会让 VoiceOver 在这一屏的
-    /// 第一个焦点上念出一次多余的停顿，而屏幕上看不出任何异常。
+    /// 这条盯的是合成读屏标签时那个 `filter`（原在改版前的骨架视图里，#948 删除后用例照样钉住拼法）：
+    /// 漏掉它的写法（直接 `joined(separator: "。")`）会让 VoiceOver 念出一次多余的停顿，而屏幕上看不出任何异常。
     func testRunningHasNoSubtitleSoTheSpokenLabelStaysClean() {
         let running = make(.inProgress)
         XCTAssertEqual(running.subtitle, "")
@@ -151,11 +150,11 @@ final class BlindRunPhaseTests: XCTestCase {
         XCTAssertEqual(make(.completed).step, make(.driverArrived).step)
     }
 
-    /// 🔴 **`isRunning` 与 `showsRunCard` 不是一回事，合并会让 ④ 丢掉导航栏那枚图标。**
+    /// 🔴 **`isRunning` 与 `showsRunCard` 不是一回事，合并会让已完成页丢掉「···」。**
     ///
-    /// 「重复当前状态」按项目负责人 2026-09-16 决策 2 出现在 ①②④、只在 ③ 收起
-    /// （③ 由主按钮「播报当前数据」承担），而视图那一处的判据就是 `isRunning`。
-    /// 把已完成并进 `isRunning` 的写法在别的断言下全绿 —— 只有这条分辨得出来。
+    /// 现在读 `isRunning` 的是订单页顶栏：跑步中那一幕不给「···」里的「这一单的消息」（防误触，
+    /// `mapTrackingTopBar`）。已完成并进 `isRunning` 的话，已完成页这一项跟着消失。
+    /// 这种写法在别的断言下全绿 —— 只有这条分辨得出来。
     func testFinishedUsesTheRunCardButIsNotTheRunItself() {
         XCTAssertTrue(BlindRunPhase.finished.showsRunCard)
         XCTAssertTrue(BlindRunPhase.running.showsRunCard)
@@ -164,7 +163,7 @@ final class BlindRunPhaseTests: XCTestCase {
 
         XCTAssertFalse(
             BlindRunPhase.finished.isRunning,
-            "已完成被当成了跑步中 —— 导航栏那枚「重复当前状态」会在 ④ 被收起，而它是那一屏唯一能听全数据的入口"
+            "已完成被当成了跑步中 —— 已完成页顶栏「···」里会丢掉「这一单的消息」"
         )
     }
 

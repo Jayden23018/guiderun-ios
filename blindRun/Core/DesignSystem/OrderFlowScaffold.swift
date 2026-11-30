@@ -1,42 +1,7 @@
 import SwiftUI
 
-// MARK: - 订单页两端共用的外壳
-
-/// 订单页外壳：可滚动的卡片列 + 贴底的操作区。
-///
-/// 设计交付文档 v3 §9《组件复用映射》要求两端组件同构，所以外壳抽在这里。
-/// 🔄 陪跑员端 2026-09-26 起改用 v2 自己的页面（`VolunteerOrderFlowPage`），这里现在只有跑者端在用；
-/// 2026-10-06（#349）跑者端换 v2 版式时，卡片间距与左右边距随之对齐 v2（`v2SectionGap` / `v2ScreenPadding`），
-/// 底栏「主按钮 + 求助与安全」两个版位不动（负责人：求助留在底部）。
-///
-/// **不抽进来的东西**：跑者端的头像变形（`matchedGeometryEffect`）、倒计时、跑步中那三个数字、
-/// 定位新鲜度行。它们在陪跑员端前三态没有对应物 —— 搬进来就是给一个实现造抽象，
-/// 而那正好是下一个人读这个文件时最想知道「为什么这里有个只有一处用到的参数」的地方。
-///
-/// 动效也不在这里：跑者端那条 `.animation(_:value: phase)` 由调用方挂在这个视图上，
-/// 效果与挂在内部的 `VStack` 上相同（修饰符向下传播），而 `phase` 是跑者端独有的维度。
-struct OrderFlowScaffold<Content: View>: View {
-    let bottom: OrderFlowBottomActions
-    /// 卡片列。从上到下依次是状态卡、信息卡、以及「刚才那一下的结果」。
-    /// 由调用方自己决定哪几块出现 —— 跑起来之后信息卡整块不渲染，那是内容而不是骨架的事。
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(spacing: FlowMetrics.v2SectionGap) {
-                    content()
-                }
-                .padding(.horizontal, FlowMetrics.v2ScreenPadding)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-                .readableContentColumn()
-            }
-            bottom
-        }
-        .background(AppColors.Flow.page)
-    }
-}
+// 订单页外壳 `OrderFlowScaffold`（可滚动卡片列 + 贴底操作区）原在这里，最后一个调用点是改版前的
+// 盲人四步骨架，2026-11-30 随骨架删除（#948）。现在各订单页自带外壳，只共用下面这条底栏。
 
 // MARK: - 底部操作区
 

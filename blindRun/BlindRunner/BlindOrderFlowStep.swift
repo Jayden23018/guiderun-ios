@@ -123,19 +123,6 @@ enum BlindRunCountdown {
     static var totalDuration: TimeInterval { beatInterval * Double(beats.count) }
 }
 
-/// 汇合 → 跑步中那次变形的动效参数。
-///
-/// 「减弱动态效果」打开时不做位移与缩放，**但倒计时保留** ——
-/// 它是信息不是装饰（设计稿 §Interactions 第 4 条）。
-///
-/// ⚠️ 设计稿那句「改为 300ms 淡入淡出」**故意没有对应常量**：SwiftUI 里挂任何非 nil
-/// 动画都会把分支切换带来的布局塌缩一起插值，拿不到「只淡不动」——
-/// 换一条更短的同类动画只是把违规做得不那么明显。降级走瞬时切换，
-/// 完整理由写在 `BlindOrderFlowView.transitionAnimation` 上。
-enum BlindRunTransition {
-    static let duration: Double = 0.4
-}
-
 /// 这四屏上的文案。**不在视图里写中文字面量** —— 同一句话散在视图与用例两处必然漂开，
 /// 而「按钮上的字改了而播报没改」在屏幕上没有任何症状。
 enum BlindRunCopy {
@@ -401,8 +388,7 @@ struct BlindOrderFlowPresentation: Equatable {
                 phase: phase,
                 visual: .runMetrics,
                 title: BlindRunCopy.partnerHeadline(name: name),
-                // 副标题空串：这一屏没有第二行状态文字。合成读屏标签时会跳过空串
-                // （`BlindOrderFlowView.statusAccessibilityLabel`），不会念出一个多余的句号。
+                // 副标题空串：这一屏没有第二行状态文字。合成读屏标签时要跳过空串，不念出一个多余的句号。
                 subtitle: "",
                 // 信息卡整块不渲染，所以这一项在这一幕没有落点；给汇合那一态同样的值，
                 // 让「倒计时中途被打断退回去」时不会闪一下别的字。

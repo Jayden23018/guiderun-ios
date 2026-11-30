@@ -171,7 +171,7 @@ struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer
         .accessibilityIdentifier("blindOrderTrackingDrawerHandle")
     }
 
-    /// 「减弱动态效果」打开时瞬时切换，不做位移插值（理由同 `BlindOrderFlowView.transitionAnimation`）。
+    /// 「减弱动态效果」打开时瞬时切换，不做位移插值：任何非 nil 动画都会把布局塌缩一起插值，晕动症用户要躲的正是位移。
     private func setExpanded(_ expanded: Bool) {
         withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.86)) {
             isExpanded = expanded

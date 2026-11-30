@@ -84,16 +84,11 @@ struct RunnerMessageSheet: View {
                         .accessibilityIdentifier("runnerMessageSaveButton")
 
                     if !initialText.trimmed.isEmpty {
-                        Button { save("") } label: {
-                            Text("清空留言")
-                                .font(AppFonts.primaryButton())
-                                .foregroundColor(AppColors.textPrimary)
-                                .frame(maxWidth: .infinity, minHeight: 64)
-                                .background(AppColors.secondaryBackground)
-                                .cornerRadius(12)
-                        }
-                        .disabled(isSaving)
-                        .accessibilityHint("陪跑员那边将不再显示这句留言")
+                        // 灰按钮（#758）：原来手写的浅灰圆角矩形压白底几乎看不出边界。
+                        Button("清空留言") { save("") }
+                            .buttonStyle(NeutralButtonStyle())
+                            .disabled(isSaving)
+                            .accessibilityHint("陪跑员那边将不再显示这句留言")
                     }
                 }
                 .readableContentColumn()

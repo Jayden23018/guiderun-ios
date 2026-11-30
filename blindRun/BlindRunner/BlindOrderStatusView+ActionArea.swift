@@ -1,8 +1,7 @@
 import SwiftUI
 
 extension BlindOrderStatusView {
-    /// 求助区块**不在这里** —— `IN_PROGRESS` 时它在骨架底部那两个固定版位里
-    /// （`BlindOrderFlowView.bottomActions` 的「求助与安全」）。
+    /// 求助区块**不在这里** —— 各订单页的求助在右上角胶囊（`BlindOrderTopBar` 的 `BlindOrderHelpPill`）。
     ///
     /// 2026-08-19 搬走：这个 section 排在滚动内容第 7 位，`IN_PROGRESS` 时上面压着状态卡、
     /// 140pt 的「打电话给志愿者」、行程分享、180pt 装饰地图 —— 内容顶到求助按钮约 700pt，
@@ -174,16 +173,21 @@ extension BlindOrderStatusView {
     ///
     /// 🚩 这里**没有求助分支**，而且不该有。求助只在 `IN_PROGRESS` 开放
     /// （`canBlindRunnerTriggerEmergency` 恒等于 `status == .inProgress`），
-    /// 而那一态 2026-09-16 起走骨架、由骨架自带的「求助与安全」版位承担 ——
+    /// 而那一态走订单页 v8 卡片页、求助在右上角胶囊 ——
     /// 这条底栏根本不会被挂上去（`usesFlowSkeleton` 为真时 `safeAreaInset` 里是空的）。
     /// 留着一条永远走不到的安全分支比删掉危险：它会继续被当成「这条路还在」，
     /// 而没有任何东西会说话。
+    ///
+    /// 两枚都是次按钮（`OutlineSecondaryButtonStyle`，#758）：这一页没有该做的主动作，
+    /// 原来「重复当前状态」是实心主按钮，与下单页（`BlindBookingLaunchScopeGate`）不一致。
+    /// 间距 0：胶囊上下各自带 6pt 透明可点区（`AppButtonMetrics.verticalInset`），两枚之间看得见的空隙就是 12pt。
     var standardRepeatStatusArea: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 0) {
             askQuestionButton
-            PrimaryButton("重复当前状态") {
+            Button("重复当前状态") {
                 viewModel.repeatStatus()
             }
+            .buttonStyle(OutlineSecondaryButtonStyle())
             .accessibilityLabel("重复当前状态")
             .accessibilityHint("点击后重新播报当前订单状态")
         }
@@ -230,22 +234,9 @@ extension BlindOrderStatusView {
         Button("问一句") {
             viewModel.askVoiceQuestion()
         }
-        .font(AppFonts.body().weight(.semibold))
-        .foregroundColor(AppColors.primary)
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: 64)
-        .background(AppColors.secondaryBackground)
-        .cornerRadius(12)
-        // 描边不是装饰。底栏改成实色之后这个按钮压的是 `AppColors.background`，
-        // 而 `secondaryBackground` 与它是**同一族系统语义色**：亮色 `#F2F2F7` 压 `#FFFFFF`
-        // ≈ 1.06:1，暗色 `#1C1C1E` 压 `#000000` ≈ 1.22:1 —— 按钮的形状实际上消失了，
-        // 只剩文字能认出这里可以点。这个组合此前只有开了「降低透明度」的人会遇到，
-        // 改成恒实色等于把它变成所有人的默认，所以必须补上边界。
-        // 用 `primary`（就是文字色）而不是灰线：它同时给出 ≈7:1 的边界对比。
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(AppColors.primary, lineWidth: 2)
-        )
+        // 原来是手写的浅灰圆角矩形 + 2pt 蓝描边（#758 换成共享次按钮）。描边仍在：浅蓝底压实色底栏
+        // 只有约 1.2:1，低视力用户靠描边认出这是按钮（理由见 `OutlineSecondaryButtonStyle`）。
+        .buttonStyle(OutlineSecondaryButtonStyle())
         .accessibilityLabel("问一句")
         .accessibilityHint("点击后开始录音，可以问陪跑员还有多远、几点开始，或者打电话给陪跑员")
         .accessibilityIdentifier("blindOrderStatusAskQuestionButton")
