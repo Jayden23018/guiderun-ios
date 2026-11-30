@@ -40,7 +40,8 @@ extension AccessibilityAuditTests {
             // `swipeUp` 带惯性：不等停稳，`.contrast` 会在滚动中取样（#931 报的正是这一块里的「路线备注」）。
             waitUntilSettled(app.descendants(matching: .any)["volunteerOrderFlowRow-routeNotes"].firstMatch)
             attachScreenshot(app, name: "volunteer-order-scheduled-confirmed-\(variant.name)-bottom")
-            try audit(app, allowing: isHeroNumberCappedByDesign)
+            // 上推后地点一行跨在自绘顶栏下沿上（#931，11-30 暗色：元素截图里是栏的藏青和抽屉底色）。
+            try audit(app, allowing: isHeroNumberCappedByDesign, contentScrolledUnderNavigationBar: true)
             app.terminate()
         }
     }

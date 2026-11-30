@@ -75,3 +75,7 @@
 ### 两端二级页设计语言不统一（Jayden23018/blind-run-ios#947，2026-11-30 收口）
 
 - [ ] 盲人端用 `GroupedCardStyle` / `SettingsTile`，陪跑员端用 `VolunteerSecondaryStyle` / `VolunteerAccountPagesStyle`，两套写法并存。负责人 2026-11-11 定这次不做。待排期：逐页截图两端的二级页，出一份对比报告再定怎么统一。
+
+### 陪跑员「编辑置顶」页 List 末行字号审计误报（从 Jayden23018/blind-run-ios#629 移来，2026-12-01）
+
+- [ ] `testVolunteerHomePinnedEditPassesAuditInLightDarkAndLargestText` 只在 `List` 最后一行（「其他卡片」组的「陪伴时长」）报 `Dynamic Type font sizes are partially unsupported`，AX5 截图里字明显放大，用户可见行为正常。同类误报的成例见记忆 `list-rows-false-dynamic-type-audit`（新网格改用 `EagerColumnGrid`）。负责人 09-24 定不加审计白名单。

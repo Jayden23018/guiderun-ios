@@ -32,6 +32,9 @@ struct BlindOrderStageScaffold<TopBar: OrderV7TopBar, Card: View, Footer: View, 
         VStack(spacing: 0) {
             topBar
                 .background(BlindOrderV7Palette.headerTop.ignoresSafeArea(edges: .top))
+                // 顶栏自己的 identifier：页面藏了系统导航栏，无障碍审计据它的下沿处理「滚到栏后面」的元素（#931）。
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("orderStageTopBar")
             ScrollView {
                 VStack(spacing: 0) {
                     header
