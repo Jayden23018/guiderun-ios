@@ -322,8 +322,6 @@ enum AppColors {
         static let runnerGlowTone = Tone(light: 0x2F6BFF, dark: 0x6EA0FF)
         /// 地图上绳子那根线：亮色藏青、暗色浅灰蓝（设计稿 `#1B2A5C` / `#DDE3F5`）。
         static let ropeLineTone = Tone(light: 0x1B2A5C, dark: 0xDDE3F5)
-        /// 本市 / 全国那块底板，和没人的区留下的底座（设计稿 `plate` / `base`）。
-        static let plateTone = Tone(light: 0xE3E7EF, dark: 0x161C30)
         /// 点中的柱子、「你在 X」那根柱子：亮色藏青（`Flow.navy`），暗色提亮（藏青压黑底看不见，设计稿 `140,165,255`）。
         static let pillarSelectedTone = Tone(light: 0x1B2657, dark: 0x8CA5FF)
         /// 柱顶的名字（设计稿 `TH().txt`）。画在地图层里，对读屏隐藏；同样的名字在卡片里读得到。

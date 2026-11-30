@@ -5,11 +5,12 @@ import UIKit
 /// 星火页（设计稿 v2，负责人 2026-11-29 批准）：身边、本市、全国此刻有多少人在陪跑。两端共用一个组件，
 /// 差别只在附近那一档的说法（`XinghuoCopy`）。设计稿在 `docs/ui/mockups/xinghuo-presence-20261129/`。
 ///
-/// 一张连续的地图，三个范围：附近 = 真实高德地图上的柔光（哪一片人多）加「绳」（正在同行的一对，示意）；
-/// 本市 = 每个区一根光柱；全国 = 每座城市一根光柱。跟随系统明暗。
+/// 三个范围：附近 = 真实高德地图上的柔光（哪一片人多）加「绳」（正在同行的一对，示意）；
+/// 本市 = 高德地图上每个区一根光柱；全国 = 高德地图上每座城市一根光柱。跟随系统明暗。
 ///
-/// 画法：附近的底图是高德（装饰、不可拖，中心锁在请求坐标上），其余图形都由 `XinghuoScene` 用 Canvas 画在它上面；
-/// 本市和全国是 Canvas 自绘，不画任何行政边界。取舍理由见 OpenSpec `redesign-xinghuo-presence-map`。
+/// 画法：三档的底图都是高德（装饰、不可拖），各自一张；图形都由 `XinghuoScene` 用 Canvas 画在上面。
+/// 本市和全国加底图是负责人 2026-11-30 定的（backend#378）：全国那一档因此带国界，上线前要送审、标审图号。
+/// 取舍理由见 OpenSpec `redesign-xinghuo-presence-map`。
 ///
 /// 读屏：地图整层隐藏。第一个元素是标题那一行，念的是一句完整的摘要（`XinghuoViewModel.summary`）；
 /// 之后是三个范围按钮，再之后是卡片。本市和全国的每个区 / 每座城市挂在卡片的「操作」上（`regionActions`）。
@@ -28,8 +29,8 @@ struct XinghuoMapView: View {
     /// 减弱动态效果时，过渡结束后要让时间线停下：这个值一变，视图重算、`isAnimating` 读到 false。
     @State private var settledTransition = Date.distantPast
     @State private var entryStart: Date?
-    /// 高德回报的「每点多少米」，按缩放级别记：换了缩放（3 公里 ↔ 10 公里）旧值就不能用。
-    @State private var reportedScale: ReportedScale?
+    /// 高德回报的「每点多少米」，每档一张地图各记各的，按缩放级别记：换了缩放（3 公里 ↔ 10 公里）旧值就不能用。
+    @State private var reportedScales: [XinghuoScope: ReportedScale] = [:]
 
     struct ReportedScale: Equatable {
         let zoom: Double
@@ -55,6 +56,8 @@ struct XinghuoMapView: View {
             GeometryReader { proxy in
                 ZStack {
                     nearbyMap(size: proxy.size)
+                    regionMap(.city, projection: cityRequest(proxy.size), size: proxy.size)
+                    regionMap(.nation, projection: nationRequest(proxy.size), size: proxy.size)
                     scene(size: proxy.size)
                 }
             }
@@ -149,17 +152,7 @@ struct XinghuoMapView: View {
                 tracksUserLocation: false,
                 animatesCenterChanges: false,
                 isDecorative: true,
-                onMetersPerPoint: { metersPerPoint in
-                    // 回调在高德的代理方法里，别在那里直接改 SwiftUI 状态。
-                    // 高德偶尔在布局前回报 0：不收，留着公式值。
-                    guard metersPerPoint.isFinite, metersPerPoint > 0 else { return }
-                    DispatchQueue.main.async {
-                        let next = ReportedScale(zoom: zoom, metersPerPoint: metersPerPoint)
-                        if reportedScale?.zoom != zoom || abs((reportedScale?.metersPerPoint ?? 0) - metersPerPoint) > 0.01 {
-                            reportedScale = next
-                        }
-                    }
-                }
+                onMetersPerPoint: { record($0, zoom: zoom, for: .nearby) }
             )
             // 地图组件只在创建时设缩放：半径从 3 公里放大到 10 公里时换一张。
             .id(zoom)
@@ -171,10 +164,22 @@ struct XinghuoMapView: View {
         }
     }
 
+    /// 记下某一档地图回报的比例尺。回调在高德的代理方法里，别在那里直接改 SwiftUI 状态。
+    /// 高德偶尔在布局前回报 0：不收，留着公式值。
+    private func record(_ metersPerPoint: Double, zoom: Double, for scope: XinghuoScope) {
+        guard metersPerPoint.isFinite, metersPerPoint > 0 else { return }
+        DispatchQueue.main.async {
+            let previous = reportedScales[scope]
+            if previous?.zoom != zoom || abs((previous?.metersPerPoint ?? 0) - metersPerPoint) > 0.01 {
+                reportedScales[scope] = ReportedScale(zoom: zoom, metersPerPoint: metersPerPoint)
+            }
+        }
+    }
+
     private func projection(size: CGSize) -> XinghuoNearbyProjection? {
         guard let origin = viewModel.origin, let nearby = viewModel.snapshot?.nearby else { return nil }
         let zoom = zoomLevel(radiusKm: nearby.radiusKm, size: size, latitude: origin.latitude)
-        let reported = reportedScale?.zoom == zoom ? reportedScale?.metersPerPoint : nil
+        let reported = reportedScales[.nearby]?.zoom == zoom ? reportedScales[.nearby]?.metersPerPoint : nil
         return XinghuoNearbyProjection(
             origin: origin,
             center: CGPoint(x: size.width * Self.mapAnchor.x, y: size.height * Self.mapAnchor.y),
@@ -182,35 +187,54 @@ struct XinghuoMapView: View {
         )
     }
 
-    /// 柱脚摆在屏幕中部偏下（贴近卡片，设计稿同），再按 `XinghuoScene.tilt` 压扁成倾斜的样子。
-    /// 右边多留 64pt 给名字（名字画在柱顶右侧）。
-    private func pillarRect(_ size: CGSize) -> CGRect {
-        CGRect(x: 28, y: size.height * 0.33, width: size.width - 92, height: size.height * 0.3)
+    /// 交给地图的中心、锚点和缩放（只由数据和屏幕尺寸决定，不随地图回报变：变了地图会被 `.id` 重建）。
+    private func cityRequest(_ size: CGSize) -> XinghuoMercatorProjection? {
+        XinghuoPillarLayout.cityBounds(viewModel.regions(in: .city)).map { XinghuoMercatorProjection.fitting($0, in: XinghuoPillarLayout.cityRect(in: size)) }
     }
 
-    /// 柱子最高多高：本市占屏幕高度的 17%（比设计稿的 13% 高一点，填满标题和卡片之间的空当），全国 12%。
-    private func maxPillarHeight(_ size: CGSize, scope: XinghuoScope) -> CGFloat {
-        size.height * (scope == .city ? 0.17 : 0.12)
+    private func nationRequest(_ size: CGSize) -> XinghuoMercatorProjection? {
+        guard viewModel.snapshot != nil else { return nil }
+        return XinghuoMercatorProjection.fitting(XinghuoPillarLayout.nationBounds, in: XinghuoPillarLayout.nationRect(in: size))
     }
 
-    private func tilted(_ pillars: [XinghuoPillar], in rect: CGRect) -> [XinghuoPillar] {
-        pillars.map {
-            XinghuoPillar(region: $0.region,
-                          base: CGPoint(x: $0.base.x, y: rect.midY + ($0.base.y - rect.midY) * XinghuoScene.tilt),
-                          height: $0.height)
+    /// 画柱子用的投影：地图回报了比例尺就按它算（地图实际停在哪一级就按哪一级），没回报前按交给地图的缩放算。
+    private func drawn(_ request: XinghuoMercatorProjection?, scope: XinghuoScope) -> XinghuoMercatorProjection? {
+        guard let request else { return nil }
+        guard let reported = reportedScales[scope], reported.zoom == request.zoomLevel else { return request }
+        return request.with(zoomLevel: XinghuoMercatorProjection.zoomLevel(metersPerPoint: reported.metersPerPoint,
+                                                                          latitude: request.center.latitude))
+    }
+
+    /// 本市 / 全国的底图。只在这一档正显示、或正从这一档切走时才建，同一时刻最多两张高德地图（加附近那张）。
+    @ViewBuilder
+    private func regionMap(_ scope: XinghuoScope, projection: XinghuoMercatorProjection?, size: CGSize) -> some View {
+        if let projection, viewModel.scope == scope || transition.from == scope {
+            let isShown = viewModel.scope == scope
+            MapViewWrapper(
+                centerCoordinate: projection.center,
+                showsUserLocation: false,
+                zoomLevel: CGFloat(projection.zoomLevel),
+                showsScale: false,
+                screenAnchor: CGPoint(x: projection.anchor.x / max(size.width, 1), y: projection.anchor.y / max(size.height, 1)),
+                tracksUserLocation: false,
+                animatesCenterChanges: false,
+                isDecorative: true,
+                onMetersPerPoint: { record($0, zoom: projection.zoomLevel, for: scope) }
+            )
+            // 地图组件只在创建时设缩放：数据换了城市、缩放变了时换一张。
+            .id(projection.zoomLevel)
+            .allowsHitTesting(false)
+            .opacity(isShown ? 1 : 0)
+            .animation(.easeInOut(duration: reduceMotion ? Self.reducedTransitionDuration : Self.transitionDuration),
+                       value: viewModel.scope)
         }
     }
 
-    private func cityPillars(_ size: CGSize) -> [XinghuoPillar] {
-        let rect = pillarRect(size)
-        let laidOut = XinghuoPillarLayout.cityPillars(viewModel.regions(in: .city), in: rect, maxHeight: maxPillarHeight(size, scope: .city))
-        return tilted(laidOut, in: rect)
-    }
-
-    /// 全国不倾斜（设计稿同）：城市挤在东半边，再压扁就叠成一团。区域比本市低一点，柱子长上去不碰范围按钮。
-    private func nationPillars(_ size: CGSize) -> [XinghuoPillar] {
-        let rect = CGRect(x: 28, y: size.height * 0.36, width: size.width - 92, height: size.height * 0.27)
-        return XinghuoPillarLayout.nationPillars(viewModel.regions(in: .nation), in: rect, maxHeight: maxPillarHeight(size, scope: .nation))
+    /// 柱子立在平铺的底图上，不再倾斜（倾斜后柱脚就离开了地图上的坐标）。
+    private func pillars(_ scope: XinghuoScope, request: XinghuoMercatorProjection?, size: CGSize) -> [XinghuoPillar] {
+        guard let projection = drawn(request, scope: scope) else { return [] }
+        return XinghuoPillarLayout.pillars(viewModel.regions(in: scope), projection: projection,
+                                           maxHeight: XinghuoPillarLayout.maxHeight(scope, in: size))
     }
 
     /// 循环动效只在页面看得见、App 在前台时走（`FlowLoopingPulse` 同一条规矩）。
@@ -222,11 +246,11 @@ struct XinghuoMapView: View {
     }
 
     private func scene(size: CGSize) -> some View {
-        let city = cityPillars(size)
-        let nation = nationPillars(size)
+        let city = pillars(.city, request: cityRequest(size), size: size)
+        let nation = pillars(.nation, request: nationRequest(size), size: size)
         let projection = projection(size: size)
         let mine = nation.first { $0.region.adcode == viewModel.snapshot?.city?.adcode }
-        let rect = pillarRect(size)
+        let rect = XinghuoPillarLayout.nationRect(in: size)
         let isAnimating = isAnimating
         return TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isAnimating)) { timeline in
             Canvas { context, canvasSize in
@@ -237,7 +261,6 @@ struct XinghuoMapView: View {
                     layers: layers(at: now),
                     cityPillars: city,
                     nationPillars: nation,
-                    cityFocus: CGPoint(x: rect.midX, y: rect.midY),
                     nationFocus: mine?.base ?? CGPoint(x: rect.midX, y: rect.midY),
                     selected: viewModel.selected,
                     isDark: isDark,
@@ -304,7 +327,7 @@ struct XinghuoMapView: View {
                 return scope == transition.from ? 1 - fade : 0
             }
             return XinghuoScene.Layers(nearby: alpha(.nearby), city: alpha(.city), nation: alpha(.nation),
-                                       nearbyCollapse: 0, cityZoom: 1, cityGrow: 1, nationZoom: 1, nationGrow: 1)
+                                       nearbyCollapse: 0, cityGrow: 1, nationGrow: 1)
         }
         let m = progress(at: date)
         let cityAlpha = XinghuoScene.clamp(1 - abs(m - 1))
@@ -314,9 +337,7 @@ struct XinghuoMapView: View {
             city: cityAlpha,
             nation: nationAlpha,
             nearbyCollapse: XinghuoScene.clamp(m),
-            cityZoom: m < 1 ? 1 + (1 - m) * 0.5 : 1 - (m - 1) * 0.6,
             cityGrow: cityAlpha,
-            nationZoom: 1 + (1 - XinghuoScene.ease(nationAlpha)) * 1.4,
             nationGrow: nationAlpha
         )
     }

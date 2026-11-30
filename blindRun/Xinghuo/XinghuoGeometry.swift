@@ -118,6 +118,71 @@ struct XinghuoRandom: RandomNumberGenerator {
     }
 }
 
+// MARK: - 本市 / 全国：经纬度 → 屏幕
+
+/// 经纬度外接框（度）。
+struct XinghuoBounds {
+    let minLng: Double
+    let maxLng: Double
+    let minLat: Double
+    let maxLat: Double
+}
+
+/// 本市和全国那两档的投影：底图是高德（负责人 2026-11-30 定，backend#378），柱子画在它上面，
+/// 所以用和高德底图同一套 Web Mercator。缩放大到一座城、小到全国，纬度跨度大，不能像附近那样当平面算。
+///
+/// `center` 显示在屏幕上的 `anchor` 处（就是高德的 `screenAnchor`）。
+struct XinghuoMercatorProjection {
+    let center: CLLocationCoordinate2D
+    let anchor: CGPoint
+    let zoomLevel: Double
+
+    /// 高德 3D 地图默认最小缩放级别。全国那一档按框算出来的缩放比它还小，地图会停在这一级。
+    /// 柱子用的是地图回报的比例尺（`zoomLevel(metersPerPoint:latitude:)`），所以这个值即使和 SDK 不一致，柱子也照样落在底图上。
+    static let minimumZoomLevel = 3.0
+
+    func point(for coordinate: CLLocationCoordinate2D) -> CGPoint {
+        let worldPoints = 256 * pow(2, zoomLevel)
+        let origin = Self.world(center)
+        let target = Self.world(coordinate)
+        return CGPoint(x: anchor.x + (target.x - origin.x) * worldPoints, y: anchor.y + (target.y - origin.y) * worldPoints)
+    }
+
+    /// 让 `bounds` 整个装进 `rect` 的投影：框的中心落在 `rect` 中心。缩放向下取到 0.1 级（同一个框反复算出同一个值，
+    /// 地图不会被 `.id` 反复重建），且不小于 `minimumZoomLevel`。
+    static func fitting(_ bounds: XinghuoBounds, in rect: CGRect) -> XinghuoMercatorProjection {
+        let topLeft = world(CLLocationCoordinate2D(latitude: bounds.maxLat, longitude: bounds.minLng))
+        let bottomRight = world(CLLocationCoordinate2D(latitude: bounds.minLat, longitude: bounds.maxLng))
+        let width = max(bottomRight.x - topLeft.x, 1e-9)
+        let height = max(bottomRight.y - topLeft.y, 1e-9)
+        let fit = log2(min(Double(rect.width) / width, Double(rect.height) / height) / 256)
+        let zoom = max((fit * 10).rounded(.down) / 10, minimumZoomLevel)
+        let middle = CGPoint(x: (topLeft.x + bottomRight.x) / 2, y: (topLeft.y + bottomRight.y) / 2)
+        return XinghuoMercatorProjection(center: coordinate(world: middle), anchor: CGPoint(x: rect.midX, y: rect.midY), zoomLevel: zoom)
+    }
+
+    /// 同一个中心和锚点，换成地图实际回报的缩放。
+    func with(zoomLevel: Double) -> XinghuoMercatorProjection {
+        XinghuoMercatorProjection(center: center, anchor: anchor, zoomLevel: zoomLevel)
+    }
+
+    /// 地图回报的「每点多少米」（在地图中心那条纬度上）反算缩放级别，公式同 `XinghuoNearbyProjection`。
+    static func zoomLevel(metersPerPoint: Double, latitude: Double) -> Double {
+        log2(XinghuoNearbyProjection.equatorMetersPerPointAtZoomZero * cos(latitude * .pi / 180) / metersPerPoint)
+    }
+
+    /// 0…1 的世界坐标：左上角是西经 180°、北纬约 85°。
+    static func world(_ coordinate: CLLocationCoordinate2D) -> CGPoint {
+        let sine = sin(coordinate.latitude * .pi / 180)
+        return CGPoint(x: (coordinate.longitude + 180) / 360, y: 0.5 - log((1 + sine) / (1 - sine)) / (4 * .pi))
+    }
+
+    static func coordinate(world point: CGPoint) -> CLLocationCoordinate2D {
+        let latitude = atan(sinh(.pi * (1 - 2 * Double(point.y)))) * 180 / .pi
+        return CLLocationCoordinate2D(latitude: latitude, longitude: Double(point.x) * 360 - 180)
+    }
+}
+
 // MARK: - 本市 / 全国：光柱
 
 /// 一根光柱在屏幕上的样子。位置是柱脚（底座中心）。
@@ -129,25 +194,34 @@ struct XinghuoPillar: Equatable {
 }
 
 enum XinghuoPillarLayout {
-    /// 全国视图的取景范围：东经 73°–135°、北纬 18°–53°（设计稿同值）。只摆城市点位，不画任何轮廓。
-    static let nationBounds = (minLng: 73.0, maxLng: 135.0, minLat: 18.0, maxLat: 53.0)
+    /// 全国那一档的取景范围：东经 73°–135°、北纬 18°–53°（设计稿同值）。
+    static let nationBounds = XinghuoBounds(minLng: 73, maxLng: 135, minLat: 18, maxLat: 53)
     /// 柱子最矮多高（有人时），免得 1 个人的柱子看不见。
     static let minimumHeight: CGFloat = 14
+    /// 本市取景框四周补的经纬度：只有一个区（或全挤在一处）时外接框退化成一个点，补上它才有缩放可算。
+    static let cityPadding = 0.025
 
-    /// 本市：按各区代表点的经纬度外接框铺满 `rect`，保持横纵比例（经度乘 cos(纬度)）。
-    static func cityPillars(_ districts: [XinghuoSnapshot.Region], in rect: CGRect, maxHeight: CGFloat) -> [XinghuoPillar] {
-        guard !districts.isEmpty else { return [] }
-        let lats = districts.map(\.lat)
-        let lngs = districts.map(\.lng)
-        // 只有一个区（或全挤在一处）时外接框退化成一个点：补 0.05° 让它落在正中。
-        let pad = 0.025
-        let bounds = (minLng: (lngs.min() ?? 0) - pad, maxLng: (lngs.max() ?? 0) + pad,
-                      minLat: (lats.min() ?? 0) - pad, maxLat: (lats.max() ?? 0) + pad)
-        return pillars(districts, bounds: bounds, in: rect, maxHeight: maxHeight)
+    /// 本市的各区装进屏幕中部偏下（贴近卡片，设计稿同）。右边多留 64pt 给名字（名字画在柱顶右侧）。
+    static func cityRect(in size: CGSize) -> CGRect {
+        CGRect(x: 28, y: size.height * 0.33, width: size.width - 92, height: size.height * 0.3)
     }
 
-    static func nationPillars(_ cities: [XinghuoSnapshot.Region], in rect: CGRect, maxHeight: CGFloat) -> [XinghuoPillar] {
-        pillars(cities, bounds: nationBounds, in: rect, maxHeight: maxHeight)
+    /// 全国比本市低一点，柱子长上去不碰范围按钮。
+    static func nationRect(in size: CGSize) -> CGRect {
+        CGRect(x: 28, y: size.height * 0.36, width: size.width - 92, height: size.height * 0.27)
+    }
+
+    /// 柱子最高多高：本市占屏幕高度的 17%（比设计稿的 13% 高一点，填满标题和卡片之间的空当），全国 12%。
+    static func maxHeight(_ scope: XinghuoScope, in size: CGSize) -> CGFloat {
+        size.height * (scope == .city ? 0.17 : 0.12)
+    }
+
+    /// 本市的取景范围：各区代表点的外接框。没有区时为 nil。
+    static func cityBounds(_ districts: [XinghuoSnapshot.Region]) -> XinghuoBounds? {
+        guard let minLng = districts.map(\.lng).min(), let maxLng = districts.map(\.lng).max(),
+              let minLat = districts.map(\.lat).min(), let maxLat = districts.map(\.lat).max() else { return nil }
+        return XinghuoBounds(minLng: minLng - cityPadding, maxLng: maxLng + cityPadding,
+                             minLat: minLat - cityPadding, maxLat: maxLat + cityPadding)
     }
 
     /// 柱高按陪跑员数的平方根：一座城 400 人、另一座 4 人时，前者不至于把后者压成看不见的一条。
@@ -157,25 +231,14 @@ enum XinghuoPillarLayout {
         return minimumHeight + (maxHeight - minimumHeight) * CGFloat(min(share, 1))
     }
 
-    private static func pillars(
-        _ regions: [XinghuoSnapshot.Region],
-        bounds: (minLng: Double, maxLng: Double, minLat: Double, maxLat: Double),
-        in rect: CGRect,
-        maxHeight: CGFloat
-    ) -> [XinghuoPillar] {
-        let midLat = (bounds.minLat + bounds.maxLat) / 2
-        let widthUnits = (bounds.maxLng - bounds.minLng) * cos(midLat * .pi / 180)
-        let heightUnits = bounds.maxLat - bounds.minLat
-        let scale = min(rect.width / CGFloat(widthUnits), rect.height / CGFloat(heightUnits))
-        let originX = rect.midX - CGFloat(widthUnits) * scale / 2
-        let originY = rect.midY - CGFloat(heightUnits) * scale / 2
+    /// 柱脚落在每个区 / 每座城的坐标上（和底图同一个投影）。
+    static func pillars(_ regions: [XinghuoSnapshot.Region], projection: XinghuoMercatorProjection,
+                        maxHeight: CGFloat) -> [XinghuoPillar] {
         let maxVolunteers = regions.map(\.volunteers).max() ?? 0
         return regions.map { region in
-            let x = originX + CGFloat((region.lng - bounds.minLng) * cos(midLat * .pi / 180)) * scale
-            let y = originY + CGFloat(bounds.maxLat - region.lat) * scale
-            return XinghuoPillar(
+            XinghuoPillar(
                 region: region,
-                base: CGPoint(x: x, y: y),
+                base: projection.point(for: CLLocationCoordinate2D(latitude: region.lat, longitude: region.lng)),
                 height: height(volunteers: region.volunteers, maxVolunteers: maxVolunteers, maxHeight: maxHeight)
             )
         }

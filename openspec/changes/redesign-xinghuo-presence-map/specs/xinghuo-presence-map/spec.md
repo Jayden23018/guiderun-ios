@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The Xinghuo tab shows real presence numbers in three scopes
-Both ends SHALL show the Xinghuo tab in every build. The page SHALL read `GET /api/xinghuo/snapshot`, sending `lat` / `lng` only when the device has a real GCJ-02 fix. It SHALL offer exactly three scopes, 附近 / 本市 / 全国, in one segmented control. Nearby SHALL draw soft glows at the server grid centers and placeholder ropes for `activity.pairsRunning`; city SHALL draw one pillar per district; nation SHALL draw one pillar per city. Regions with nobody SHALL show only a base, without a pillar.
+Both ends SHALL show the Xinghuo tab in every build. The page SHALL read `GET /api/xinghuo/snapshot`, sending `lat` / `lng` only when the device has a real GCJ-02 fix. It SHALL offer exactly three scopes, 附近 / 本市 / 全国, in one segmented control. Nearby SHALL draw soft glows at the server grid centers and placeholder ropes for `activity.pairsRunning`; city SHALL draw one pillar per district; nation SHALL draw one pillar per city. All three scopes SHALL use the AMap base map, and each pillar base SHALL stand at its region's coordinate on that map. Regions with nobody SHALL show only a base, without a pillar.
 
 #### Scenario: Request fails
 - **WHEN** the request fails, including 404 before the backend ships the endpoint

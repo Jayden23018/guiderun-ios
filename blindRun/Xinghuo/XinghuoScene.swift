@@ -1,7 +1,7 @@
 import CoreLocation
 import SwiftUI
 
-/// 星火页地图上自己画的那一层：附近的柔光、绳、半径圈、「你」，本市 / 全国的底板和光柱。
+/// 星火页地图上自己画的那一层：附近的柔光、绳、半径圈、「你」，本市 / 全国的光柱。三档的底图都是高德（`XinghuoMapView`）。
 ///
 /// 只用 SwiftUI（`GraphicsContext`），不碰 UIKit 和高德：同一份代码在 UI 测试的占位图构建里照样画得出来。
 /// 对读屏隐藏（`XinghuoMapView`）：同样的数字全在摘要句和卡片里。
@@ -17,12 +17,9 @@ struct XinghuoScene {
         var nation: Double
         /// 0…1：附近层收拢（缩小、压扁）的程度。减弱动态效果时恒为 0。
         var nearbyCollapse: Double
-        /// 本市层的缩放（从附近推进来时略大，往全国拉远时略小）。
-        var cityZoom: Double
-        /// 本市柱子升起的进度。
+        /// 本市柱子升起的进度。本市和全国不缩放：柱脚要一直钉在底图的坐标上。
         var cityGrow: Double
-        /// 全国层的缩放与升起进度（由近到远依次升起）。
-        var nationZoom: Double
+        /// 全国柱子升起的进度（由近到远依次升起）。
         var nationGrow: Double
     }
 
@@ -31,8 +28,7 @@ struct XinghuoScene {
     let layers: Layers
     let cityPillars: [XinghuoPillar]
     let nationPillars: [XinghuoPillar]
-    /// 本市底板与全国视图缩放的中心。
-    let cityFocus: CGPoint
+    /// 全国柱子由近到远升起时的「近」：你所在的城市。
     let nationFocus: CGPoint
     let selected: XinghuoSnapshot.Region?
     let isDark: Bool
@@ -45,12 +41,10 @@ struct XinghuoScene {
     /// 进页面光团浮现：离「你」最远的那一片在这个时刻开始（秒），每片再用 `appearFade` 淡入。
     static let appearSpread = 0.5
     static let appearFade = 0.3
-    /// 本市与全国的地图倾斜（纵向压扁的比例）。
-    static let tilt: CGFloat = 0.62
 
     func draw(in context: inout GraphicsContext, size: CGSize) {
         if layers.nearby > 0.01 { drawNearby(in: context) }
-        if layers.city > 0.01 { drawCity(in: context, size: size) }
+        if layers.city > 0.01 { drawCity(in: context) }
         if layers.nation > 0.01 { drawNation(in: context) }
     }
 
@@ -178,19 +172,9 @@ struct XinghuoScene {
 
     // MARK: - 本市
 
-    private func drawCity(in base: GraphicsContext, size: CGSize) {
+    private func drawCity(in base: GraphicsContext) {
         var context = base
         context.opacity = layers.city
-        context.translateBy(x: cityFocus.x, y: cityFocus.y)
-        context.scaleBy(x: layers.cityZoom, y: layers.cityZoom)
-        context.translateBy(x: -cityFocus.x, y: -cityFocus.y)
-        // 底板：每个区一团柔和的圆叠在一起，形状只来自各区的位置 —— 不是行政边界。
-        var plate = Path()
-        for pillar in cityPillars {
-            plate.addEllipse(in: CGRect(x: pillar.base.x - 52, y: pillar.base.y - 52 * Self.tilt,
-                                        width: 104, height: 104 * Self.tilt))
-        }
-        context.fill(plate, with: .color(Self.color(pick(AppColors.Xinghuo.plateTone))))
         let labelled = Set(cityPillars.filter { $0.height > 0 }.map(\.region.adcode))
         drawPillars(cityPillars, grow: { _ in Self.ease(layers.cityGrow) }, labelled: labelled, mine: nil, in: context)
     }
@@ -200,9 +184,6 @@ struct XinghuoScene {
     private func drawNation(in base: GraphicsContext) {
         var context = base
         context.opacity = layers.nation
-        context.translateBy(x: nationFocus.x, y: nationFocus.y)
-        context.scaleBy(x: layers.nationZoom, y: layers.nationZoom)
-        context.translateBy(x: -nationFocus.x, y: -nationFocus.y)
         let mine = snapshot?.city?.adcode
         // 标名字的：陪跑员最多的四座、你所在的城市、点中的那座。其余只立柱，免得字挤成一团。
         let top = nationPillars.filter { $0.height > 0 }.sorted { $0.region.volunteers > $1.region.volunteers }.prefix(4)

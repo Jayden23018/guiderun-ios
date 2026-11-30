@@ -10,6 +10,7 @@
 - [x] 1.6 `AppColors.Xinghuo` replaced; `XinghuoColorContrastTests` with two red checks.
 - [x] 1.7 Unit tests `XinghuoSnapshotTests` and `XinghuoLayoutAndStateTests`; UI audit cases for both ends (blind side includes AX5) and the failure state.
 - [x] 1.8 Docs: design-direction §2, mockups INDEX row, design files archived, old change marked superseded.
+- [x] 1.9 City and nation scopes on the AMap base map (owner, 2026-11-30): `XinghuoMercatorProjection`, one map per scope, pillars without tilt, city plate removed.
 
 ## 2. Verification (owner, on device)
 
@@ -18,3 +19,4 @@
 - [ ] 2.3 Real-key build: check glow and rope alignment on the AMap backdrop, light and dark; 3 km and 10 km radius.
 - [ ] 2.4 Check the other maps still behave (booking start point, order pages, track replay, run record).
 - [ ] 2.5 After backend#378 ships: real data on production; 404 before that shows "load failed".
+- [ ] 2.6 Real-key build: city and nation pillar bases sit on their districts / cities on the base map, light and dark.
