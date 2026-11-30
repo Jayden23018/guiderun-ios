@@ -5,7 +5,7 @@
 //   rules-ui.mjs     界面与交互
 //   rules-safety.mjs 数据、安全与状态机
 //
-// 每条规则的字段：`pattern`（逐行匹配）、可选的 `check(line, statement, src, before)`（二次判定）、
+// 每条规则的字段：`pattern`（逐行匹配）、可选的 `check(line, statement, src, before, filePath)`（二次判定）、
 // 可选的 `files` / `exceptFiles`（路径闸）、`why`（拦下时给 Claude 的说明）。
 
 import fs from 'node:fs';
@@ -46,7 +46,8 @@ export function scanSwift(filePath) {
       // 第三个实参是整份文件：少数规则要看「本文件声明过什么」才判得了（`emergency-state-write`）。
       // 第四个实参是**前向**窗口（本行之前的全部行）：`status-set-literal` 要判「这个字面量在不在一个 switch 块里」，
       // 而那个 `switch` 可能在 30 行以上的地方（迁移表逐态列完很长）。
-      if (rule.check && !rule.check(line, lines.slice(i, i + 4).join('\n'), src, lines.slice(0, i))) continue;
+// 第五个实参是被扫描文件的路径：`order-tracking-outside-core` 要按「哪个符号 × 哪个文件」判白名单。
+      if (rule.check && !rule.check(line, lines.slice(i, i + 4).join('\n'), src, lines.slice(0, i), filePath)) continue;
       fail(id, `${filePath}:${i + 1}\n  ${line.trim()}\n\n${rule.why}`);
     }
   }

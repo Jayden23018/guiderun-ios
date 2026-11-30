@@ -28,8 +28,8 @@
 
 ## 4. 第 4 批：守卫与收尾
 
-- [ ] 4.1 `scripts/hooks/guard.mjs` 加守卫：`blindRun/` 下 `Core/` 以外直接用订单跟踪相关 publisher 就拦（首页仍在用的列白名单）；在故意违规的临时文件上验红、删掉后验绿
-- [ ] 4.2 `docs/review/architecture-20261108.md` 结论表候选 5 填实际 PR 号
+- [x] 4.1 `scripts/hooks/guard.mjs` 加守卫：`blindRun/` 下 `Core/` 以外直接用订单跟踪相关 publisher 就拦（首页仍在用的列白名单）；在故意违规的临时文件上验红、删掉后验绿
+- [x] 4.2 `docs/review/architecture-20261108.md` 结论表候选 5 填实际 PR 号
 
 ## 5. 收尾
 

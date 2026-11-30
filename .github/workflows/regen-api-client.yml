@@ -1,0 +1,191 @@
+name: regen-api-client
+
+# 按后端契约自动重新生成 API 客户端（#930）。
+#
+# 为什么有它：「后端改了契约 → 手动开一个会话重新生成 → 开 PR」已经手动做过 17 次。
+# 一键脚本早就有，缺的只是「谁来按」。本任务每天取一次后端 main 的 docs/api_spec.yaml，
+# 重新生成；Packages/AidRunAPI/Sources/AidRunAPI 有 diff 才推固定分支并开（或更新）一个 PR，没有 diff 什么都不留。
+#
+# 这是**加**一个任务，不改 verify.yml 里任何门禁。自动开出的 PR 照常走 verify.yml 的全部检查
+# （含「重新生成 API 客户端并比对」与编译门禁），合并仍由人决定。生成代码不进 App 运行时
+# （Packages/AidRunAPI/Package.swift），自动 PR 的风险低；漂移报告里有「手写模型缺字段」时 PR 描述会标出来，
+# 由人判断要不要接入（skill aidrun-contract-sync 的分级）。
+#
+# ── 用哪个 token（GitHub 官方文档，2026-11-30 核实）──
+# https://docs.github.com/en/actions/concepts/security/github_token 「When GITHUB_TOKEN triggers workflow runs」：
+#   · 用 GITHUB_TOKEN 做的事不会触发新的 workflow run（workflow_dispatch / repository_dispatch 除外）。
+#   · 例外：用 GITHUB_TOKEN 开出或更新的 PR，pull_request 的 opened / synchronize / reopened 会建 run，
+#     但处于「需要批准」状态，要有写权限的人在 PR 页面点 "Approve workflows to run" 才会跑。
+#   · 原文的建议：要让 PR 上的检查不经批准就跑，创建 / 更新 PR 时改用 GitHub App 安装令牌或个人访问令牌（PAT）。
+# 所以这里优先用仓库 secret `AUTO_REGEN_PR_TOKEN`（细粒度 PAT：仅本仓库，Contents 读写 + Pull requests 读写），
+# 没配时退回 GITHUB_TOKEN —— 照样能开 PR，只是编译门禁要有人点一下批准才跑。
+# 另需：仓库 Settings → Actions → General → Workflow permissions 勾选
+# "Allow GitHub Actions to create and approve pull requests"（只有用 GITHUB_TOKEN 开 PR 时才需要；用 PAT 不需要）。
+
+on:
+  schedule:
+    - cron: '47 1 * * *'   # UTC 01:47 = 北京时间 09:47，排在 verify.yml 的 01:17 之后；错开整点（整点是排队高峰）
+  workflow_dispatch:
+  # 后端仓库在 spec 合并后可以发 repository_dispatch（event_type: backend-spec-updated）让这里立刻跑，不用等第二天。
+  # 后端那一侧的发送端要在后端仓库里加，这里只负责接。
+  repository_dispatch:
+    types: [backend-spec-updated]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: regen-api-client
+  cancel-in-progress: false
+
+env:
+  BRANCH: chore/auto-regen-api-client
+  GEN_DIR: Packages/AidRunAPI/Sources/AidRunAPI
+  # 只写进 env，不插值进 shell 串。
+  HAS_BACKEND_TOKEN: ${{ secrets.BACKEND_REPO_TOKEN != '' }}
+
+jobs:
+  regen:
+    name: 重新生成 API 客户端
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-15' }}
+    steps:
+      - name: 后端令牌在不在
+        # 没令牌这个任务毫无意义：不能像 verify.yml 那样发 warning 空过 —— 那会让「每天都在检查」变成假象。
+        run: |
+          if [ "$HAS_BACKEND_TOKEN" != "true" ]; then
+            echo "::error title=拿不到后端契约::未配置 BACKEND_REPO_TOKEN，无法取后端 docs/api_spec.yaml。"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.AUTO_REGEN_PR_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Checkout backend contract
+        uses: actions/checkout@v4
+        with:
+          repository: Jayden23018/blind-run-backend
+          ref: ${{ vars.BACKEND_REF || 'main' }}
+          token: ${{ secrets.BACKEND_REPO_TOKEN }}
+          path: .backend
+
+      # 与 verify.yml 编译门禁同一写法：runner 默认 Xcode 会被不打招呼地换掉，显式钉住。
+      - name: Select Xcode
+        env:
+          WANT: ${{ vars.XCODE_VERSION || '26' }}
+        run: |
+          set -e
+          APP="$(ls -d /Applications/Xcode_${WANT}*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$APP" ]; then
+            echo "::error::runner 上没有 Xcode ${WANT}.x。现有：$(ls -d /Applications/Xcode*.app | tr '\n' ' ')"
+            exit 1
+          fi
+          sudo xcode-select -s "$APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: 重新生成
+        run: scripts/generate-api-client.sh .backend/docs/api_spec.yaml
+
+      - name: 有没有漂移
+        id: drift
+        run: |
+          # 用 status --porcelain 而不是 diff：diff 看不见未跟踪文件（契约新增路径会生成新文件）。
+          if [ -n "$(git status --porcelain -- "$GEN_DIR")" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "生成代码与后端契约一致，无漂移。"
+          fi
+
+      # ── 没有漂移：不开 PR、不留空分支。前一天开的自动 PR 若已无意义（已被合并 / 契约改回去）就关掉并删分支。──
+      - name: 没有漂移时清掉过期的自动分支
+        if: steps.drift.outputs.changed == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_REGEN_PR_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          OPEN="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number -q '.[0].number')"
+          if [ -n "$OPEN" ]; then
+            gh pr close "$OPEN" --repo "$GITHUB_REPOSITORY" --delete-branch \
+              --comment "后端契约与 main 上的生成代码已经一致，这个自动 PR 不再需要，已关闭。"
+          elif git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git push origin --delete "$BRANCH"
+          fi
+
+      - name: 漂移报告
+        if: steps.drift.outputs.changed == 'true'
+        run: |
+          # 与 pre-push、sync-api-client.sh 共用同一份实现（读工作区里未提交的生成 diff）。
+          node scripts/report-drift-fields.mjs | tee "$RUNNER_TEMP/drift-report.txt"
+
+      - name: 推固定分支并开 / 更新 PR
+        if: steps.drift.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.AUTO_REGEN_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          USING_PAT: ${{ secrets.AUTO_REGEN_PR_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          SPEC_SHA="$(git -C .backend rev-parse --short HEAD)"
+          REPORT="$(cat "$RUNNER_TEMP/drift-report.txt")"
+
+          # 分支每次从当前 main 重建，只含这一次的生成产物，归本任务独占，所以用强推。
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add -A -- "$GEN_DIR"
+          git commit -q -m "chore: 按后端契约 ${SPEC_SHA} 重新生成 API 客户端（自动）"
+
+          # 远端那条分支的产物已经和这次一样就不重复推，免得每天白白触发一轮 CI。
+          PUSHED=0
+          git fetch -q origin "$BRANCH" 2>/dev/null || true
+          if git rev-parse --verify -q "origin/$BRANCH" >/dev/null && git diff --quiet "origin/$BRANCH" HEAD; then
+            echo "远端 $BRANCH 与这次生成的结果完全一致，不重复推送。"
+          else
+            git push --force origin "$BRANCH"
+            PUSHED=1
+          fi
+
+          if echo "$REPORT" | grep -q '❌'; then
+            ATTENTION='**⚠️ 有新字段手写模型里没有（报告里的 ❌ 行）。生成代码不进运行时，合并它不会让 App 读到这些字段；要不要接入请人判断（skill `aidrun-contract-sync` 的分级）。**'
+          else
+            ATTENTION='报告里没有「手写模型缺字段」的项，可以直接合并。'
+          fi
+          if [ "$USING_PAT" = "true" ]; then
+            CI_NOTE='本 PR 用 `AUTO_REGEN_PR_TOKEN` 开出，检查会自动运行。'
+          else
+            CI_NOTE='本 PR 用默认 `GITHUB_TOKEN` 开出（未配置 `AUTO_REGEN_PR_TOKEN`），检查处于「需要批准」状态，要在 PR 页面点 "Approve workflows to run" 才会跑编译门禁。'
+          fi
+
+          {
+            echo "后端契约（\`Jayden23018/blind-run-backend\` ${SPEC_SHA}）与本仓库 check-in 的生成代码不一致，由定时任务 \`regen-api-client\` 重新生成。"
+            echo
+            echo "$ATTENTION"
+            echo
+            echo "$CI_NOTE"
+            echo
+            echo "## 漂移报告（\`scripts/report-drift-fields.mjs\`）"
+            echo
+            echo '```text'
+            echo "$REPORT"
+            echo '```'
+            echo
+            echo "## 依赖"
+            echo
+            echo "无"
+            echo
+            echo "## 交接"
+            echo
+            echo "- ✅ 已完成：重新生成 \`$GEN_DIR\`，机器产物，不要手改。"
+            echo "- ⏳ 未完成 / 已知问题：新字段是否要接入手写模型，见上面的漂移报告。"
+            echo "- ➡ 下一步：人看过漂移报告后合并；需要接入的字段另开任务。"
+          } > "$RUNNER_TEMP/pr-body.md"
+
+          OPEN="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number -q '.[0].number')"
+          if [ -n "$OPEN" ]; then
+            gh pr edit "$OPEN" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/pr-body.md"
+            echo "已更新 PR #$OPEN（推送：$PUSHED）"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" \
+              --title "chore: 按后端契约 ${SPEC_SHA} 重新生成 API 客户端（自动）" \
+              --body-file "$RUNNER_TEMP/pr-body.md"
+          fi
