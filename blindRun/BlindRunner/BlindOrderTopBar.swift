@@ -233,7 +233,7 @@ struct BlindOrderHelpPill: View {
     }
 
     private var fill: Color {
-        if isCloud { return AppColors.destructive }
+        if isCloud { return AppColors.ButtonPalette.helpFill }
         return surface == .onDark ? .clear : AppColors.Flow.surface
     }
 }

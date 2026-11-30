@@ -419,7 +419,7 @@ struct VolunteerRunHelpPanel: View {
             .foregroundColor(.white)
             .padding(.horizontal, 16)
             .frame(minHeight: 72)
-            .background(AppColors.Flow.helpText, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(AppColors.ButtonPalette.helpPanelFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
