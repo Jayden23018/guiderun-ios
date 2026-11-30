@@ -54,10 +54,9 @@ enum BlindOrderStageCopy {
     static let matchingCardLead = "可以先离开这个页面"
     static let matchingCardBody = "找到后马上通知你"
     /// ① 当前步小字（#926，稿 `blind-matching-wait-20261111/` 第 3 条）：「已等 3 分钟」「已等 2 小时 15 分钟」。
-    /// 「X 小时 Y 分钟」沿用仓库已有的格式器，不另写一份（稿 B 帧注释）。取 `VolunteerMeetupPlanCopy` 那份
-    /// 是因为它不带 `@MainActor`（约跑页、跑步记录那两份都挂在 view model 上）；整小时写「2 小时」。
+    /// 「X 小时 Y 分钟」沿用仓库唯一那份格式器（`RunRecordHistoryViewModel.serviceDuration`，`nonisolated`），不另写（稿 B 帧注释）；整小时写「2 小时」。
     static func matchingWaited(minutes: Int) -> String {
-        "已等 \(VolunteerMeetupPlanCopy.durationText(minutes))"
+        "已等 \(RunRecordHistoryViewModel.serviceDuration(Int64(minutes)))"
     }
     /// ① 当前步小字的前半句：后端推了 `DISPATCH_EXPANDING`（#949）。派单进度不再弹浮层，原位写在这一行。
     /// 不说「第 N 轮」：轮次是后端内部的扩圈序号，用户拿它做不了任何事。

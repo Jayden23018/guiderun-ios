@@ -113,7 +113,7 @@ final class VolunteerRunRecordTests: XCTestCase {
     func testServiceRowNeverCarriesAConfirmationStatus() {
         let content = VolunteerRunRecordContent(record: record())
         XCTAssertEqual(content.serviceText, "志愿服务 45 分钟")
-        XCTAssertEqual(content.serviceRange, "08:00–08:45")
+        XCTAssertEqual(content.serviceRange, "8:00–8:45")
         let everything = [content.serviceText, content.serviceRange, content.title, content.sosLine].compactMap { $0 }.joined()
         XCTAssertFalse(everything.contains("确认"), "D5：不出现「待确认」")
     }
@@ -124,8 +124,8 @@ final class VolunteerRunRecordTests: XCTestCase {
             RunEvent(type: .rest, at: "2026-09-20T08:10:00", inferred: true, durationSec: 100, lat: nil, lng: nil)
         ]))
         XCTAssertEqual(content.timeline.map(\.text), ["开始服务", "休息 1:40"])
-        XCTAssertEqual(content.timeline.map(\.time), ["08:00", "约08:10"])
-        XCTAssertEqual(content.timeline[1].accessibilityLabel, "约08:10，休息1分40秒")
+        XCTAssertEqual(content.timeline.map(\.time), ["8:00", "约8:10"])
+        XCTAssertEqual(content.timeline[1].accessibilityLabel, "约8:10，休息1分40秒")
         XCTAssertEqual(content.sosLine, "全程没有触发紧急求助")
         XCTAssertEqual(VolunteerRunRecordContent(record: record(sosTriggered: true)).sosLine, "此订单触发过紧急求助")
     }

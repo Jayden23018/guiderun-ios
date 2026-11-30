@@ -98,8 +98,8 @@ struct VolunteerRunRecordContent {
         // D5：没有「待确认」之类的状态。
         serviceDuration = record.service.durationMin.map { RunRecordHistoryViewModel.serviceDuration(Int64($0)) }
         serviceText = serviceDuration.map { "志愿服务 \($0)" }
-        let serviceStart = record.service.startedAt?.backendTimestamp.map(DateFormatter.aidRunDisplayClockPadded.string(from:))
-        let serviceEnd = record.service.completedAt?.backendTimestamp.map(DateFormatter.aidRunDisplayClockPadded.string(from:))
+        let serviceStart = record.service.startedAt?.backendTimestamp.map(DateFormatter.aidRunDisplayClock.string(from:))
+        let serviceEnd = record.service.completedAt?.backendTimestamp.map(DateFormatter.aidRunDisplayClock.string(from:))
         serviceRange = serviceStart.flatMap { s in serviceEnd.map { "\(s)–\($0)" } }
 
         timeline = record.events.map { Self.timelineEntry($0) }
@@ -167,7 +167,7 @@ struct VolunteerRunRecordContent {
     }
 
     private static func timelineEntry(_ event: RunEvent) -> TimelineEntry {
-        let clock = event.at.backendTimestamp.map(DateFormatter.aidRunDisplayClockPadded.string(from:)) ?? ""
+        let clock = event.at.backendTimestamp.map(DateFormatter.aidRunDisplayClock.string(from:)) ?? ""
         // 由轨迹推算的时刻（REST、RUN_ENDED）标「约」，不冒充订单日志里的真实时刻。
         let time = event.inferred ? "约\(clock)" : clock
         let text: String
@@ -285,7 +285,7 @@ struct VolunteerRunRecordPage: View {
 
     // MARK: 头部
 
-    /// 一整句读屏：「户外跑步，3.2 公里，2026年9月24日 05:10到05:32，奥林匹克森林公园」。
+    /// 一整句读屏：「户外跑步，3.2 公里，2026年9月24日 5:10到5:32，奥林匹克森林公园」。
     /// identifier 沿用改版前距离那一格的 `runRecordDistance`（UI 用例按它等页面加载完）。
     private func header(_ content: VolunteerRunRecordContent) -> some View {
         RunRecordHeroHeader(place: content.place, distanceText: content.distanceText, dateRange: content.dateRange)

@@ -82,7 +82,7 @@ extension BlindBookingViewModel {
     /// 说了三个小时就该念「3 小时」，不是念一个最接近的档位名。
     var resolvedDurationText: String? {
         guard let minutes = resolvedDurationMinutes else { return nil }
-        return Self.durationText(forMinutes: minutes)
+        return RunRecordHistoryViewModel.serviceDuration(Int64(minutes))
     }
 
     /// 这一单**实际会被提交**的结束时刻。
@@ -109,18 +109,8 @@ extension BlindBookingViewModel {
         guard resolvedDurationMinutes == nil else {
             return "预计 \(timeText) 结束。"
         }
-        let fallback = Self.durationText(forMinutes: AppConstants.Timing.defaultBookingDurationMinutes)
+        let fallback = RunRecordHistoryViewModel.serviceDuration(Int64(AppConstants.Timing.defaultBookingDurationMinutes))
         return "没有说跑多久，按 \(fallback) 计，预计 \(timeText) 结束。"
-    }
-
-    static func durationText(forMinutes minutes: Int) -> String {
-        let hours = minutes / 60
-        let remainder = minutes % 60
-        switch (hours, remainder) {
-        case (0, _): return "\(remainder) 分钟"
-        case (_, 0): return "\(hours) 小时"
-        default: return "\(hours) 小时 \(remainder) 分钟"
-        }
     }
 
     /// 读回里那句出发地点。**念 `spokenStartLocationDescription` 而不是完整地址** ——

@@ -190,14 +190,12 @@ extension VolunteerRunDataView {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// 时长的大号数字：整小时只写「2 小时」，不写「2 小时 0 分钟」（规则同全仓 `VolunteerServiceTrend.durationParts`，#849）。
     func durationNumber(_ minutes: Int64) -> some View {
-        let hours = minutes / 60
-        let rest = minutes % 60
-        let parts: [(String, String)] = hours > 0 ? [("\(hours)", "小时"), ("\(rest)", "分钟")] : [("\(rest)", "分钟")]
-        return parts.enumerated().reduce(Text("")) { text, item in
+        VolunteerServiceTrend.durationParts(minutes).enumerated().reduce(Text("")) { text, item in
             text
-                + Text(item.offset == 0 ? item.element.0 : " \(item.element.0)").font(.title.bold())
-                + Text(" \(item.element.1)").font(AppFonts.body().weight(.semibold)).foregroundColor(AppColors.textSecondary)
+                + Text(item.offset == 0 ? item.element.value : " \(item.element.value)").font(.title.bold())
+                + Text(" \(item.element.unit)").font(AppFonts.body().weight(.semibold)).foregroundColor(AppColors.textSecondary)
         }
         .foregroundColor(AppColors.textPrimary)
         .fixedSize(horizontal: false, vertical: true)

@@ -78,8 +78,9 @@ enum VolunteerServiceTrend {
         RunRecordHistoryViewModel.serviceDuration(max(0, minutes))
     }
 
-    /// 「12 小时 40 分钟」拆成数字和单位两段，好让数字大、单位小。
-    static func durationParts(_ minutes: Int64) -> [(value: String, unit: String)] {
+    /// 「12 小时 40 分钟」拆成数字和单位两段，好让数字大、单位小。整小时只写小时，不到一小时只写分钟，负数按 0。
+    /// 「X 小时 Y 分钟」的规则全仓只有这一份，文字版 `RunRecordHistoryViewModel.serviceDuration` 是把它拼起来（#849）。
+    nonisolated static func durationParts(_ minutes: Int64) -> [(value: String, unit: String)] {
         let clamped = max(0, minutes)
         let hours = clamped / 60
         let rest = clamped % 60
