@@ -171,6 +171,9 @@ enum ErrorCode: String, Codable, Sendable {
     case introCallPlanTimeUnavailable = "INTRO_CALL_PLAN_TIME_UNAVAILABLE"
     case introCallPlanTooFarFromOriginal = "INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL"
     case introCallPlanTooManySubmissions = "INTRO_CALL_PLAN_TOO_MANY_SUBMISSIONS"
+    // 503：改了集合点，后端按新坐标算地址没算出来（backend#1092 / #756）。不改地点重交照常成功；
+    // 被拒的这一次也计入每轮提交次数，所以客户端不自动重试，由陪跑员点「不改地点，直接提交」。
+    case introCallPlanLocationUnverified = "INTRO_CALL_PLAN_LOCATION_UNVERIFIED"
     // 跑者在汇合态取消得太早（后端 #682，iOS #395）：距「这一次到达」与「计划开跑」中较晚的那个
     // 还不足后端配置的分钟数。后端 `message` 带着可取消的时刻，**念它**（`prefersServerMessage`）——
     // 本地文案说不出时刻。正常路径下按钮到点前是置灰的，走到这里多半是两端时钟有偏差。
@@ -365,6 +368,8 @@ enum ErrorCode: String, Codable, Sendable {
             return IntroCallMeetupCopy.planTooFarFromOriginal
         case .introCallPlanTooManySubmissions:
             return IntroCallMeetupCopy.planTooManySubmissions
+        case .introCallPlanLocationUnverified:
+            return IntroCallMeetupCopy.planLocationUnverified
         case .blindCancelTooEarly:
             // 只在后端 message 为空时才会被念到（`prefersServerMessage`）。
             return BlindArrivalCancelCopy.tooEarlyFallback

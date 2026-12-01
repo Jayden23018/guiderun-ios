@@ -46,6 +46,9 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     /// 新版客户端两种状态下都必须走得通（陪跑员一律 `PUT /plan`、盲人一律带 `planVersion`），
     /// 所以用例要能把它拨到 `true` 验一遍：关着时老路也通，会把「新客户端漏发 planVersion」藏起来。
     var introCallPlanRequired = false
+    /// 演「后端按新坐标算不出地址」：改了集合点的 `PUT /plan` 一律 503 `INTRO_CALL_PLAN_LOCATION_UNVERIFIED`（backend#1092）。
+    /// 截图用环境变量 `AIDRUN_MOCK_INTRO_CALL_PLAN_LOCATION_UNVERIFIED=1` 打开。
+    var introCallPlanLocationUnverified = ProcessInfo.processInfo.environment["AIDRUN_MOCK_INTRO_CALL_PLAN_LOCATION_UNVERIFIED"] == "1"
     var emergencyEventSequence: Int64 = 9000
     /// 当前未终态的紧急事件，`GET /api/emergency/active` 的回放源。撤销后置 nil。
     var activeEmergencyEvent: EmergencyEventResponse?

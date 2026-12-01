@@ -111,12 +111,8 @@ struct VolunteerMeetupPlanDraft: Equatable {
         return plannedStart != original.plannedStartTime
     }
 
-    /// 同名不同点也算改（与 `IntroCallMeetupPlan.changes` 同一条：坐标挪了就要让跑者听到距离）。
-    var placeChanged: Bool {
-        guard let place else { return false }
-        if place.address != original.startAddress?.trimmingCharacters(in: .whitespacesAndNewlines) { return true }
-        return (distanceFromOriginal ?? 0) >= 1
-    }
+    /// 只看坐标（backend#1092）：后端把「坐标与订单此刻的集合点相同」当成没改，地址文字不看。同名不同点照样算改；原约没坐标时比不了，选了就算改。
+    var placeChanged: Bool { place != nil && (distanceFromOriginal ?? .infinity) >= 1 }
 
     /// 时段单上的准点是陪跑员第一次定，不是「改了原约」，所以不算变更项。
     var changedItems: [ChangedItem] {
@@ -263,6 +259,8 @@ enum VolunteerMeetupPlanErrorSlot: Equatable {
 struct VolunteerMeetupPlanSubmitError: Equatable {
     let slot: VolunteerMeetupPlanErrorSlot
     let message: String
+    /// 503 `INTRO_CALL_PLAN_LOCATION_UNVERIFIED`：集合地点那一块给「不改地点，直接提交」（backend#1092）。
+    var offersSubmitWithoutPlace = false
 
     /// - Parameter distanceFromOriginal: 超距时就地拼「距原集合地点 8.4 公里，超出 3 公里调整上限。」
     ///   拿不到距离（原约缺坐标）就退回 `IntroCallMeetupCopy.planTooFarFromOriginal`。
@@ -285,6 +283,8 @@ struct VolunteerMeetupPlanSubmitError: Equatable {
             let message = distanceFromOriginal.map(VolunteerMeetupPlanCopy.tooFarFromOriginal(meters:))
                 ?? IntroCallMeetupCopy.planTooFarFromOriginal
             return Self(slot: .place, message: message)
+        case .introCallPlanLocationUnverified:
+            return Self(slot: .place, message: IntroCallMeetupCopy.planLocationUnverified, offersSubmitWithoutPlace: true)
         default:
             return Self(slot: .general, message: IntroCallMeetupCopy.planSubmitErrorMessage(for: error))
         }
