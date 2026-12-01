@@ -76,15 +76,14 @@ struct RunCardsScaffold<TopBar: View, Header: View, Content: View>: View {
 /// 2026-12-01 装机后去掉了两个头像和连绳（负责人：「视觉上看起来有点奇怪」），对方名字平时不上屏。
 ///
 /// 第二行什么时候有：
-/// - 跑步中、对方位置正常：没有；
-/// - 跑步中、收不到对方位置：「● 定位信号弱」（提示条同一时刻只有一条，这一行保证这件事总看得见）；
+/// - 跑步中：没有。收不到对方位置时不在这里说（负责人：「不是常有的」），页上另有提示条，读屏照旧念定位状态；
 /// - 暂停（给了 `note`）：「暂停期间不计志愿时长」；
 /// - 跑完了（没给 `isLocationFresh`）：`companion`，即「和李*一起 · 今天 7:02–7:44」。
 struct RunCardsHeader: View {
     let title: String
     /// 跑完了那一屏的第二行。跑步中不上屏。
     let companion: String
-    /// 非 `nil` = 跑步中。
+    /// 非 `nil` = 跑步中（只用来区分跑步中和跑完了，值本身不上屏）。
     var isLocationFresh: Bool?
     /// 暂停时的第二行（「暂停期间不计志愿时长」）。
     var note: String?
@@ -107,16 +106,7 @@ struct RunCardsHeader: View {
     private var secondLine: some View {
         if let note {
             Text(note).fixedSize(horizontal: false, vertical: true)
-        } else if let isLocationFresh {
-            if !isLocationFresh {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(AppColors.warning)
-                        .frame(width: FlowMetrics.locationDotDiameter, height: FlowMetrics.locationDotDiameter)
-                    Text(BlindRunCopy.locationStale)
-                }
-            }
-        } else {
+        } else if isLocationFresh == nil {
             Text(companion).fixedSize(horizontal: false, vertical: true)
         }
     }

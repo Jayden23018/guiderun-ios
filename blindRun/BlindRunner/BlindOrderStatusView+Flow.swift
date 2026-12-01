@@ -116,10 +116,10 @@ extension BlindOrderStatusView {
                 : nil,
             finishedTimeRange: finishTimes.range,
             cards: {
+                // 跑步中不放「让陪跑员的手机响」（负责人 2026-12-01 装机后：「太大太丑，而且也不能让他手机响，删掉这个按钮」）。
+                // 汇合阶段（⑥ 抽屉）那一枚不受影响。
                 if isFinished {
                     BlindRunFinishedCards(order: order, track: trackViewModel.track)
-                } else if BlindRingVolunteerCopy.isAvailable(in: order.status) {
-                    BlindRingVolunteerRow(orderId: order.orderId, status: order.status)
                 }
             },
             footer: { flowSkeletonFooter(order) }
