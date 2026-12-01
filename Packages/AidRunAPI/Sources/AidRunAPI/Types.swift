@@ -796,8 +796,11 @@ public protocol APIProtocol: Sendable {
     ///   保证盲人在窗口最后一刻确认时仍满足最小提前量) / `APPOINTMENT_TOO_FAR` / `APPOINTMENT_OUTSIDE_DUTY_HOURS` / `APPOINTMENT_TOO_LONG` / `APPOINTMENT_TOO_SHORT` / `APPOINTMENT_IN_NIGHT_WINDOW`(422)；
     ///   跑者那边该时段另有一单 → 409 `INTRO_CALL_PLAN_TIME_UNAVAILABLE`（🚨 **刻意不说原因**，客户端只说「这个时间不行，换一个试试」）
     /// - 陪跑员自己在该时段已答应了别人 → 409 `VOLUNTEER_ALREADY_ENGAGED`（不论改没改时间）
-    /// - 改了地点：新集合点不在开放范围内 → 422 `ORDER_OUTSIDE_OPEN_AREA`（#896）；与原约直线距离 > `app.intro-call.plan-max-relocation-meters`（默认 3000 米）→ 422 `INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL`；
-    ///   地址与两个坐标没有一起传 → 400 `BAD_REQUEST`
+    /// - 改了地点：新集合点不在开放范围内 → 422 `ORDER_OUTSIDE_OPEN_AREA`（#896）；与**这一单第一次下单时的起点**直线距离 > `app.intro-call.plan-max-relocation-meters`（默认 3000 米）→ 422 `INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL`
+    ///   （#756：基准不随换代移动，约成后换人再改也不会越挪越远）；地址与两个坐标没有一起传 → 400 `BAD_REQUEST`
+    /// - 改了地点时，🚩 **集合点地址由服务端按新坐标逆地理算出**（#756），陪跑员传的 `startAddress` 不作数（盲人听到的就是坐标对应的地方）。
+    ///   返回的安排单里 `startAddress` 是算出的那一句，客户端以它为准展示和朗读。算不出（高德失败 / 超时等）→ 503 `INTRO_CALL_PLAN_LOCATION_UNVERIFIED`，
+    ///   提示「暂时核实不了新地点，可以先不改地点提交」；不带集合点三项再提交照常成功。坐标与订单此刻的集合点相同视为没改地点，地址文字不看
     /// - 资质同 `POST /{id}/respond` 的 `ACCEPT`：403 `VOLUNTEER_NOT_VERIFIED` / `TRAINING_NOT_COMPLETED` / `VOLUNTEER_NOT_AVAILABLE`
     /// - 这一轮已提交 `app.intro-call.plan-max-submissions-per-round` 次（默认 10，**被拒的也算**）→ 409 `INTRO_CALL_PLAN_TOO_MANY_SUBMISSIONS`。
     ///   用途是不让「时段不可用」被拿来逐个时段探测跑者日程，也不让无限改版让跑者一直确认不了
@@ -917,6 +920,21 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /api/orders/{id}/quick-message`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/quick-message/post(sendQuickMessage)`.
     func sendQuickMessage(_ input: Operations.sendQuickMessage.Input) async throws -> Operations.sendQuickMessage.Output
+    /// 这一单上我能举报的人（举报入口用）
+    ///
+    /// （2026-12-01 新增，#915）列出你在这一单上能举报的全部对方，每项的 `userId` 直接填进 `POST /api/reports` 的 `targetUserId`（可同时带这个 `orderId`）。
+    /// 列出来的人一定能被受理：判定与举报接口是同一个方法。
+    ///
+    /// - **跑者**：订单上的陪跑员，加上这一单回应过邀请（接单、有意向）的全部陪跑员，不只最后一位。接单后又离开的、通话磨合过没接成的都在里面。
+    /// - **陪跑员**：订单上的陪跑员，或在这一单上接过单、点过有意向的陪跑员（含接单后自己取消、此时 `GET /api/orders/{id}` 已是 403 的人），能列出这一单的跑者。
+    /// - 只收到邀请（拒绝、过期、被撤回）的陪跑员：盲人这边列不出他，他调这个端点得到 403。
+    ///
+    /// 不含手机号、地址。对方已注销的不列出。列表可能为空（例如还没有人回应过）。
+    /// 调用方不是这一单的当事人时，错误与 `GET /api/orders/{id}` 对陌生人的错误逐字相同。
+    ///
+    /// - Remark: HTTP `GET /api/orders/{id}/reportable-counterparts`.
+    /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)`.
+    func getReportableCounterparts(_ input: Operations.getReportableCounterparts.Input) async throws -> Operations.getReportableCounterparts.Output
     /// 响应派单（接单 / 跳过，VOLUNTEER）
     ///
     /// 串行派单的唯一响应入口（旧 `/accept`、`/reject` 已 @Deprecated 并委托到此逻辑）。
@@ -2727,8 +2745,11 @@ extension APIProtocol {
     ///   保证盲人在窗口最后一刻确认时仍满足最小提前量) / `APPOINTMENT_TOO_FAR` / `APPOINTMENT_OUTSIDE_DUTY_HOURS` / `APPOINTMENT_TOO_LONG` / `APPOINTMENT_TOO_SHORT` / `APPOINTMENT_IN_NIGHT_WINDOW`(422)；
     ///   跑者那边该时段另有一单 → 409 `INTRO_CALL_PLAN_TIME_UNAVAILABLE`（🚨 **刻意不说原因**，客户端只说「这个时间不行，换一个试试」）
     /// - 陪跑员自己在该时段已答应了别人 → 409 `VOLUNTEER_ALREADY_ENGAGED`（不论改没改时间）
-    /// - 改了地点：新集合点不在开放范围内 → 422 `ORDER_OUTSIDE_OPEN_AREA`（#896）；与原约直线距离 > `app.intro-call.plan-max-relocation-meters`（默认 3000 米）→ 422 `INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL`；
-    ///   地址与两个坐标没有一起传 → 400 `BAD_REQUEST`
+    /// - 改了地点：新集合点不在开放范围内 → 422 `ORDER_OUTSIDE_OPEN_AREA`（#896）；与**这一单第一次下单时的起点**直线距离 > `app.intro-call.plan-max-relocation-meters`（默认 3000 米）→ 422 `INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL`
+    ///   （#756：基准不随换代移动，约成后换人再改也不会越挪越远）；地址与两个坐标没有一起传 → 400 `BAD_REQUEST`
+    /// - 改了地点时，🚩 **集合点地址由服务端按新坐标逆地理算出**（#756），陪跑员传的 `startAddress` 不作数（盲人听到的就是坐标对应的地方）。
+    ///   返回的安排单里 `startAddress` 是算出的那一句，客户端以它为准展示和朗读。算不出（高德失败 / 超时等）→ 503 `INTRO_CALL_PLAN_LOCATION_UNVERIFIED`，
+    ///   提示「暂时核实不了新地点，可以先不改地点提交」；不带集合点三项再提交照常成功。坐标与订单此刻的集合点相同视为没改地点，地址文字不看
     /// - 资质同 `POST /{id}/respond` 的 `ACCEPT`：403 `VOLUNTEER_NOT_VERIFIED` / `TRAINING_NOT_COMPLETED` / `VOLUNTEER_NOT_AVAILABLE`
     /// - 这一轮已提交 `app.intro-call.plan-max-submissions-per-round` 次（默认 10，**被拒的也算**）→ 409 `INTRO_CALL_PLAN_TOO_MANY_SUBMISSIONS`。
     ///   用途是不让「时段不可用」被拿来逐个时段探测跑者日程，也不让无限改版让跑者一直确认不了
@@ -2906,6 +2927,29 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// 这一单上我能举报的人（举报入口用）
+    ///
+    /// （2026-12-01 新增，#915）列出你在这一单上能举报的全部对方，每项的 `userId` 直接填进 `POST /api/reports` 的 `targetUserId`（可同时带这个 `orderId`）。
+    /// 列出来的人一定能被受理：判定与举报接口是同一个方法。
+    ///
+    /// - **跑者**：订单上的陪跑员，加上这一单回应过邀请（接单、有意向）的全部陪跑员，不只最后一位。接单后又离开的、通话磨合过没接成的都在里面。
+    /// - **陪跑员**：订单上的陪跑员，或在这一单上接过单、点过有意向的陪跑员（含接单后自己取消、此时 `GET /api/orders/{id}` 已是 403 的人），能列出这一单的跑者。
+    /// - 只收到邀请（拒绝、过期、被撤回）的陪跑员：盲人这边列不出他，他调这个端点得到 403。
+    ///
+    /// 不含手机号、地址。对方已注销的不列出。列表可能为空（例如还没有人回应过）。
+    /// 调用方不是这一单的当事人时，错误与 `GET /api/orders/{id}` 对陌生人的错误逐字相同。
+    ///
+    /// - Remark: HTTP `GET /api/orders/{id}/reportable-counterparts`.
+    /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)`.
+    public func getReportableCounterparts(
+        path: Operations.getReportableCounterparts.Input.Path,
+        headers: Operations.getReportableCounterparts.Input.Headers = .init()
+    ) async throws -> Operations.getReportableCounterparts.Output {
+        try await getReportableCounterparts(Operations.getReportableCounterparts.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// 响应派单（接单 / 跳过，VOLUNTEER）
@@ -8620,11 +8664,11 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/IntroCallPlanRequest/specialNotes`.
             public var specialNotes: Swift.String?
-            /// 改后的集合点地址（高德 POI 名称）。与两个坐标一起传。最长 255 字，超过返回 400
+            /// 改后的集合点地址（高德 POI 名称）。与两个坐标一起传。最长 255 字，超过返回 400。🚩 #756 起只做必填校验、不再采用：服务端按坐标逆地理算出地址写进安排单
             ///
             /// - Remark: Generated from `#/components/schemas/IntroCallPlanRequest/startAddress`.
             public var startAddress: Swift.String?
-            /// 改后的集合点纬度（GCJ-02）。与原约集合点直线距离不得超过 `app.intro-call.plan-max-relocation-meters`（默认 3000 米）
+            /// 改后的集合点纬度（GCJ-02）。与这一单第一次下单时的起点直线距离不得超过 `app.intro-call.plan-max-relocation-meters`（默认 3000 米，#756）
             ///
             /// - Remark: Generated from `#/components/schemas/IntroCallPlanRequest/startLatitude`.
             public var startLatitude: Swift.Double?
@@ -8661,8 +8705,8 @@ public enum Components {
             ///   - plannedStartTime: 改后的开跑时间。不传 = 按原约。新时间须距现在 ≥ `app.order.min-lead-time-minutes` + 本轮通话窗口剩余分钟，其余门槛同下单（最远 `maxLeadDays` 天（默认 30）、时长 ≤300 分钟、不碰 22:00–05:00）
             ///   - runnerTopColor: 陪跑员在电话里问来的跑者上衣颜色。跑者不确定就不传
             ///   - specialNotes: （2026-11-06 新增，#932）这次的备注（跑者的需求，陪跑员在电话里问来），≤200 字，超过返回 400。不传、空串或纯空白 = 按订单原来的。约成时写进订单的 `specialNotes`
-            ///   - startAddress: 改后的集合点地址（高德 POI 名称）。与两个坐标一起传。最长 255 字，超过返回 400
-            ///   - startLatitude: 改后的集合点纬度（GCJ-02）。与原约集合点直线距离不得超过 `app.intro-call.plan-max-relocation-meters`（默认 3000 米）
+            ///   - startAddress: 改后的集合点地址（高德 POI 名称）。与两个坐标一起传。最长 255 字，超过返回 400。🚩 #756 起只做必填校验、不再采用：服务端按坐标逆地理算出地址写进安排单
+            ///   - startLatitude: 改后的集合点纬度（GCJ-02）。与这一单第一次下单时的起点直线距离不得超过 `app.intro-call.plan-max-relocation-meters`（默认 3000 米，#756）
             ///   - startLongitude: 改后的集合点经度（GCJ-02）
             ///   - volunteerTopColor: 陪跑员当天上衣颜色。不传 = 未确认
             public init(
@@ -13452,6 +13496,107 @@ public enum Components {
                 case orderId
                 case reason
                 case targetUserId
+            }
+        }
+        /// （2026-12-01 新增，#915）这一单上你能举报的一个人。`userId` 直接填进 `POST /api/reports` 的 `targetUserId`。
+        ///
+        /// - Remark: Generated from `#/components/schemas/ReportableCounterpartResponse`.
+        public struct ReportableCounterpartResponse: Codable, Hashable, Sendable {
+            /// 对方的掩码姓名，只保留首字（如 `张*`）。没填名字时是「跑者」或「陪跑员」
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReportableCounterpartResponse/nameMasked`.
+            public var nameMasked: Swift.String
+            /// 对方和你在这一单上的关系。开放枚举：遇到不认识的值，按「这一单上和你有过交集的人」显示即可。
+            /// - `ORDER_VOLUNTEER`：订单上现在的陪跑员（含已完成的单、盲人取消的单）
+            /// - `LEFT_AFTER_ACCEPTING`：接过这一单、后来离开了（自己取消，或被系统换下）
+            /// - `INTRO_CALLED`：和你通话磨合过、没有接成这一单
+            /// - `ORDER_BLIND`：这一单的跑者（只有陪跑员会看到这个值）
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReportableCounterpartResponse/relation`.
+            public struct relationPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/ReportableCounterpartResponse/relation/value1`.
+                @frozen public enum Value1Payload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case ORDER_VOLUNTEER = "ORDER_VOLUNTEER"
+                    case LEFT_AFTER_ACCEPTING = "LEFT_AFTER_ACCEPTING"
+                    case INTRO_CALLED = "INTRO_CALLED"
+                    case ORDER_BLIND = "ORDER_BLIND"
+                }
+                /// - Remark: Generated from `#/components/schemas/ReportableCounterpartResponse/relation/value1`.
+                public var value1: Components.Schemas.ReportableCounterpartResponse.relationPayload.Value1Payload?
+                /// - Remark: Generated from `#/components/schemas/ReportableCounterpartResponse/relation/value2`.
+                public var value2: Swift.String?
+                /// Creates a new `relationPayload`.
+                ///
+                /// - Parameters:
+                ///   - value1:
+                ///   - value2:
+                public init(
+                    value1: Components.Schemas.ReportableCounterpartResponse.relationPayload.Value1Payload? = nil,
+                    value2: Swift.String? = nil
+                ) {
+                    self.value1 = value1
+                    self.value2 = value2
+                }
+                public init(from decoder: any Swift.Decoder) throws {
+                    var errors: [any Swift.Error] = []
+                    do {
+                        self.value1 = try decoder.decodeFromSingleValueContainer()
+                    } catch {
+                        errors.append(error)
+                    }
+                    do {
+                        self.value2 = try decoder.decodeFromSingleValueContainer()
+                    } catch {
+                        errors.append(error)
+                    }
+                    try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                        [
+                            self.value1,
+                            self.value2
+                        ],
+                        type: Self.self,
+                        codingPath: decoder.codingPath,
+                        errors: errors
+                    )
+                }
+                public func encode(to encoder: any Swift.Encoder) throws {
+                    try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                        self.value1,
+                        self.value2
+                    ])
+                }
+            }
+            /// 对方和你在这一单上的关系。开放枚举：遇到不认识的值，按「这一单上和你有过交集的人」显示即可。
+            /// - `ORDER_VOLUNTEER`：订单上现在的陪跑员（含已完成的单、盲人取消的单）
+            /// - `LEFT_AFTER_ACCEPTING`：接过这一单、后来离开了（自己取消，或被系统换下）
+            /// - `INTRO_CALLED`：和你通话磨合过、没有接成这一单
+            /// - `ORDER_BLIND`：这一单的跑者（只有陪跑员会看到这个值）
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReportableCounterpartResponse/relation`.
+            public var relation: Components.Schemas.ReportableCounterpartResponse.relationPayload
+            /// 对方的 users.id，举报和拉黑都传它
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReportableCounterpartResponse/userId`.
+            public var userId: Swift.Int64
+            /// Creates a new `ReportableCounterpartResponse`.
+            ///
+            /// - Parameters:
+            ///   - nameMasked: 对方的掩码姓名，只保留首字（如 `张*`）。没填名字时是「跑者」或「陪跑员」
+            ///   - relation: 对方和你在这一单上的关系。开放枚举：遇到不认识的值，按「这一单上和你有过交集的人」显示即可。
+            ///   - userId: 对方的 users.id，举报和拉黑都传它
+            public init(
+                nameMasked: Swift.String,
+                relation: Components.Schemas.ReportableCounterpartResponse.relationPayload,
+                userId: Swift.Int64
+            ) {
+                self.nameMasked = nameMasked
+                self.relation = relation
+                self.userId = userId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case nameMasked
+                case relation
+                case userId
             }
         }
         /// - Remark: Generated from `#/components/schemas/ResolveAddressRequest`.
@@ -28048,8 +28193,11 @@ public enum Operations {
     ///   保证盲人在窗口最后一刻确认时仍满足最小提前量) / `APPOINTMENT_TOO_FAR` / `APPOINTMENT_OUTSIDE_DUTY_HOURS` / `APPOINTMENT_TOO_LONG` / `APPOINTMENT_TOO_SHORT` / `APPOINTMENT_IN_NIGHT_WINDOW`(422)；
     ///   跑者那边该时段另有一单 → 409 `INTRO_CALL_PLAN_TIME_UNAVAILABLE`（🚨 **刻意不说原因**，客户端只说「这个时间不行，换一个试试」）
     /// - 陪跑员自己在该时段已答应了别人 → 409 `VOLUNTEER_ALREADY_ENGAGED`（不论改没改时间）
-    /// - 改了地点：新集合点不在开放范围内 → 422 `ORDER_OUTSIDE_OPEN_AREA`（#896）；与原约直线距离 > `app.intro-call.plan-max-relocation-meters`（默认 3000 米）→ 422 `INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL`；
-    ///   地址与两个坐标没有一起传 → 400 `BAD_REQUEST`
+    /// - 改了地点：新集合点不在开放范围内 → 422 `ORDER_OUTSIDE_OPEN_AREA`（#896）；与**这一单第一次下单时的起点**直线距离 > `app.intro-call.plan-max-relocation-meters`（默认 3000 米）→ 422 `INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL`
+    ///   （#756：基准不随换代移动，约成后换人再改也不会越挪越远）；地址与两个坐标没有一起传 → 400 `BAD_REQUEST`
+    /// - 改了地点时，🚩 **集合点地址由服务端按新坐标逆地理算出**（#756），陪跑员传的 `startAddress` 不作数（盲人听到的就是坐标对应的地方）。
+    ///   返回的安排单里 `startAddress` 是算出的那一句，客户端以它为准展示和朗读。算不出（高德失败 / 超时等）→ 503 `INTRO_CALL_PLAN_LOCATION_UNVERIFIED`，
+    ///   提示「暂时核实不了新地点，可以先不改地点提交」；不带集合点三项再提交照常成功。坐标与订单此刻的集合点相同视为没改地点，地址文字不看
     /// - 资质同 `POST /{id}/respond` 的 `ACCEPT`：403 `VOLUNTEER_NOT_VERIFIED` / `TRAINING_NOT_COMPLETED` / `VOLUNTEER_NOT_AVAILABLE`
     /// - 这一轮已提交 `app.intro-call.plan-max-submissions-per-round` 次（默认 10，**被拒的也算**）→ 409 `INTRO_CALL_PLAN_TOO_MANY_SUBMISSIONS`。
     ///   用途是不让「时段不可用」被拿来逐个时段探测跑者日程，也不让无限改版让跑者一直确认不了
@@ -28344,7 +28492,7 @@ public enum Operations {
                     self.body = body
                 }
             }
-            /// 新集合点不在开放范围内（ORDER_OUTSIDE_OPEN_AREA）/ 新时间不满足下单门槛（APPOINTMENT_OUTSIDE_DUTY_HOURS / APPOINTMENT_TOO_SOON / TOO_FAR / TOO_LONG / IN_NIGHT_WINDOW）/ 新集合点离原约太远（INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL）
+            /// 新集合点不在开放范围内（ORDER_OUTSIDE_OPEN_AREA）/ 新时间不满足下单门槛（APPOINTMENT_OUTSIDE_DUTY_HOURS / APPOINTMENT_TOO_SOON / TOO_FAR / TOO_LONG / IN_NIGHT_WINDOW）/ 新集合点离下单时的起点太远（INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL）
             ///
             /// - Remark: Generated from `#/paths//api/orders/{id}/intro-call/plan/put(submitIntroCallPlan)/responses/422`.
             ///
@@ -28362,6 +28510,57 @@ public enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct ServiceUnavailable: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/intro-call/plan/PUT/responses/503/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/orders/{id}/intro-call/plan/PUT/responses/503/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.submitIntroCallPlan.Output.ServiceUnavailable.Body
+                /// Creates a new `ServiceUnavailable`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.submitIntroCallPlan.Output.ServiceUnavailable.Body) {
+                    self.body = body
+                }
+            }
+            /// 改了集合点，但服务端按新坐标算地址失败（INTRO_CALL_PLAN_LOCATION_UNVERIFIED）—— 可以先不改地点提交
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/intro-call/plan/put(submitIntroCallPlan)/responses/503`.
+            ///
+            /// HTTP response code: `503 serviceUnavailable`.
+            case serviceUnavailable(Operations.submitIntroCallPlan.Output.ServiceUnavailable)
+            /// The associated value of the enum case if `self` is `.serviceUnavailable`.
+            ///
+            /// - Throws: An error if `self` is not `.serviceUnavailable`.
+            /// - SeeAlso: `.serviceUnavailable`.
+            public var serviceUnavailable: Operations.submitIntroCallPlan.Output.ServiceUnavailable {
+                get throws {
+                    switch self {
+                    case let .serviceUnavailable(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "serviceUnavailable",
                             response: self
                         )
                     }
@@ -29943,6 +30142,281 @@ public enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "tooManyRequests",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// 这一单上我能举报的人（举报入口用）
+    ///
+    /// （2026-12-01 新增，#915）列出你在这一单上能举报的全部对方，每项的 `userId` 直接填进 `POST /api/reports` 的 `targetUserId`（可同时带这个 `orderId`）。
+    /// 列出来的人一定能被受理：判定与举报接口是同一个方法。
+    ///
+    /// - **跑者**：订单上的陪跑员，加上这一单回应过邀请（接单、有意向）的全部陪跑员，不只最后一位。接单后又离开的、通话磨合过没接成的都在里面。
+    /// - **陪跑员**：订单上的陪跑员，或在这一单上接过单、点过有意向的陪跑员（含接单后自己取消、此时 `GET /api/orders/{id}` 已是 403 的人），能列出这一单的跑者。
+    /// - 只收到邀请（拒绝、过期、被撤回）的陪跑员：盲人这边列不出他，他调这个端点得到 403。
+    ///
+    /// 不含手机号、地址。对方已注销的不列出。列表可能为空（例如还没有人回应过）。
+    /// 调用方不是这一单的当事人时，错误与 `GET /api/orders/{id}` 对陌生人的错误逐字相同。
+    ///
+    /// - Remark: HTTP `GET /api/orders/{id}/reportable-counterparts`.
+    /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)`.
+    public enum getReportableCounterparts {
+        public static let id: Swift.String = "getReportableCounterparts"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/path/id`.
+                public var id: Swift.Int64
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                public init(id: Swift.Int64) {
+                    self.id = id
+                }
+            }
+            public var path: Operations.getReportableCounterparts.Input.Path
+            /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.getReportableCounterparts.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.getReportableCounterparts.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.getReportableCounterparts.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.getReportableCounterparts.Input.Path,
+                headers: Operations.getReportableCounterparts.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/responses/200/content/application\/json`.
+                    case json([Components.Schemas.ReportableCounterpartResponse])
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: [Components.Schemas.ReportableCounterpartResponse] {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.getReportableCounterparts.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.getReportableCounterparts.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.getReportableCounterparts.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.getReportableCounterparts.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Unauthorized: Sendable, Hashable {
+                /// Creates a new `Unauthorized`.
+                public init() {}
+            }
+            /// 未认证
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            case unauthorized(Operations.getReportableCounterparts.Output.Unauthorized)
+            /// 未认证
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)/responses/401`.
+            ///
+            /// HTTP response code: `401 unauthorized`.
+            public static var unauthorized: Self {
+                .unauthorized(.init())
+            }
+            /// The associated value of the enum case if `self` is `.unauthorized`.
+            ///
+            /// - Throws: An error if `self` is not `.unauthorized`.
+            /// - SeeAlso: `.unauthorized`.
+            public var unauthorized: Operations.getReportableCounterparts.Output.Unauthorized {
+                get throws {
+                    switch self {
+                    case let .unauthorized(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unauthorized",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Forbidden: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/responses/403/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/responses/403/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.getReportableCounterparts.Output.Forbidden.Body
+                /// Creates a new `Forbidden`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.getReportableCounterparts.Output.Forbidden.Body) {
+                    self.body = body
+                }
+            }
+            /// 调用方不是这一单的跑者，也没在这一单上接过单或点过有意向，errorCode `ORDER_PERMISSION_DENIED`（message「您无权查看此订单」）
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)/responses/403`.
+            ///
+            /// HTTP response code: `403 forbidden`.
+            case forbidden(Operations.getReportableCounterparts.Output.Forbidden)
+            /// The associated value of the enum case if `self` is `.forbidden`.
+            ///
+            /// - Throws: An error if `self` is not `.forbidden`.
+            /// - SeeAlso: `.forbidden`.
+            public var forbidden: Operations.getReportableCounterparts.Output.Forbidden {
+                get throws {
+                    switch self {
+                    case let .forbidden(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "forbidden",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct NotFound: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/responses/404/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/orders/{id}/reportable-counterparts/GET/responses/404/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.getReportableCounterparts.Output.NotFound.Body
+                /// Creates a new `NotFound`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.getReportableCounterparts.Output.NotFound.Body) {
+                    self.body = body
+                }
+            }
+            /// 订单不存在，errorCode `ORDER_NOT_FOUND`
+            ///
+            /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Operations.getReportableCounterparts.Output.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Operations.getReportableCounterparts.Output.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
                             response: self
                         )
                     }

@@ -138,6 +138,10 @@ struct VolunteerDepartureView: View {
 
     @AccessibilityFocusState private var headerFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var speechService: SpeechService
+    /// 「举报跑者」（backend#1088）：这一单的订单详情对他是 403，跑者 id 只能从能举报的人里拿。
+    @StateObject private var reportable = ReportableCounterpartsModel()
 
     private func close() {
         if let onClose { onClose() } else { dismiss() }
@@ -158,7 +162,12 @@ struct VolunteerDepartureView: View {
             when: presentation.outcome,
             timeline: presentation.timeline,
             card: { EmptyView() },
-            footer: { infoBox(presentation) },
+            footer: {
+                VStack(spacing: 16) {
+                    infoBox(presentation)
+                    if reportable.showsEntry { reportButton }
+                }
+            },
             bottom: {
                 if showsHomeButton {
                     BlindOrderStageButton(
@@ -174,6 +183,20 @@ struct VolunteerDepartureView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .onAppear { headerFocused = true }
+        .reportableCounterpartsSheet(model: reportable)
+        .task(id: departure.orderId) { await reportable.prefetch(orderId: departure.orderId, appState: appState) }
+    }
+
+    /// 与订单页举报按钮同一个样子（`CounterpartSafetyActions` 的 `.ghost`）。空列表、403 时不出现。
+    private var reportButton: some View {
+        FlowActionButton(
+            ReportableCounterpartCopy.reportRunner,
+            style: .ghost,
+            accessibilityHint: UserSafetyCopy.reportHint
+        ) {
+            Task { await reportable.open(orderId: departure.orderId, appState: appState, speech: speechService) }
+        }
+        .accessibilityIdentifier("volunteerDepartureReportRunner")
     }
 
     @ViewBuilder

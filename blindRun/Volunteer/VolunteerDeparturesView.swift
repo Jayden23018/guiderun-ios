@@ -88,7 +88,11 @@ final class VolunteerDeparturesModel: ObservableObject {
 
 struct VolunteerDeparturesView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var speechService: SpeechService
     @StateObject private var model = VolunteerDeparturesModel()
+    /// 每行的「举报跑者」（backend#1088）。点了才取：这张表里每一单他都接过，契约保证列得出跑者，
+    /// 不为十行各预取一次；万一没有人（跑者已注销），弹层里会说清楚。
+    @StateObject private var reportable = ReportableCounterpartsModel()
 
     var body: some View {
         List {
@@ -121,6 +125,9 @@ struct VolunteerDeparturesView: View {
                             } label: {
                                 row(departure)
                             }
+                            // 看得见的人左滑；读屏用户在这一行的「操作」里选（不另加一枚按钮，整行仍是一个焦点）。
+                            .swipeActions { Button(ReportableCounterpartCopy.reportRunner) { report(departure.orderId) } }
+                            .accessibilityAction(named: Text(ReportableCounterpartCopy.reportRunner)) { report(departure.orderId) }
                             .onAppear {
                                 if departure.id == model.items.last?.id {
                                     Task { await model.loadMore(appState: appState) }
@@ -143,6 +150,11 @@ struct VolunteerDeparturesView: View {
             if model.phase == .idle { await model.reload(appState: appState) }
         }
         .accessibilityIdentifier("volunteerDeparturesList")
+        .reportableCounterpartsSheet(model: reportable)
+    }
+
+    private func report(_ orderId: Int64) {
+        Task { await reportable.open(orderId: orderId, appState: appState, speech: speechService) }
     }
 
     private func row(_ departure: VolunteerDepartureResponse) -> some View {

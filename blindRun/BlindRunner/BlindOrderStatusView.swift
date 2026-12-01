@@ -288,6 +288,8 @@ struct BlindOrderStatusView: View {
     @StateObject var shareViewModel = RunPlanLiveShareViewModel()
     /// 举报 / 不再匹配此人。入口在「···」，弹层挂在页面根上，结果一行在正文 footer（`CounterpartSafetyMenu`）。
     @StateObject var counterpartSafety = CounterpartBlockViewModel()
+    /// 「举报」改按这一单上能举报的人走（backend#1088），见 `usesReportableCounterparts`。
+    @StateObject var reportable = ReportableCounterpartsModel()
     @State private var showEmergencyConfirmation = false
     @State var showEmergencyCancelConfirmation = false
     /// 云端求助失败后的一跳拨号兜底（`EmergencyCallContext.cloudFailed`）。
@@ -423,6 +425,11 @@ struct BlindOrderStatusView: View {
             target: counterpartSafetyTarget,
             blockContext: counterpartSafetyBlockContext
         )
+        .reportableCounterpartsSheet(model: reportable)
+        // 状态每变一次重取一次：有人接单、有人离开都会让「能举报的人」变，入口要跟着显隐。
+        .task(id: viewModel.order?.status) {
+            if usesReportableCounterparts { await reportable.prefetch(orderId: orderId, appState: appState) }
+        }
         // 换到下一位对方时清掉上一位的「已不再匹配」（通话期换人 → 退回匹配 → 新的人，页面不重建）。
         // 变成 nil 时不清：刚拉黑、订单还没转走的那几秒，结果一行要留在屏幕上。
         .onChange(of: counterpartSafetyTarget?.userId) { userId in

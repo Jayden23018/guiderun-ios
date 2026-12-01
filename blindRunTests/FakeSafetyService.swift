@@ -37,6 +37,7 @@ final class FakeSafetyService: SafetyServing, @unchecked Sendable {
     var submitSupportTicketResult: Result<Void, Error> = .success(())
     var myTicketsResult: Result<[SupportTicketSummary], Error> = .failure(NotStubbed(method: "myTickets"))
     var reportResult: Result<UserReportTicket, Error> = .failure(NotStubbed(method: "report"))
+    var reportableCounterpartsResult: Result<[ReportableCounterpart], Error> = .failure(NotStubbed(method: "reportableCounterparts"))
     var blockUserResult: Result<Void, Error> = .failure(NotStubbed(method: "blockUser"))
     var unblockUserResult: Result<Void, Error> = .failure(NotStubbed(method: "unblockUser"))
     var blockedUsersResult: Result<[BlockedUserResponse], Error> = .failure(NotStubbed(method: "blockedUsers"))
@@ -152,6 +153,13 @@ final class FakeSafetyService: SafetyServing, @unchecked Sendable {
         record()
         lastReport = request
         return try reportResult.get()
+    }
+
+    func reportableCounterparts(orderId: Int64) async throws -> [ReportableCounterpart] {
+        record()
+        lastOrderId = orderId
+        orderIds.append(orderId)
+        return try reportableCounterpartsResult.get()
     }
 
     func blockUser(userId: Int64) async throws {
