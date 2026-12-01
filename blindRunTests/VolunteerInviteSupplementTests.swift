@@ -14,7 +14,7 @@ final class VolunteerInviteSupplementTests: XCTestCase, BlindRunTestSupport {
     /// 🔴 **必须按 `orderId` 匹配，不许「取第一条」。** 那个端点返回的是「附近可接的单」，
     /// 按距离升序、最多 20 条，正在等我回复的那一单可能排在任何位置。
     /// 取第一条的表现是把**别人那一单**的视力情况印在这张卡上 —— 而屏幕上完全看不出来，
-    /// 陪跑员照着它准备牵引绳，见面第一下就错。
+    /// 陪跑员照着它准备陪跑绳，见面第一下就错。
     ///
     /// 验红：把 `merge` 里的 `byID[invite.id]` 换成 `orders.first`，这条立刻红在
     /// 「不许把别人那一单的引导方式安到这一单头上」。
@@ -48,7 +48,7 @@ final class VolunteerInviteSupplementTests: XCTestCase, BlindRunTestSupport {
 
         XCTAssertEqual(
             merged.first?.supplement?.runnerSummary,
-            "全盲，牵引绳",
+            "全盲，陪跑绳",
             "不许把别人那一单的引导方式安到此订单头上"
         )
         XCTAssertEqual(merged.first?.supplement?.durationText, "60 分钟")

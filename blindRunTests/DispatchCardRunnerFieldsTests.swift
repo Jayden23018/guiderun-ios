@@ -19,7 +19,7 @@ final class DispatchCardRunnerFieldsTests: XCTestCase {
 
     func testPushCarriesAllFiveFieldsIntoTheRunnerRow() throws {
         let supplement = try XCTUnwrap(VolunteerInviteSupplement(Self.push(Self.fullPush)))
-        XCTAssertEqual(supplement.runnerSummary, "全盲，牵引绳，偏好安静，想跑公园步道")
+        XCTAssertEqual(supplement.runnerSummary, "全盲，陪跑绳，偏好安静，想跑公园步道")
         XCTAssertEqual(supplement.togetherText, "一起跑过 3 次")
         XCTAssertEqual(supplement.durationText, "60 分钟")
     }
@@ -53,7 +53,7 @@ final class DispatchCardRunnerFieldsTests: XCTestCase {
             chatPreference: "NO_PREFERENCE",
             routePreference: "NO_PREFERENCE"
         )
-        XCTAssertEqual(supplement.runnerSummary, "\(EscortNeed.confirmInPerson)，牵引绳")
+        XCTAssertEqual(supplement.runnerSummary, "\(EscortNeed.confirmInPerson)，陪跑绳")
         XCTAssertFalse(supplement.runnerSummary?.contains("全盲") ?? false)
     }
 

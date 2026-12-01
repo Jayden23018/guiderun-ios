@@ -177,7 +177,7 @@ final class BlindEscortPreferencesTests: XCTestCase {
         )
     }
 
-    /// 三档引导方式逐个都传得出去 —— 挡住「只有牵引绳那档被正确映射」这种半对的实现。
+    /// 三档引导方式逐个都传得出去 —— 挡住「只有陪跑绳那档被正确映射」这种半对的实现。
     func testEveryTetherPreferenceRoundTrips() {
         let appState = makeAppState()
         let viewModel = makeViewModel(appState: appState)
@@ -413,7 +413,7 @@ final class BlindEscortPreferencesTests: XCTestCase {
 
     // MARK: - 引导方式能撤回（#472，backend#795）
 
-    /// 档案里是「牵引绳」，用户改回「还没决定」⇒ 发 `NOT_SPECIFIED`。不带键的话后端保留牵引绳，撤不回。
+    /// 档案里是「陪跑绳」，用户改回「还没决定」⇒ 发 `NOT_SPECIFIED`。不带键的话后端保留陪跑绳，撤不回。
     ///
     /// **验红方式**：把 `tetherPreference:` 那行的 `?? (tetherPreferenceBaseline …)` 删掉，这条必须失败。
     func testChangingTetherBackToUndecidedSendsNotSpecified() {
@@ -438,8 +438,8 @@ final class BlindEscortPreferencesTests: XCTestCase {
         }
     }
 
-    /// 先选牵引绳保存成功、再改回「还没决定」⇒ 第二次也要发 `NOT_SPECIFIED`。
-    /// 基线若停在进页面那一刻（空），第二次就不带键，牵引绳撤不回。
+    /// 先选陪跑绳保存成功、再改回「还没决定」⇒ 第二次也要发 `NOT_SPECIFIED`。
+    /// 基线若停在进页面那一刻（空），第二次就不带键，陪跑绳撤不回。
     ///
     /// **验红方式**：删掉 `saveProfile` 成功分支里更新 `tetherPreferenceBaseline` 那一行，这条必须失败。
     func testTetherBaselineFollowsTheSavedProfile() async throws {

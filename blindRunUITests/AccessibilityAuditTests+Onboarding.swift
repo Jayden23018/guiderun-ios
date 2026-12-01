@@ -111,7 +111,7 @@ extension AccessibilityAuditTests {
         XCTAssertFalse(app.buttons["保存，保存资料"].firstMatch.waitForExistence(timeout: 3), "清单页不该有底部「保存」")
         let card = anyElement(app, "blindProfileCard_escort")
         XCTAssertTrue(card.waitForExistence(timeout: 10), "清单页没有「陪跑方式」")
-        XCTAssertTrue((card.value as? String ?? "").hasPrefix("牵引绳"), "种子档案是牵引绳：\(String(describing: card.value))")
+        XCTAssertTrue((card.value as? String ?? "").hasPrefix("陪跑绳"), "种子档案是陪跑绳：\(String(describing: card.value))")
         card.tap()
         let rope = app.buttons["blindProfileOption_tether_0"].firstMatch
         XCTAssertTrue(rope.waitForExistence(timeout: 8), "没弹出「引导方式」")

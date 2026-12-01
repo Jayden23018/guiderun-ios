@@ -183,7 +183,7 @@ struct VolunteerInviteSupplement: Equatable, Sendable {
         return needs
     }
 
-    /// 邀请卡跑者行那句小字（「全盲，牵引绳」）。`nil` = 整行不渲染。
+    /// 邀请卡跑者行那句小字（「全盲，陪跑绳」）。`nil` = 整行不渲染。
     ///
     /// ⚠️ 措辞取 `VisionLevel.escortDisplayName` / `TetherPreference.displayName`（盲人端也在用的单一源），
     /// **不照设计稿写「用引导绳」** —— 为一处措辞抄第二份必然漂移，而「引导方式说法不一致」

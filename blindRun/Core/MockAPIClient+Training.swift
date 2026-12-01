@@ -53,9 +53,9 @@ extension MockAPIClient {
                 id: 4001,
                 code: "GUIDE_BASICS",
                 title: "陪跑基础",
-                summary: "牵引绳怎么用、路面怎么提醒",
+                summary: "陪跑绳怎么用、路面怎么提醒",
                 content: """
-                ## 牵引绳：方向靠手上的动作
+                ## 陪跑绳：方向靠手上的动作
 
                 要往左，把绳往左轻拉一下；要往右，用手臂轻顶一下他的手臂。
                 动作要小而清楚 —— 拉扯幅度大反而会让人失去平衡。
@@ -72,7 +72,7 @@ extension MockAPIClient {
                 questions: [
                     MockTrainingQuestion(
                         id: 41_001,
-                        stem: "牵引绳突然绷紧，说明什么？",
+                        stem: "陪跑绳突然绷紧，说明什么？",
                         options: [
                             ("A", "他跑累了"),
                             ("B", "你们步调不一致"),
