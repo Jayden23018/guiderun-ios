@@ -66,8 +66,8 @@ enum BlindRunCardsCopy {
 
 enum BlindRunCardsMetrics {
     /// 里程、用时、配速的字号在 `RunScreenMetrics`（2026-12-01 整屏版）。
-    /// 系统字体大字号一行比字号高出的上下留白，各收回这么多（88pt 里程，约字号的 8%）。
-    static let distanceLineTrim: CGFloat = 7
+    /// 系统字体大字号一行比字号高出的上下留白，各收回这么多（96pt 里程，约字号的 8%）。
+    static let distanceLineTrim: CGFloat = 8
     static let waitingTitleFont: (CGFloat, Font.Weight, Font.TextStyle) = (44, .bold, .largeTitle)
     static let waitingBodyFont: (CGFloat, Font.Weight, Font.TextStyle) = (17, .regular, .body)
     /// 页面左右 16、白卡圆角 20（跑步详情仍用）、陪跑中行间距 14、已完成行间距 10、路线小图高 84。

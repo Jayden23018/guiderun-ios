@@ -57,11 +57,13 @@ enum RunScreenPalette {
 }
 
 enum RunScreenMetrics {
-    /// 跑步中、跑完了同一套字号，数字在两屏落在同一个位置。粗体，同首页的数字。
-    static let distanceFont: (CGFloat, Font.Weight, Font.TextStyle) = (88, .bold, .largeTitle)
+    /// 粗体，同首页的数字。里程两屏同一个字号，所以落在同一个位置。
+    /// 装机后两轮：120pt 最粗嫌挤 → 88pt 居中嫌上下空白大（各约 130 / 170pt）→ 96pt，用时配速竖排撑满中间。
+    static let distanceFont: (CGFloat, Font.Weight, Font.TextStyle) = (96, .bold, .largeTitle)
     static let distanceUnitFont: (CGFloat, Font.Weight, Font.TextStyle) = (22, .semibold, .title2)
-    /// 用时、配速并排。
-    static let metricFont: (CGFloat, Font.Weight, Font.TextStyle) = (40, .bold, .title)
+    /// 跑步中用时、配速各占一行；跑完了两格并排、小一档。
+    static let runningMetricFont: (CGFloat, Font.Weight, Font.TextStyle) = (56, .bold, .largeTitle)
+    static let finishedMetricFont: (CGFloat, Font.Weight, Font.TextStyle) = (44, .bold, .title)
     static let labelFont: (CGFloat, Font.Weight, Font.TextStyle) = (15, .regular, .subheadline)
     static let planBarHeight: CGFloat = 6
     static let keyDiameter: CGFloat = 68

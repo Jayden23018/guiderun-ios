@@ -41,7 +41,7 @@ struct BlindRunCardSurface<Content: View>: View {
 
 // MARK: - 数字块（两屏同一个位置）
 
-/// 里程最大、左对齐，「公里」贴在数字右下；下面用时、每公里配速两格并排。跑步中、跑完了同一套字号。
+/// 里程最大、左对齐，「公里」贴在数字右下。跑步中下面用时、每公里配速各占一行；跑完了两格并排、小一档。
 /// 直接压在页底上，没有卡片底（2026-12-01，定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`）。
 /// 三个数字照「跑步记录」上色：里程靛蓝、用时琥珀、配速青（同日装机后负责人选的「甲」）。
 /// 还没有里程时不摆三个「--」：数字那一层照样占位（位置不跳），上面盖两行字说明这一刻。
@@ -70,6 +70,8 @@ struct BlindRunHeroCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8)
+        // 竖直方向永远按自己的高度排：页面竖直居中时内容一多，`minimumScaleFactor` 会把数字竖着压小（装机截图里跑者端就是这样）。
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel ?? spoken)
     }
@@ -92,10 +94,11 @@ struct BlindRunHeroCard: View {
             // 系统字体这一档字号自带的上下留白约多 20pt，标准字号档收回来。
             .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -BlindRunCardsMetrics.distanceLineTrim)
 
-            // 并排；最大字号并排会挤，改上下排。不用 `ViewThatFits`，理由见 `RunExperienceRatingPicker`。
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                : AnyLayout(HStackLayout(alignment: .top, spacing: 44))
+            // 跑步中一行一个（三个数撑满中间那块，负责人嫌居中后上下空白太大）；跑完了并排、小一档，下面还有别的行。
+            // 最大字号一律上下排。不用 `ViewThatFits`，理由见 `RunExperienceRatingPicker`。
+            let layout = isFinished && !dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 44))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
             layout {
                 metric(stats?.durationClockText, label: BlindRunCardsCopy.durationLabel, color: RunScreenPalette.duration)
                 metric(stats?.paceClockText, label: BlindRunCardsCopy.paceLabel, color: RunScreenPalette.pace)
@@ -120,7 +123,7 @@ struct BlindRunHeroCard: View {
     private func metric(_ value: String?, label: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value ?? "--")
-                .flowFont(RunScreenMetrics.metricFont, monospacedDigit: true)
+                .flowFont(isFinished ? RunScreenMetrics.finishedMetricFont : RunScreenMetrics.runningMetricFont, monospacedDigit: true)
                 .tracking(FlowMetrics.runDistanceTracking)
                 .foregroundColor(ink(color))
                 .minimumScaleFactor(0.6)

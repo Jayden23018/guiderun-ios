@@ -35,9 +35,13 @@ struct RunCardsScaffold<TopBar: View, Header: View, Content: View>: View {
                     VStack(alignment: .leading, spacing: gap) {
                         header
                             .padding(.bottom, BlindRunCardsMetrics.runningGap - gap)
-                        if centersContent { Spacer(minLength: 0) }
+                        // 上面两份、下面一份：底栏自带一截内边距，对半分时看起来下面空得多（真机量：上约 64pt、下约 155pt）。
+                        if centersContent {
+                            Spacer(minLength: 0)
+                            Spacer(minLength: 0)
+                        }
                         content()
-                        // 有可点空白时它本身会撑满剩下的高度，和上面的 `Spacer` 对半分，不再另加。
+                        // 有可点空白时它本身会撑满剩下的高度，当作下面那一份，不再另加。
                         if centersContent && onTapBlank == nil { Spacer(minLength: 0) }
                         blankArea
                     }
