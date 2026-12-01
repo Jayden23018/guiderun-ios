@@ -1,11 +1,10 @@
 import XCTest
 @testable import blindRun
 
-/// 两端「跑步中 / 跑完了」整屏版的颜色（负责人 2026-12-01 定稿，`docs/ui/mockups/run-screen-fullbleed-20261201/`）。
+/// 两端「跑步中 / 跑完了」整屏版的颜色（`docs/ui/mockups/run-screen-fullbleed-20261201/`，同日装机后改成全用 App 已有取值）。
 /// 字直接压在页底上，没有卡片垫着，所以每一对都按页底算。公式与阈值复用 `LowVisionChannelTests`。
 final class RunScreenColorContrastTests: XCTestCase {
     private typealias Palette = RunScreenPalette
-    private let pages = [("跑步中", Palette.runningPageTone), ("跑完了", Palette.finishedPageTone)]
 
     private func assertContrast(
         _ name: String, _ foreground: Palette.Tone, on background: Palette.Tone, atLeast minimum: Double,
@@ -17,35 +16,34 @@ final class RunScreenColorContrastTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(dark, minimum, "\(name) 暗色只有 \(String(format: "%.2f", dark)):1", file: file, line: line)
     }
 
-    func testTextIsReadableOnBothPages() {
-        for (page, tone) in pages {
-            assertContrast("\(page) 主文字", Palette.primaryTextTone, on: tone, atLeast: LowVisionChannelTests.minimumContrast)
-            assertContrast("\(page) 标签", Palette.labelTone, on: tone, atLeast: LowVisionChannelTests.minimumContrast)
-        }
+    func testTextAndNumbersAreReadableOnThePage() {
+        let body = LowVisionChannelTests.minimumContrast
+        assertContrast("主文字", Palette.primaryTextTone, on: Palette.pageTone, atLeast: body)
+        assertContrast("标签", Palette.labelTone, on: Palette.pageTone, atLeast: body)
+        assertContrast("里程（靛蓝）", Palette.distanceTone, on: Palette.pageTone, atLeast: body)
+        assertContrast("用时（琥珀）", Palette.durationTone, on: Palette.pageTone, atLeast: body)
+        assertContrast("配速（青）", Palette.paceTone, on: Palette.pageTone, atLeast: body)
     }
 
-    func testInkOnAccentAndOnKeysIsReadable() {
-        assertContrast("青色上的字", Palette.onAccentTone, on: Palette.runningAccentTone, atLeast: LowVisionChannelTests.minimumContrast)
-        assertContrast("绿色上的字", Palette.onAccentTone, on: Palette.finishedAccentTone, atLeast: LowVisionChannelTests.minimumContrast)
-        assertContrast("圆键上的图标", Palette.primaryTextTone, on: Palette.keyFillTone, atLeast: LowVisionChannelTests.minimumContrast)
+    /// 图标与控件边界要 3:1（WCAG 1.4.11）：两侧圆键靠蓝描边，进度条、进度圈靠强调色。
+    func testKeysAndAccentsStandOut() {
+        assertContrast("圆键上的蓝图标", Palette.keyInkTone, on: Palette.keyFillTone, atLeast: 3)
+        assertContrast("圆键描边", Palette.keyInkTone, on: Palette.pageTone, atLeast: 3)
+        assertContrast("中间键外形", Palette.mainKeyTone, on: Palette.pageTone, atLeast: 3)
+        assertContrast("青色进度", Palette.runningAccentTone, on: Palette.pageTone, atLeast: 3)
+        assertContrast("绿色进度", Palette.finishedAccentTone, on: Palette.pageTone, atLeast: 3)
+        let white = Palette.Tone(light: 0xFFFFFF, dark: 0xFFFFFF)
+        assertContrast("藏青键上的白图标", white, on: Palette.mainKeyTone, atLeast: 3)
+        assertContrast("亮起圆键上的白图标", white, on: Palette.keyOnTone, atLeast: 3)
     }
 
-    /// 控件边界与图形要 3:1（WCAG 1.4.11）：圆键靠描边、进度条和连绳靠强调色。
-    func testKeyStrokeAndAccentStandOutFromThePage() {
-        for (page, tone) in pages {
-            assertContrast("\(page) 圆键描边", Palette.keyStrokeTone, on: tone, atLeast: 3)
-        }
-        assertContrast("青色进度条", Palette.runningAccentTone, on: Palette.runningPageTone, atLeast: 3)
-        assertContrast("绿色进度条", Palette.finishedAccentTone, on: Palette.finishedPageTone, atLeast: 3)
-    }
-
-    /// 验红：亮色档的深色字压在暗色页底上必须不达标，圆键底色不加描边也必须不达标 —— 防止公式恒真，也说明描边不能省。
+    /// 验红：亮色档的深色字压在暗色页底上必须不达标，圆键浅蓝底不加描边也必须不达标 —— 防止公式恒真，也说明描边不能省。
     func testTheFormulaRejectsWrongPairs() {
         XCTAssertLessThan(
-            LowVisionChannelTests.contrastRatio(Palette.primaryTextTone.light, Palette.runningPageTone.dark),
+            LowVisionChannelTests.contrastRatio(Palette.distanceTone.light, Palette.pageTone.dark),
             LowVisionChannelTests.minimumContrast
         )
-        XCTAssertLessThan(LowVisionChannelTests.contrastRatio(Palette.keyFillTone.light, Palette.runningPageTone.light), 3)
-        XCTAssertLessThan(LowVisionChannelTests.contrastRatio(Palette.keyFillTone.dark, Palette.runningPageTone.dark), 3)
+        XCTAssertLessThan(LowVisionChannelTests.contrastRatio(Palette.keyFillTone.light, Palette.pageTone.light), 3)
+        XCTAssertLessThan(LowVisionChannelTests.contrastRatio(Palette.keyFillTone.dark, Palette.pageTone.dark), 3)
     }
 }

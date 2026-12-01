@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - 陪跑员订单页 ⑧ 跑完了（整屏版，2026-12-01）
 //
 // 定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`，取代 v8 卡片页（#972）的版式。
-// 与盲人端 ⑧（`BlindRunCardsPage`）同一套骨架：连绳一行「跑完了」→ 数字块（与跑步中同一个位置）
+// 与盲人端 ⑧（`BlindRunCardsPage`）同一套骨架：标题「跑完了」→ 数字块（与跑步中同一个位置）
 // → 路线小图 → 跑者行（右边「上报问题」）→ 国标星级 →「查看跑步记录」；底部「完成」藏青胶囊。不套白卡。
 extension VolunteerOrderFlowPage {
     func finishedCardsLayout(order: OrderDetailResponse) -> some View {

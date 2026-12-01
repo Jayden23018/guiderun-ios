@@ -6,55 +6,70 @@ import UIKit
 // 定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`（负责人 2026-12-01 选方向 A、中间键长按结束、跟随系统明暗）。
 // 取代 v8 的「浅灰底 + 彩色卡 + 白卡」：数字直接压在页底上，卡片退成分隔线分开的行，
 // 陪跑员端底部是三个圆键。行为、文案、读屏念法都不变。
+//
+// 同日装机后改（DECISION.md「装机看过之后的修改」）：颜色全部取 App 已有的值，不再有这一页专用的灰青色；
+// 数字降一档、字重降到粗体；三个数字照「跑步记录」上色（里程靛蓝、用时琥珀、配速青）。
 
-/// 这一页自己的颜色。亮暗各一套，跟随系统。取值成对放在 `*Tone` 里，对比度由 `RunScreenColorContrastTests` 亮暗各算一次。
+/// 这一页用到的颜色。每一项都是 App 已有的取值（出处写在行尾），这里只是集中起来。
+/// 对比度由 `RunScreenColorContrastTests` 亮暗各算一次。
 enum RunScreenPalette {
-    typealias Tone = (light: UInt32, dark: UInt32)
+    typealias Tone = AppColors.Tone
 
-    /// 页底。暗色下跑步中偏青、跑完了偏绿，亮色两屏同一个浅灰。
-    static let runningPageTone: Tone = (0xF2F4F5, 0x061517)
-    static let finishedPageTone: Tone = (0xF2F4F5, 0x06170E)
-    static let primaryTextTone: Tone = (0x0B1F21, 0xFFFFFF)
-    static let labelTone: Tone = (0x3F5F63, 0x9FC9CC)
-    /// 进度条、连绳、亮起的圆键。跑步中青（同 `VolunteerHome.durationTeal`），跑完了绿。
-    static let runningAccentTone: Tone = (0x0A6B72, 0x4FC3CC)
-    static let finishedAccentTone: Tone = (0x1B6E3F, 0x5BE08A)
-    /// 压在强调色上的字与图标。
-    static let onAccentTone: Tone = (0xFFFFFF, 0x04282B)
-    static let keyFillTone: Tone = (0xDCE7E8, 0x17363A)
-    /// 圆键与次按钮的描边：底色与页底只差 1.1–1.4，边界靠这一圈。
-    static let keyStrokeTone: Tone = (0x6E8A8D, 0x4A8388)
-    static let hairlineTone: Tone = (0xC9D3D5, 0x1B3A3E)
+    /// 页底，两屏一样（`Flow.pageTone`，同订单页）。
+    static let pageTone = AppColors.Flow.pageTone
+    static let primaryTextTone = AppColors.Flow.primaryTextTone
+    static let labelTone = AppColors.Flow.secondaryTextTone
+    /// 三个数字的颜色，同跑步记录（`RunRecordMetric`）。颜色只是冗余线索，每个数字下面都有灰色标签。
+    static let distanceTone = AppColors.RunRecordMetric.distanceIndigoTone
+    static let durationTone = AppColors.RunRecordMetric.timeAmberTone
+    static let paceTone = AppColors.RunRecordMetric.paceTealTone
+    /// 进度条与长按进度圈。跑步中青（`VolunteerHome.durationTeal`），跑完了绿（`success`）。
+    static let runningAccentTone = AppColors.VolunteerHome.durationTealTone
+    static let finishedAccentTone = Tone(light: 0x1B7F3B, dark: 0x30D158)
+    /// 两侧圆键与次按钮：同 App 的次按钮（浅蓝底 + 同色细描边 + 蓝图标）。底压页面只有约 1.2:1，边界靠描边。
+    static let keyFillTone = AppColors.ButtonPalette.secondaryFillTone
+    static let keyInkTone = AppColors.ButtonPalette.secondaryInkTone
+    /// 圆键亮起（播报已开、正在响）：实心蓝底白图标，同 App 主按钮的蓝（`ButtonPalette.primaryFillTone`）。
+    static let keyOnTone = AppColors.ButtonPalette.primaryFillTone
+    /// 中间大键（长按结束、继续），上面是白色图标。亮色是订单流程主按钮的藏青（`Flow.navyTone`）；
+    /// 暗色藏青压黑底只有 1.80:1，整个键会化进页底，换 App 主按钮的暗色蓝（`ButtonPalette.primaryFillTone`，压黑 4.36、白图标 4.81）。
+    static let mainKeyTone = Tone(light: AppColors.Flow.navyTone.light, dark: AppColors.ButtonPalette.primaryFillTone.dark)
+    /// 进度条的槽（`ButtonPalette.neutralFillTone`）。纯装饰：进度另有一行字。
+    static let trackTone = AppColors.ButtonPalette.neutralFillTone
 
     private static func dynamic(_ tone: Tone) -> Color {
         Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: tone.dark) : UIColor(rgb: tone.light) })
     }
 
-    static func page(isFinished: Bool) -> Color { dynamic(isFinished ? finishedPageTone : runningPageTone) }
+    static let page = dynamic(pageTone)
     static let primaryText = dynamic(primaryTextTone)
     static let label = dynamic(labelTone)
+    static let distance = dynamic(distanceTone)
+    static let duration = dynamic(durationTone)
+    static let pace = dynamic(paceTone)
     static func accent(isFinished: Bool) -> Color { dynamic(isFinished ? finishedAccentTone : runningAccentTone) }
-    static let onAccent = dynamic(onAccentTone)
     static let keyFill = dynamic(keyFillTone)
-    static let keyStroke = dynamic(keyStrokeTone)
-    /// 进度条的槽，与圆键底同色。
-    static let track = dynamic(keyFillTone)
-    static let hairline = dynamic(hairlineTone)
+    static let keyInk = dynamic(keyInkTone)
+    static let keyOn = dynamic(keyOnTone)
+    static let mainKey = dynamic(mainKeyTone)
+    static let track = dynamic(trackTone)
+    static let hairline = AppColors.Flow.separator
 }
 
 enum RunScreenMetrics {
-    static let distanceFont: (CGFloat, Font.Weight, Font.TextStyle) = (120, .heavy, .largeTitle)
-    static let distanceUnitFont: (CGFloat, Font.Weight, Font.TextStyle) = (26, .bold, .title2)
-    /// 跑步中用时、配速各占一行；跑完了两格并排、小一档。
-    static let runningMetricFont: (CGFloat, Font.Weight, Font.TextStyle) = (64, .heavy, .largeTitle)
-    static let finishedMetricFont: (CGFloat, Font.Weight, Font.TextStyle) = (44, .heavy, .title)
-    static let labelFont: (CGFloat, Font.Weight, Font.TextStyle) = (15, .semibold, .subheadline)
+    /// 跑步中、跑完了同一套字号，数字在两屏落在同一个位置。粗体，同首页的数字。
+    static let distanceFont: (CGFloat, Font.Weight, Font.TextStyle) = (88, .bold, .largeTitle)
+    static let distanceUnitFont: (CGFloat, Font.Weight, Font.TextStyle) = (22, .semibold, .title2)
+    /// 用时、配速并排。
+    static let metricFont: (CGFloat, Font.Weight, Font.TextStyle) = (40, .bold, .title)
+    static let labelFont: (CGFloat, Font.Weight, Font.TextStyle) = (15, .regular, .subheadline)
     static let planBarHeight: CGFloat = 6
-    static let avatarDiameter: CGFloat = 40
     static let keyDiameter: CGFloat = 68
-    static let mainKeyDiameter: CGFloat = 96
+    static let mainKeyDiameter: CGFloat = 88
     static let keyStrokeWidth: CGFloat = 1.5
-    static let mainKeyRingWidth: CGFloat = 5
+    /// 中间大键外面那一圈（长按进度在这一圈上走）。
+    static let mainKeyRingWidth: CGFloat = 4
+    static let mainKeyRingGap: CGFloat = 3
 
     /// 圆键下面那行小字在辅助功能字号下不显示：一列只有约 100pt 宽，放大后每行两个字、一排键会占掉半屏，
     /// 而这一排在不能滚动的底栏里，会把数字挤出屏幕。图标和读屏标签照常在。
@@ -83,56 +98,6 @@ extension EnvironmentValues {
     }
 }
 
-// MARK: - 「我 ～ 对方」连绳
-
-/// 两个圆头像中间一小段绳。纯装饰，对读屏隐藏（念法由标题那一行承担）。
-/// `isLinked == false`（收不到对方位置、已暂停）时绳子和对方头像退成灰。
-struct RunTetherMark: View {
-    let partnerInitial: String
-    var isLinked = true
-    @Environment(\.runScreenFinished) private var isFinished
-
-    var body: some View {
-        let accent = RunScreenPalette.accent(isFinished: isFinished)
-        HStack(spacing: 4) {
-            avatar("我", fill: RunScreenPalette.keyFill, ink: RunScreenPalette.primaryText)
-            RunRopeShape()
-                .stroke(isLinked ? accent : RunScreenPalette.keyStroke, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
-                .frame(width: 22, height: 10)
-            avatar(
-                partnerInitial,
-                fill: isLinked ? accent : RunScreenPalette.keyFill,
-                ink: isLinked ? RunScreenPalette.onAccent : RunScreenPalette.primaryText
-            )
-        }
-        .accessibilityHidden(true)
-    }
-
-    private func avatar(_ text: String, fill: Color, ink: Color) -> some View {
-        Text(text)
-            .font(.system(size: 17, weight: .bold))
-            .foregroundColor(ink)
-            .frame(width: RunScreenMetrics.avatarDiameter, height: RunScreenMetrics.avatarDiameter)
-            .background(Circle().fill(fill))
-    }
-}
-
-/// 一段两个起伏的波浪线。
-private struct RunRopeShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let mid = rect.midY
-        let step = rect.width / 4
-        path.move(to: CGPoint(x: rect.minX, y: mid))
-        for index in 0..<4 {
-            let x = rect.minX + step * CGFloat(index)
-            let peak = index.isMultiple(of: 2) ? rect.minY : rect.maxY
-            path.addQuadCurve(to: CGPoint(x: x + step, y: mid), control: CGPoint(x: x + step / 2, y: peak))
-        }
-        return path
-    }
-}
-
 // MARK: - 圆键
 
 /// 圆键的样子：圆 + 下面一行小字。只管画，按不按得动、读屏怎么念由调用方挂。
@@ -141,30 +106,38 @@ struct RunRoundKeyLabel: View {
     let systemImage: String
     let caption: String
     var isOn = false
-    @Environment(\.runScreenFinished) private var isFinished
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: systemImage)
                 .font(.system(size: 26, weight: .semibold))
-                .foregroundColor(isOn ? RunScreenPalette.onAccent : RunScreenPalette.primaryText)
+                .foregroundColor(isOn ? .white : RunScreenPalette.keyInk)
                 .frame(width: RunScreenMetrics.keyDiameter, height: RunScreenMetrics.keyDiameter)
-                .background(Circle().fill(isOn ? RunScreenPalette.accent(isFinished: isFinished) : RunScreenPalette.keyFill))
+                .background(Circle().fill(isOn ? RunScreenPalette.keyOn : RunScreenPalette.keyFill))
                 .overlay {
                     if !isOn {
-                        Circle().strokeBorder(RunScreenPalette.keyStroke, lineWidth: RunScreenMetrics.keyStrokeWidth)
+                        Circle().strokeBorder(RunScreenPalette.keyInk, lineWidth: RunScreenMetrics.keyStrokeWidth)
                     }
                 }
             if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
-                Text(caption)
-                    .flowFont((14, .semibold, .footnote), monospacedDigit: true)
-                    .foregroundColor(RunScreenPalette.label)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                RunKeyCaption(text: caption)
             }
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
+    }
+}
+
+/// 圆键下面那行小字，三个键同一个样子（主文字色，好认是哪个键）。
+struct RunKeyCaption: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .flowFont((15, .medium, .footnote), monospacedDigit: true)
+            .foregroundColor(RunScreenPalette.primaryText)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -179,35 +179,42 @@ struct VolunteerFinishLongPressButton: View {
         .accessibilityIdentifier("volunteerFinishEscortButton")
     }
 
-    /// 圆键：底圈 + 顺时针走的进度圈 + 中间停止方块，下面一行小字。可点区是整列（圆 + 字）。
+    /// 圆键：一圈槽 + 顺时针走的进度圈 + 中间停止方块，下面一行小字。可点区是整列（圆 + 字）。
+    /// 大键（`.ring`）是藏青实心圆白方块，进度圈在它外面一圈；小键（`.ringCompact`，暂停中）同两侧圆键，进度圈压在描边上。
     private var ringVisual: some View {
-        let diameter = style == .ring ? RunScreenMetrics.mainKeyDiameter : RunScreenMetrics.keyDiameter
+        let isMain = style == .ring
+        let diameter = isMain ? RunScreenMetrics.mainKeyDiameter : RunScreenMetrics.keyDiameter
+        let ringWidth = isMain ? RunScreenMetrics.mainKeyRingWidth : RunScreenMetrics.keyStrokeWidth * 2
         let accent = RunScreenPalette.accent(isFinished: false)
+        let ink = isMain ? Color.white : RunScreenPalette.keyInk
         return VStack(spacing: 8) {
             ZStack {
-                Circle().fill(RunScreenPalette.keyFill)
-                Circle().strokeBorder(RunScreenPalette.keyStroke, lineWidth: RunScreenMetrics.mainKeyRingWidth)
+                if isMain {
+                    Circle().strokeBorder(RunScreenPalette.keyFill, lineWidth: ringWidth)
+                    Circle()
+                        .fill(RunScreenPalette.mainKey)
+                        .padding(ringWidth + RunScreenMetrics.mainKeyRingGap)
+                } else {
+                    Circle().fill(RunScreenPalette.keyFill)
+                    Circle().strokeBorder(RunScreenPalette.keyInk, lineWidth: RunScreenMetrics.keyStrokeWidth)
+                }
                 Circle()
-                    .inset(by: RunScreenMetrics.mainKeyRingWidth / 2)
+                    .inset(by: ringWidth / 2)
                     .trim(from: 0, to: fill)
-                    .stroke(accent, style: StrokeStyle(lineWidth: RunScreenMetrics.mainKeyRingWidth, lineCap: .round))
+                    .stroke(accent, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 if isPerformingAction {
-                    ProgressView().tint(RunScreenPalette.primaryText)
+                    ProgressView().tint(ink)
                 } else {
                     Image(systemName: "stop.fill")
-                        .font(.system(size: style == .ring ? 30 : 22, weight: .bold))
-                        .foregroundColor(RunScreenPalette.primaryText)
+                        .font(.system(size: isMain ? 28 : 22, weight: .bold))
+                        .foregroundColor(ink)
                         .accessibilityHidden(true)
                 }
             }
             .frame(width: diameter, height: diameter)
             if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
-                Text(ringLabel)
-                    .flowFont((14, .semibold, .footnote), monospacedDigit: true)
-                    .foregroundColor(RunScreenPalette.label)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                RunKeyCaption(text: ringLabel)
             }
         }
         .frame(maxWidth: .infinity)

@@ -100,7 +100,7 @@ struct VolunteerRunningHero: Equatable {
 }
 
 /// 陪跑员跑步中那一屏（整屏版，2026-12-01；定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`，取代 v8 卡片页 #972）。
-/// 与盲人端 ⑦（`BlindRunCardsPage`）同一套骨架：整屏一种底色，「我 ～ 李」连绳一行 → 一条提示（走散 / 收不到位置 / 电量低 / 定位弱）
+/// 与盲人端 ⑦（`BlindRunCardsPage`）同一套骨架：整屏一种底色，标题「陪跑中」→ 一条提示（走散 / 收不到位置 / 电量低 / 定位弱）
 /// → 数字块（里程、用时、每公里配速）→ 计划进度 → 结果面；
 /// 底部三个圆键：让跑者手机响、长按 2 秒结束（中间，#962 删了取消）、耳机语音播报。暂停中换成：让跑者手机响、继续（中间）、长按结束。
 /// 右上角红色实心「求助」开跑步中求助面板（V5，面板本身不改）。不放地图（同盲人 v8 决定）。
@@ -169,6 +169,7 @@ struct VolunteerRunningPage<Footer: View>: View {
             bottom: OrderFlowBottomActions(
                 owner: .volunteer, primary: nil, secondary: AnyView(bottomControls), safetyHub: nil, isPlain: true
             ),
+            centersContent: true,
             header: header
         ) {
             // 提示排在数字上面（定稿 V3）：出现时把数字往下推，不夹在数字和进度条中间。
@@ -203,7 +204,7 @@ struct VolunteerRunningPage<Footer: View>: View {
 
     // MARK: 标题
 
-    /// 连绳右边两行：「和李*一起」/「● 定位正常」（定位说的是跑者位置收不收得到）。
+    /// 标题「陪跑中」，收不到跑者位置时下面一行「● 定位信号弱」；读屏仍念「和李明一起跑步中。定位正常」。
     /// 暂停时换成「已暂停 · 18:32」/「暂停期间不计志愿时长」。
     private var header: some View {
         let companion = BlindRunCardsCopy.companion(name: order.blindName?.nilIfBlank ?? order.runnerShortName)
@@ -274,15 +275,12 @@ struct VolunteerRunningPage<Footer: View>: View {
             VStack(spacing: 8) {
                 Image(systemName: "play.fill")
                     .font(.system(size: 34, weight: .bold))
-                    .foregroundColor(RunScreenPalette.onAccent)
+                    .foregroundColor(.white)
                     .frame(width: RunScreenMetrics.mainKeyDiameter, height: RunScreenMetrics.mainKeyDiameter)
-                    .background(Circle().fill(RunScreenPalette.accent(isFinished: false)))
+                    .background(Circle().fill(RunScreenPalette.mainKey))
                     .accessibilityHidden(true)
                 if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
-                    Text(VolunteerRunCopy.resume)
-                        .flowFont((14, .semibold, .footnote))
-                        .foregroundColor(RunScreenPalette.label)
-                        .fixedSize(horizontal: false, vertical: true)
+                    RunKeyCaption(text: VolunteerRunCopy.resume)
                 }
             }
             .frame(maxWidth: .infinity)

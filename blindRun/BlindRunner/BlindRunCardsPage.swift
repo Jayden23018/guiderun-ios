@@ -66,8 +66,8 @@ enum BlindRunCardsCopy {
 
 enum BlindRunCardsMetrics {
     /// 里程、用时、配速的字号在 `RunScreenMetrics`（2026-12-01 整屏版）。
-    /// 系统字体大字号一行比字号高出的上下留白，各收回这么多。
-    static let distanceLineTrim: CGFloat = 10
+    /// 系统字体大字号一行比字号高出的上下留白，各收回这么多（88pt 里程，约字号的 8%）。
+    static let distanceLineTrim: CGFloat = 7
     static let waitingTitleFont: (CGFloat, Font.Weight, Font.TextStyle) = (44, .bold, .largeTitle)
     static let waitingBodyFont: (CGFloat, Font.Weight, Font.TextStyle) = (17, .regular, .body)
     /// 页面左右 16、白卡圆角 20（跑步详情仍用）、陪跑中行间距 14、已完成行间距 10、路线小图高 84。
@@ -108,7 +108,10 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
 
     var body: some View {
         // 骨架与陪跑员端跑步中 / 跑完了共用（`RunCardsScaffold`，#972）。
-        RunCardsScaffold(gap: gap, isFinished: isFinished, topBar: topBar, bottom: bottom, onTapBlank: onTapBlank, header: header) {
+        RunCardsScaffold(
+            gap: gap, isFinished: isFinished, topBar: topBar, bottom: bottom,
+            centersContent: !isFinished, onTapBlank: onTapBlank, header: header
+        ) {
             if let finishSafetyCard { finishSafetyCard }
             BlindRunHeroCard(stats: stats, isFinished: isFinished)
                 .accessibilityIdentifier("blindRunCardsHero")

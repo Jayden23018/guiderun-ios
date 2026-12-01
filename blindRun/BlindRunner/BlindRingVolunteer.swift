@@ -118,6 +118,9 @@ struct BlindRingVolunteerRow: View {
         }
     }
 
+    /// 订单页按钮（`FlowActionButton`）的圆角。
+    private static let flatCornerRadius: CGFloat = 17
+
     /// 跑步页（整屏版，2026-12-01）：一枚整行的次按钮，68pt 高，说明那一句只进读屏。
     private func flatLabel(_ title: String) -> some View {
         HStack(spacing: 10) {
@@ -129,14 +132,15 @@ struct BlindRingVolunteerRow: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundColor(RunScreenPalette.primaryText)
+        .foregroundColor(RunScreenPalette.keyInk)
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: RunScreenMetrics.keyDiameter)
-        .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(RunScreenPalette.keyFill))
+        // 同 App 的次按钮：浅蓝底 + 同色细描边 + 蓝字，圆角同订单页按钮。
+        .background(RoundedRectangle(cornerRadius: Self.flatCornerRadius, style: .continuous).fill(RunScreenPalette.keyFill))
         .overlay {
-            RoundedRectangle(cornerRadius: 34, style: .continuous)
-                .strokeBorder(RunScreenPalette.keyStroke, lineWidth: RunScreenMetrics.keyStrokeWidth)
+            RoundedRectangle(cornerRadius: Self.flatCornerRadius, style: .continuous)
+                .strokeBorder(RunScreenPalette.keyInk, lineWidth: RunScreenMetrics.keyStrokeWidth)
         }
     }
 

@@ -7,7 +7,7 @@ import SwiftUI
 
 /// 白卡：圆角 20，内边距由调用方给。
 /// 在跑步中 / 跑完了页（`RunCardsScaffold`，`runScreenFlat`）里不画卡：只留上沿一条分隔线，左右内边距收到 8，
-/// 与连绳标题、数字块左对齐。别的页面（跑步详情的评价卡）照旧是白卡。
+/// 与标题、数字块左对齐。别的页面（跑步详情的评价卡）照旧是白卡。
 struct BlindRunCardSurface<Content: View>: View {
     var insets = EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18)
     @ViewBuilder let content: Content
@@ -41,8 +41,9 @@ struct BlindRunCardSurface<Content: View>: View {
 
 // MARK: - 数字块（两屏同一个位置）
 
-/// 里程最大、左对齐，「公里」贴在数字右下。跑步中下面是用时、每公里配速各一行；跑完了两格并排、小一档。
+/// 里程最大、左对齐，「公里」贴在数字右下；下面用时、每公里配速两格并排。跑步中、跑完了同一套字号。
 /// 直接压在页底上，没有卡片底（2026-12-01，定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`）。
+/// 三个数字照「跑步记录」上色：里程靛蓝、用时琥珀、配速青（同日装机后负责人选的「甲」）。
 /// 还没有里程时不摆三个「--」：数字那一层照样占位（位置不跳），上面盖两行字说明这一刻。
 /// 整块一个读屏元素，念「里程 … 用时 … 配速 …」。
 ///
@@ -52,12 +53,12 @@ struct BlindRunHeroCard: View {
     let isFinished: Bool
     /// 非 `nil` = 整块念这一句，不用下面的默认念法（陪跑员端沿用 `VolunteerRunningHero.accessibilityLabel`）。
     var spokenLabel: String?
-    /// 陪跑员暂停时数字退成标签色：计时停了，数字不在走。
+    /// 陪跑员暂停时数字全部退成标签色：计时停了，数字不在走。
     var isDimmed = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var hasDistance: Bool { stats?.distanceKilometersText != nil }
-    private var ink: Color { isDimmed ? RunScreenPalette.label : RunScreenPalette.primaryText }
+    private func ink(_ color: Color) -> Color { isDimmed ? RunScreenPalette.label : color }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -79,25 +80,27 @@ struct BlindRunHeroCard: View {
                 Text(stats?.distanceKilometersText ?? "0.00")
                     .flowFont(RunScreenMetrics.distanceFont, monospacedDigit: true)
                     .tracking(FlowMetrics.runDistanceTracking)
+                    .foregroundColor(ink(RunScreenPalette.distance))
                     // 裁掉这个数字等于裁掉这一屏，宁可缩也不换行。
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                 Text(BlindRunCardsCopy.distanceUnit)
                     .flowFont(RunScreenMetrics.distanceUnitFont)
+                    .foregroundColor(RunScreenPalette.label)
                     .fixedSize()
             }
-            .foregroundColor(ink)
             // 系统字体这一档字号自带的上下留白约多 20pt，标准字号档收回来。
             .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -BlindRunCardsMetrics.distanceLineTrim)
 
-            // 跑步中一行一个；跑完了并排，最大字号并排会挤，也改上下排。不用 `ViewThatFits`，理由见 `RunExperienceRatingPicker`。
-            let layout = isFinished && !dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(HStackLayout(alignment: .top, spacing: 36))
-                : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            // 并排；最大字号并排会挤，改上下排。不用 `ViewThatFits`，理由见 `RunExperienceRatingPicker`。
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: 44))
             layout {
-                metric(stats?.durationClockText, label: BlindRunCardsCopy.durationLabel)
-                metric(stats?.paceClockText, label: BlindRunCardsCopy.paceLabel)
+                metric(stats?.durationClockText, label: BlindRunCardsCopy.durationLabel, color: RunScreenPalette.duration)
+                metric(stats?.paceClockText, label: BlindRunCardsCopy.paceLabel, color: RunScreenPalette.pace)
             }
+            .padding(.top, 8)
         }
     }
 
@@ -114,12 +117,12 @@ struct BlindRunHeroCard: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func metric(_ value: String?, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private func metric(_ value: String?, label: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             Text(value ?? "--")
-                .flowFont(isFinished ? RunScreenMetrics.finishedMetricFont : RunScreenMetrics.runningMetricFont, monospacedDigit: true)
+                .flowFont(RunScreenMetrics.metricFont, monospacedDigit: true)
                 .tracking(FlowMetrics.runDistanceTracking)
-                .foregroundColor(ink)
+                .foregroundColor(ink(color))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Text(label)

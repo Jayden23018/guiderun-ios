@@ -10,14 +10,17 @@ import SwiftUI
 // 🔴 这里的视图**一律不写 `accessibilityIdentifier`**，由调用方按端写字面量：
 // 守卫 `stale-ui-test-identifier` 只认字面量调用形式，参数化会让它看不见（理由同 `OrderFlowBottomActions.Owner`）。
 
-/// 顶栏 → 可滚动的一列（连绳标题、数字块、调用方的行）→ 底栏。
+/// 顶栏 → 可滚动的一列（标题、数字块、调用方的行）→ 底栏。
 struct RunCardsScaffold<TopBar: View, Header: View, Content: View>: View {
     /// 行与行的间距：陪跑中 14，已完成 10。标题到数字块两屏都是 14，数字因此在同一个位置。
     let gap: CGFloat
-    /// 「跑完了」那一屏：暗色页底偏绿，强调色用绿。
+    /// 「跑完了」那一屏：强调色用绿。
     var isFinished = false
     let topBar: TopBar
     let bottom: OrderFlowBottomActions
+    /// 跑步中：标题下面的内容在剩下的高度里竖直居中（装机后负责人嫌「挤」：内容原来全堆在上面，下面空四成）。
+    /// 跑完了内容多，照旧从上往下排。
+    var centersContent = false
     /// 点内容下面的空白 = 按一次主按钮。`nil` = 空白不可点。
     var onTapBlank: (() -> Void)?
     let header: Header
@@ -32,7 +35,10 @@ struct RunCardsScaffold<TopBar: View, Header: View, Content: View>: View {
                     VStack(alignment: .leading, spacing: gap) {
                         header
                             .padding(.bottom, BlindRunCardsMetrics.runningGap - gap)
+                        if centersContent { Spacer(minLength: 0) }
                         content()
+                        // 有可点空白时它本身会撑满剩下的高度，和上面的 `Spacer` 对半分，不再另加。
+                        if centersContent && onTapBlank == nil { Spacer(minLength: 0) }
                         blankArea
                     }
                     .padding(.horizontal, BlindRunCardsMetrics.pagePadding)
@@ -43,7 +49,7 @@ struct RunCardsScaffold<TopBar: View, Header: View, Content: View>: View {
             }
             bottom
         }
-        .background(RunScreenPalette.page(isFinished: isFinished).ignoresSafeArea())
+        .background(RunScreenPalette.page.ignoresSafeArea())
         .environment(\.runScreenFlat, true)
         .environment(\.runScreenFinished, isFinished)
     }
@@ -62,49 +68,32 @@ struct RunCardsScaffold<TopBar: View, Header: View, Content: View>: View {
     }
 }
 
-/// 「我 ～ 对方」连绳 + 右边两行字。只管样子；读屏合成、念法、identifier、焦点都由调用方挂。
+/// 标题一行，下面最多一行灰字。只管样子；读屏合成、念法、identifier、焦点都由调用方挂。
+/// 2026-12-01 装机后去掉了两个头像和连绳（负责人：「视觉上看起来有点奇怪」），对方名字平时不上屏。
 ///
-/// 两行字怎么排：
-/// - 跑步中：「和李*一起」/「● 定位正常」；
-/// - 暂停（给了 `note`）：「已暂停 · 18:32」/「暂停期间不计志愿时长」；
-/// - 跑完了（没给 `isLocationFresh`）：「跑完了」/「和李*一起 · 今天 7:02–7:44」。
+/// 第二行什么时候有：
+/// - 跑步中、对方位置正常：没有；
+/// - 跑步中、收不到对方位置：「● 定位信号弱」（提示条同一时刻只有一条，这一行保证这件事总看得见）；
+/// - 暂停（给了 `note`）：「暂停期间不计志愿时长」；
+/// - 跑完了（没给 `isLocationFresh`）：`companion`，即「和李*一起 · 今天 7:02–7:44」。
 struct RunCardsHeader: View {
     let title: String
-    /// 「和李*一起」。屏幕上用掩码名。
+    /// 跑完了那一屏的第二行。跑步中不上屏。
     let companion: String
-    /// 非 `nil` = 跑步中，第二行是「● 定位正常 / 定位信号弱」。
+    /// 非 `nil` = 跑步中。
     var isLocationFresh: Bool?
     /// 暂停时的第二行（「暂停期间不计志愿时长」）。
     var note: String?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var showsCompanionFirst: Bool { isLocationFresh != nil && note == nil }
-
-    /// 连绳右边那个头像里的字：「和李*一起」里对方名字的第一个字，取不到就用「陪」。
-    static func partnerInitial(companion: String) -> String {
-        let name = companion.hasPrefix("和") ? companion.dropFirst() : Substring(companion)
-        return name.first.map(String.init) ?? "陪"
-    }
 
     var body: some View {
-        // 最大字号下两行字排到连绳下面，不并排。
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-            : AnyLayout(HStackLayout(spacing: 10))
-        layout {
-            RunTetherMark(
-                partnerInitial: Self.partnerInitial(companion: companion),
-                isLinked: note == nil && isLocationFresh != false
-            )
-            VStack(alignment: .leading, spacing: 2) {
-                Text(showsCompanionFirst ? companion : title)
-                    .flowFont((18, .bold, .headline), monospacedDigit: true)
-                    .foregroundColor(RunScreenPalette.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                secondLine
-                    .flowFont(FlowV2Fonts.subhead())
-                    .foregroundColor(RunScreenPalette.label)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .flowFont((28, .bold, .title), monospacedDigit: true)
+                .foregroundColor(RunScreenPalette.primaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            secondLine
+                .flowFont(FlowV2Fonts.subhead())
+                .foregroundColor(RunScreenPalette.label)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8)
@@ -115,11 +104,13 @@ struct RunCardsHeader: View {
         if let note {
             Text(note).fixedSize(horizontal: false, vertical: true)
         } else if let isLocationFresh {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(isLocationFresh ? AppColors.success : AppColors.warning)
-                    .frame(width: FlowMetrics.locationDotDiameter, height: FlowMetrics.locationDotDiameter)
-                Text(isLocationFresh ? BlindRunCopy.locationFresh : BlindRunCopy.locationStale)
+            if !isLocationFresh {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(AppColors.warning)
+                        .frame(width: FlowMetrics.locationDotDiameter, height: FlowMetrics.locationDotDiameter)
+                    Text(BlindRunCopy.locationStale)
+                }
             }
         } else {
             Text(companion).fixedSize(horizontal: false, vertical: true)

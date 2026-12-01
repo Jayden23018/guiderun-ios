@@ -236,13 +236,13 @@ struct RunnerRunRecordReviewSection: View {
                         .accessibilityHidden(true)
                 }
             }
-            // 跑完了页（整屏版）没有白卡垫着，输入框直接压在页底上：换成圆键那组底色并加描边，边界才看得出。
-            .background(isFlat ? RunScreenPalette.keyFill : AppColors.Flow.page)
+            // 跑完了页（整屏版）没有白卡垫着，输入框直接压在页底上：白底加灰描边，边界才看得出。
+            .background(isFlat ? AppColors.Flow.surface : AppColors.Flow.page)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay {
                 if isFlat {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(RunScreenPalette.keyStroke, lineWidth: RunScreenMetrics.keyStrokeWidth)
+                        .strokeBorder(AppColors.ButtonPalette.neutralStroke, lineWidth: RunScreenMetrics.keyStrokeWidth)
                         .allowsHitTesting(false)
                 }
             }
