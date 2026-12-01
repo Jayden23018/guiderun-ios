@@ -126,7 +126,7 @@ extension BlindOrderStatusView {
         )
     }
 
-    /// ⑤–⑧ 顶栏：压在地图上（⑦ ⑧ 压在浅灰页底上，同一套白色圆钮）。求助走云端还是本地拨号由 `sosMode` 判（只有 `IN_PROGRESS` 是云端）。
+    /// ⑤–⑧ 顶栏：压在地图上（⑦ ⑧ 压在整屏版的页底上，同一套圆钮）。求助走云端还是本地拨号由 `sosMode` 判（只有 `IN_PROGRESS` 是云端）。
     private var mapTrackingTopBar: BlindOrderTopBar {
         BlindOrderTopBar(
             surface: .onMap,

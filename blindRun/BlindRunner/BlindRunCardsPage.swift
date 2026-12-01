@@ -5,8 +5,9 @@ import SwiftUI
 
 // MARK: - 订单页 v8 ⑦ 陪跑中 / ⑧ 已完成（#968）
 //
-// 定稿 `docs/ui/mockups/blind-run-finish-v8-20261112/`（`c-revised.png`、`DECISION.md`）。
-// 开跑后不再是「地图 + 抽屉」：浅灰底，一张张卡片，两屏的彩色卡在同一个位置、同一个大小。
+// 版式定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`（2026-12-01 整屏版）；内容与数据退路仍按
+// `docs/ui/mockups/blind-run-finish-v8-20261112/DECISION.md`。
+// 开跑后不再是「地图 + 抽屉」：整屏一种底色，数字直接压在页底上，两屏的数字在同一个位置。
 // 出发 / 已到达仍走 `BlindOrderTrackingView`。
 
 extension BlindRunPhase {

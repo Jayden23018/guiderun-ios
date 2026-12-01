@@ -59,6 +59,7 @@ struct VolunteerStarProgressCard: View {
 struct VolunteerCompletionStarProgress: View {
     @EnvironmentObject private var appState: AppState
     @StateObject private var achievements = VolunteerAchievementsViewModel()
+    @Environment(\.runScreenFlat) private var isFlat
 
     var body: some View {
         // `.task` 挂在常驻的 0 高占位上：数据没到时卡片不在树里，挂在空视图上的 `.task` 永远不会触发
@@ -66,12 +67,21 @@ struct VolunteerCompletionStarProgress: View {
         VStack(spacing: 0) {
             Color.clear.frame(height: 0)
             if let level = achievements.achievements?.resolvedStarLevel {
-                // 跑完了卡片页上的一张白卡（#972），与上下几张卡同一个样子。
+                // 跑完了页（整屏版，2026-12-01）不套白卡：透明底，上沿一条分隔线，与上下几行同一个样子。
                 VolunteerStarProgressCard(
                     level: level,
-                    background: AppColors.Flow.surface,
+                    background: isFlat ? Color.clear : AppColors.Flow.surface,
                     cornerRadius: BlindRunCardsMetrics.cardCornerRadius
                 )
+                .overlay(alignment: .top) {
+                    if isFlat {
+                        Rectangle()
+                            .fill(RunScreenPalette.hairline)
+                            .frame(height: 1)
+                            .padding(.horizontal, 8)
+                            .accessibilityHidden(true)
+                    }
+                }
             }
         }
         .task {

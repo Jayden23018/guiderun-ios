@@ -131,6 +131,7 @@ struct RunnerRunRecordReviewSection: View {
     @ObservedObject var feedback: RunnerRunFeedbackViewModel
     @EnvironmentObject private var speechInputService: SpeechInputService
     @EnvironmentObject private var speechService: SpeechService
+    @Environment(\.runScreenFlat) private var isFlat
 
     /// 订单页已完成那一屏（#968）把标题放进卡片里，小一号；跑步详情仍是卡片外的节标题。
     var titleInsideCard = false
@@ -235,8 +236,16 @@ struct RunnerRunRecordReviewSection: View {
                         .accessibilityHidden(true)
                 }
             }
-            .background(AppColors.Flow.page)
+            // 跑完了页（整屏版）没有白卡垫着，输入框直接压在页底上：换成圆键那组底色并加描边，边界才看得出。
+            .background(isFlat ? RunScreenPalette.keyFill : AppColors.Flow.page)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                if isFlat {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(RunScreenPalette.keyStroke, lineWidth: RunScreenMetrics.keyStrokeWidth)
+                        .allowsHitTesting(false)
+                }
+            }
             .onChange(of: feedback.reviewComment) { _ in feedback.clearReviewError() }
             .disabled(feedback.isSubmittingReview)
             .accessibilityLabel("评价内容，选填")

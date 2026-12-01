@@ -55,6 +55,10 @@ enum RunScreenMetrics {
     static let mainKeyDiameter: CGFloat = 96
     static let keyStrokeWidth: CGFloat = 1.5
     static let mainKeyRingWidth: CGFloat = 5
+
+    /// 圆键下面那行小字在辅助功能字号下不显示：一列只有约 100pt 宽，放大后每行两个字、一排键会占掉半屏，
+    /// 而这一排在不能滚动的底栏里，会把数字挤出屏幕。图标和读屏标签照常在。
+    static func showsKeyCaption(_ size: DynamicTypeSize) -> Bool { !size.isAccessibilitySize }
 }
 
 private struct RunScreenFlatKey: EnvironmentKey {
@@ -138,6 +142,7 @@ struct RunRoundKeyLabel: View {
     let caption: String
     var isOn = false
     @Environment(\.runScreenFinished) private var isFinished
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: 8) {
@@ -151,11 +156,13 @@ struct RunRoundKeyLabel: View {
                         Circle().strokeBorder(RunScreenPalette.keyStroke, lineWidth: RunScreenMetrics.keyStrokeWidth)
                     }
                 }
-            Text(caption)
-                .flowFont((14, .semibold, .footnote), monospacedDigit: true)
-                .foregroundColor(RunScreenPalette.label)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
+                Text(caption)
+                    .flowFont((14, .semibold, .footnote), monospacedDigit: true)
+                    .foregroundColor(RunScreenPalette.label)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())

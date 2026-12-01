@@ -79,7 +79,7 @@ final class BlindRingVolunteerViewModel: ObservableObject {
     }
 }
 
-/// 汇合页抽屉与跑步页各放一张。按钮位置：汇合页在陪跑员行下面、「取消本单」上面；跑步页在彩色卡与行程分享之后。
+/// 汇合页抽屉与跑步页各放一张。按钮位置：汇合页在陪跑员行下面、「取消本单」上面；跑步页在数字和行程分享那一行下面。
 struct BlindRingVolunteerRow: View {
     let orderId: Int64
     let status: RunOrderStatus
@@ -144,30 +144,30 @@ struct BlindRingVolunteerRow: View {
         let title = isRinging ? BlindRingVolunteerCopy.ringingTitle : BlindRingVolunteerCopy.title
         return Button(action: ringTapped) {
             Group {
-            if isFlat {
-                flatLabel(title)
-            } else {
-                BlindRunCardSurface {
-                    HStack(spacing: 14) {
-                        Image(systemName: "bell.and.waves.left.and.right.fill")
-                            .font(.system(size: 24))
-                            .foregroundColor(AppColors.Flow.onBlueTint)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(title)
-                                .flowFont(FlowV2Fonts.headline())
-                                .foregroundColor(AppColors.Flow.primaryText)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(BlindRingVolunteerCopy.detail(for: status))
-                                .flowFont(FlowV2Fonts.subhead())
-                                .foregroundColor(AppColors.Flow.secondaryText)
-                                .fixedSize(horizontal: false, vertical: true)
+                if isFlat {
+                    flatLabel(title)
+                } else {
+                    BlindRunCardSurface {
+                        HStack(spacing: 14) {
+                            Image(systemName: "bell.and.waves.left.and.right.fill")
+                                .font(.system(size: 24))
+                                .foregroundColor(AppColors.Flow.onBlueTint)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(title)
+                                    .flowFont(FlowV2Fonts.headline())
+                                    .foregroundColor(AppColors.Flow.primaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(BlindRingVolunteerCopy.detail(for: status))
+                                    .flowFont(FlowV2Fonts.subhead())
+                                    .foregroundColor(AppColors.Flow.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        .frame(minHeight: AppTouchTarget.blindPrimary)
                     }
-                    .frame(minHeight: AppTouchTarget.blindPrimary)
                 }
-            }
             }
             .contentShape(Rectangle())
         }

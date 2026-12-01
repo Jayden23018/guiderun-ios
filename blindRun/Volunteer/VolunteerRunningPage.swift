@@ -26,7 +26,7 @@ struct VolunteerRunningHero: Equatable {
     let notice: String?
     let noticeSpoken: String?
     let accessibilityLabel: String
-    /// v8 彩色卡念的那一句：同 `accessibilityLabel`，但不带目标进度 ——
+    /// 数字块念的那一句：同 `accessibilityLabel`，但不带目标进度 ——
     /// 计划进度卡（`BlindRunPlanCard`）自己会念，彩色卡再念一遍就是两遍（#972，同盲人端 #968）。
     let cardAccessibilityLabel: String
 
@@ -126,7 +126,7 @@ struct VolunteerRunningPage<Footer: View>: View {
     let tip: VolunteerRunTip?
     let isTogglingPause: Bool
     let onResume: () -> Void
-    /// 「让跑者手机响」那张卡。`isRinging` = 后端 `ringingUntil` 之前；登录过期时不可点（同求助面板那一行）。
+    /// 「让跑者手机响」那枚圆键。`isRinging` = 后端 `ringingUntil` 之前；登录过期时不可点（同求助面板那一行）。
     var isRinging = false
     var isRingEnabled = true
     var onRing: () -> Void = {}
@@ -134,6 +134,7 @@ struct VolunteerRunningPage<Footer: View>: View {
     var finishSafety: VolunteerFinishSafetyNotice?
     /// 求助结果、响铃结果、流转失败文案。**这一页唯一的可见失败面**。
     @ViewBuilder let footer: () -> Footer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var hero: VolunteerRunningHero {
         .make(
@@ -239,9 +240,9 @@ struct VolunteerRunningPage<Footer: View>: View {
     private var bottomControls: some View {
         HStack(alignment: .bottom, spacing: 8) {
             VolunteerRunRingCard(
-                runnerName: order.runnerShortName,
                 runnerNameSpoken: order.runnerShortName.unmaskedForSpeech,
                 isRinging: isRinging,
+                isRingEnabled: isRingEnabled,
                 isEnabled: VolunteerRunRingCard.isTappable(isRingEnabled: isRingEnabled, isRinging: isRinging),
                 onRing: onRing
             )
@@ -277,10 +278,12 @@ struct VolunteerRunningPage<Footer: View>: View {
                     .frame(width: RunScreenMetrics.mainKeyDiameter, height: RunScreenMetrics.mainKeyDiameter)
                     .background(Circle().fill(RunScreenPalette.accent(isFinished: false)))
                     .accessibilityHidden(true)
-                Text(VolunteerRunCopy.resume)
-                    .flowFont((14, .semibold, .footnote))
-                    .foregroundColor(RunScreenPalette.label)
-                    .fixedSize(horizontal: false, vertical: true)
+                if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
+                    Text(VolunteerRunCopy.resume)
+                        .flowFont((14, .semibold, .footnote))
+                        .foregroundColor(RunScreenPalette.label)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
