@@ -107,16 +107,99 @@ final class ReportableCounterpartsTests: XCTestCase {
 
     /// 网络没取到：入口留着；点了之后弹层照样打开、念出原因，不是「点了没反应」。
     func testNetworkFailureKeepsTheEntryAndExplainsAfterTapping() async {
-        let h = makeHarness(.failure(APIError.networkError(URLError(.notConnectedToInternet))))
+        let offline = APIError.networkError(URLError(.notConnectedToInternet))
+        let h = makeHarness(.failure(offline))
         await h.model.prefetch(orderId: Self.orderId, appState: h.appState)
         XCTAssertTrue(h.model.showsEntry)
 
         h.speech.resetSpokenHistoryForTesting()
         await h.model.open(orderId: Self.orderId, appState: h.appState, speech: h.speech)
 
+        let expected = "没拉到可以举报的人。" + offline.localizedMessage
         XCTAssertTrue(h.model.isPresented)
-        XCTAssertEqual(h.model.phase, .failed)
-        XCTAssertEqual(h.speech.spokenHistoryForTesting, [ReportableCounterpartCopy.failed])
+        XCTAssertEqual(h.model.phase, .failed(expected))
+        XCTAssertEqual(h.speech.spokenHistoryForTesting, [expected])
+    }
+
+    /// 只有手机确实没网才叫人检查网络；服务器出问题（网关 502）说服务的事。
+    func testFailureCopyOnlyBlamesTheNetworkWhenThePhoneIsOffline() {
+        let serverDown = ReportableCounterpartCopy.failed(APIError.unknown(statusCode: 502))
+        XCTAssertTrue(serverDown.hasPrefix("没拉到可以举报的人。"))
+        XCTAssertFalse(serverDown.contains("检查网络"), serverDown)
+        XCTAssertEqual(serverDown, "没拉到可以举报的人。" + APIError.serverUnavailableMessage)
+    }
+
+    /// 会话失效（401）：全局出口会转去登录页，这里不念「没拉到」、收起弹层。
+    func testSessionEndIsNeitherSpokenNorLeftOpen() async {
+        let h = makeHarness(.failure(APIError.unauthorized))
+        h.speech.resetSpokenHistoryForTesting()
+
+        await h.model.open(orderId: Self.orderId, appState: h.appState, speech: h.speech)
+
+        XCTAssertTrue(h.speech.spokenHistoryForTesting.isEmpty, "\(h.speech.spokenHistoryForTesting)")
+        XCTAssertFalse(h.model.isPresented)
+        XCTAssertFalse(h.model.showsEntry)
+    }
+
+    func testEntryHiddenWhenTheOrderIsGone() async {
+        let h = makeHarness(.failure(APIError.serverError(ErrorResponse(code: "ORDER_NOT_FOUND", message: "订单不存在"))))
+        await h.model.prefetch(orderId: Self.orderId, appState: h.appState)
+        XCTAssertEqual(h.model.phase, .unavailable)
+        XCTAssertFalse(h.model.showsEntry)
+    }
+
+    // MARK: - 无效 id 不留死行
+
+    /// 只有一位且 id 无效：当成没有人，念出来；不能停在一屏没声音的「现在没有可以举报的人」。
+    func testOnlyAnInvalidIdIsTreatedAsNobodyAndSpoken() async {
+        let h = makeHarness(.success([volunteer(0, .orderVolunteer)]))
+        h.speech.resetSpokenHistoryForTesting()
+
+        await h.model.open(orderId: Self.orderId, appState: h.appState, speech: h.speech)
+
+        XCTAssertEqual(h.model.phase, .loaded([]))
+        XCTAssertEqual(h.speech.spokenHistoryForTesting, [ReportableCounterpartCopy.none])
+    }
+
+    /// 几位里混着一个无效 id：那一行不列出来（点了也没有对象）；剩一位就直接进举报页。
+    func testInvalidIdsAreDroppedFromThePicker() async {
+        let h = makeHarness(.success([volunteer(0, .leftAfterAccepting), volunteer(12, .orderVolunteer)]))
+
+        await h.model.open(orderId: Self.orderId, appState: h.appState, speech: h.speech)
+
+        XCTAssertEqual(h.model.selected?.userId, 12)
+    }
+
+    // MARK: - 取数竞态
+
+    /// 状态一变 `.task(id:)` 就取消旧预取：被取消不算失败，入口不能闪出来。
+    func testCancelledPrefetchIsNotAFailure() async {
+        let h = makeHarness(.success([volunteer(11, .orderVolunteer)]))
+        h.safety.reportableCounterpartsDelayNanoseconds = 5_000_000_000
+        let prefetch = Task { await h.model.prefetch(orderId: Self.orderId, appState: h.appState) }
+        while h.safety.calls.isEmpty { await Task.yield() }
+
+        prefetch.cancel()
+        await prefetch.value
+
+        if case .failed = h.model.phase { XCTFail("取消被当成了失败") }
+        XCTAssertFalse(h.model.showsEntry)
+    }
+
+    /// 先发的那次后回来，不许盖掉后发、先回来的那次。
+    func testAStaleResultDoesNotOverwriteANewerOne() async {
+        let h = makeHarness(.success([volunteer(11, .orderVolunteer)]))
+        h.safety.reportableCounterpartsDelayNanoseconds = 300_000_000
+        let older = Task { await h.model.prefetch(orderId: Self.orderId, appState: h.appState) }
+        while h.safety.calls.isEmpty { await Task.yield() }
+
+        h.safety.reportableCounterpartsDelayNanoseconds = 0
+        h.safety.reportableCounterpartsResult = .success([])
+        await h.model.prefetch(orderId: Self.orderId, appState: h.appState)
+        await older.value
+
+        XCTAssertEqual(h.model.phase, .loaded([]))
+        XCTAssertFalse(h.model.showsEntry)
     }
 
     // MARK: - Mock
@@ -142,6 +225,40 @@ final class ReportableCounterpartsTests: XCTestCase {
         XCTAssertThrowsError(try mock.handleGetReportableCounterparts(orderId: Self.orderId)) { error in
             XCTAssertEqual((error as? APIError)?.errorCode, .orderPermissionDenied, "没接过这一单的陪跑员 403")
         }
+    }
+
+    /// 走 `MockAPIClient.request` 整条路（路由 + 按请求类型转换），不是直接调 handler：
+    /// `SafetyService` 取的是 `SkippingUndecodable`，Mock 回裸数组时这里会抛 `decodingError`。
+    func testMockServesTheListThroughTheRealRequestPath() async throws {
+        let mock = MockAPIClient()
+        mock.mockRole = .blind
+        var order = OrderDetailResponse.preview(orderId: Self.orderId, status: .pendingAccept, volunteerName: "陈*")
+        order.counterpartUserId = 9005
+        mock.orders = [order]
+
+        let list = try await SafetyService(transport: mock).reportableCounterparts(orderId: Self.orderId)
+
+        XCTAssertEqual(list, [ReportableCounterpart(userId: 9005, nameMasked: "陈*", relation: .orderVolunteer)])
+    }
+
+    /// 跑者那一侧：现任陪跑员和接单后离开的陪跑员都列出来；名字只留首字。陪跑员那一侧的跑者名同样掩码。
+    func testMockListsCurrentAndDepartedVolunteersWithMaskedNames() throws {
+        let mock = MockAPIClient()
+        var order = OrderDetailResponse.preview(orderId: Self.orderId, status: .pendingAccept, volunteerName: "王小明", blindName: "李明")
+        order.counterpartUserId = 9007
+        mock.orders = [order]
+        mock.volunteerDepartures = [VolunteerDepartureResponse(
+            orderId: Self.orderId, reason: .volunteerCancelled, statusAtDeparture: .scheduledConfirmed,
+            departedAt: "2026-12-01T08:00:00", orderClosed: false, plannedStartTime: nil
+        )]
+
+        mock.mockRole = .blind
+        let forRunner = try mock.handleGetReportableCounterparts(orderId: Self.orderId)
+        XCTAssertEqual(forRunner.map(\.relation), [.orderVolunteer, .leftAfterAccepting])
+        XCTAssertEqual(forRunner.map(\.nameMasked), ["王*", MockAPIClient.mockOrderVolunteerName])
+
+        mock.mockRole = .volunteer
+        XCTAssertEqual(try mock.handleGetReportableCounterparts(orderId: Self.orderId).map(\.nameMasked), ["李*"])
     }
 
     // MARK: - Helpers

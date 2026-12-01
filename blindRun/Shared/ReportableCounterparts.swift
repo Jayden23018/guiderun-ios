@@ -16,8 +16,13 @@ enum ReportableCounterpartCopy {
     static let pickerPrompt = "这一单上和你有过交集的不止一位，选你要举报的那一位。"
     static let loading = "正在查这一单上可以举报的人"
     static let none = "现在没有可以举报的人。"
-    static let failed = "没拉到可以举报的人，请检查网络后再试一次。"
     static let retry = "重试"
+
+    /// 取失败时的整句。原因按错误分类（`APIError.localizedMessage`）：只有手机确实没网才叫人检查网络，
+    /// 服务器出问题时不让人去反复开关飞行模式（`APIError+ServerUnavailable.swift`）。
+    static func failed(_ error: Error) -> String {
+        "没拉到可以举报的人。" + ((error as? APIError) ?? .networkError(error)).localizedMessage
+    }
 
     /// 读屏念法：掩码去星号（同 `BlockedUserResponse.spokenName`），后面接关系。
     static func spoken(_ counterpart: ReportableCounterpart) -> String {
@@ -33,7 +38,8 @@ final class ReportableCounterpartsModel: ObservableObject {
         case loaded([ReportableCounterpart])
         /// 403 / 404：不是这一单的当事人，或订单不在了。
         case unavailable
-        case failed
+        /// 关联值是要显示并朗读的整句（`ReportableCounterpartCopy.failed`）。
+        case failed(String)
     }
 
     @Published private(set) var phase: Phase = .idle
@@ -43,6 +49,8 @@ final class ReportableCounterpartsModel: ObservableObject {
     /// 选定的人。非 nil 时弹层画举报页。
     @Published private(set) var selected: CounterpartSafetyTarget?
     private(set) var orderId: Int64?
+    /// 每发一次请求加一。回来时不是最新那一次就丢掉，过期的结果不盖掉较新的（预取与点击各发各的）。
+    private var latestLoad = 0
 
     /// 进页面时取一次，只为决定入口显不显示。
     func prefetch(orderId: Int64, appState: AppState) async {
@@ -61,8 +69,8 @@ final class ReportableCounterpartsModel: ObservableObject {
             speech?.speak(ReportableCounterpartCopy.none)
         case .unavailable:
             speech?.speak(ReportableCounterpartCopy.none)
-        case .failed:
-            speech?.speakError(ReportableCounterpartCopy.failed)
+        case .failed(let message):
+            speech?.speakError(message)
         case .idle, .loading, .loaded:
             break
         }
@@ -73,16 +81,26 @@ final class ReportableCounterpartsModel: ObservableObject {
     }
 
     private func load(orderId: Int64, appState: AppState) async {
+        latestLoad += 1
+        let thisLoad = latestLoad
         self.orderId = orderId
         phase = .loading
+        let next: Phase
         do {
-            phase = .loaded(try await appState.safety.reportableCounterparts(orderId: orderId))
+            // `CounterpartSafetyGate` 不收的 id（≤ 0）先滤掉：否则只剩它一位时弹层不念，几位里它那一行点了没反应。
+            next = .loaded(try await appState.safety.reportableCounterparts(orderId: orderId).filter { $0.userId > 0 })
         } catch let error as APIError where Self.isNotParticipant(error) {
-            phase = .unavailable
+            next = .unavailable
+        } catch let error as APIError where error.endsSession {
+            next = .idle // 会话失效由全局出口转去登录页，这里不念、收起弹层
         } catch {
-            phase = .failed
+            next = .failed(ReportableCounterpartCopy.failed(error))
         }
-        showsEntry = Self.showsEntry(phase)
+        // 被取消（页面换了状态或关了）不算失败；不是最新那一次的结果也不要。
+        guard !Task.isCancelled, thisLoad == latestLoad else { return }
+        phase = next
+        showsEntry = Self.showsEntry(next)
+        if next == .idle { isPresented = false }
     }
 
     static func showsEntry(_ phase: Phase) -> Bool {
@@ -163,8 +181,9 @@ private struct ReportableCounterpartPicker: View {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel(ReportableCounterpartCopy.loading)
-        case .loaded(let list) where list.count > 1:
-            message(ReportableCounterpartCopy.pickerPrompt, color: AppColors.textSecondary)
+        // 一位时通常已直接进举报页；点击那次的结果被较新的预取顶掉时才会停在这里，照样能点。
+        case .loaded(let list) where !list.isEmpty:
+            if list.count > 1 { message(ReportableCounterpartCopy.pickerPrompt, color: AppColors.textSecondary) }
             ForEach(list) { counterpart in
                 FlowActionButton(
                     counterpart.displayText,
@@ -178,8 +197,8 @@ private struct ReportableCounterpartPicker: View {
             }
         case .loaded, .unavailable:
             message(ReportableCounterpartCopy.none, color: AppColors.textPrimary)
-        case .failed:
-            message(ReportableCounterpartCopy.failed, color: AppColors.destructive)
+        case .failed(let text):
+            message(text, color: AppColors.destructive)
             PrimaryButton(ReportableCounterpartCopy.retry, action: retry)
                 .accessibilityIdentifier("reportableCounterpartsRetry")
         }

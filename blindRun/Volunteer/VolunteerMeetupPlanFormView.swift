@@ -227,9 +227,9 @@ struct VolunteerMeetupPlanFormView: View {
                     .accessibilityIdentifier("volunteerMeetupPlanPlaceError")
             }
             if draft.placeChanged {
-                VolunteerMeetupPlanPlaceButton(offersSubmitWithoutPlace: submitError?.offersSubmitWithoutPlace == true, isSubmitting: isSubmitting) {
-                    draft.place = nil // 503 之后这一下是「不改地点重交」：只去掉集合点三项，其余已填的照交（backend#1092）
-                    if submitError?.offersSubmitWithoutPlace == true { submit() } else { clearSubmitError(.place) }
+                VolunteerMeetupPlanPlaceButton(offersSubmitWithoutPlace: submitError?.offersSubmitWithoutPlace == true, isSubmitting: isSubmitting, blocker: draft.blockerIgnoringPlace(now: Date(), windowEndsAt: windowEndsAt, maxLeadDays: maxLeadDays)) {
+                    guard submitError?.offersSubmitWithoutPlace == true else { draft.place = nil; return clearSubmitError(.place) }
+                    if draft.submitWithoutPlace(now: Date(), windowEndsAt: windowEndsAt, maxLeadDays: maxLeadDays) != nil { submit() } // backend#1092
                 }
             }
         }

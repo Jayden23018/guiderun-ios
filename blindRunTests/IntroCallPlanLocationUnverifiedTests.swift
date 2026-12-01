@@ -68,19 +68,14 @@ final class IntroCallPlanLocationUnverifiedTests: XCTestCase {
         XCTAssertEqual(h.viewModel.step, .awaitingCall)
     }
 
-    /// 「不改地点，直接提交」只去掉集合点三项：时间、具体在哪儿见、两人上衣颜色照交。
+    /// 「不改地点，直接提交」按钮调的 `submitWithoutPlace`：只去掉集合点三项，时间、具体在哪儿见、两人上衣颜色照交。
     func testSubmittingWithoutPlaceDropsTheThreePlaceKeysAndKeepsTheRest() throws {
-        var draft = VolunteerMeetupPlanDraft(original: original)
-        draft.plannedStart = "2026-10-16T07:30:00".backendTimestamp
-        draft.place = eastGate
-        draft.meetSpotNote = "东门保安亭左侧"
-        draft.volunteerTopColor = .red
-        draft.runnerTopColor = .blue
+        var draft = filledDraft()
         XCTAssertNotNil(try body(draft.request())["startAddress"], "前提：第一次提交带着新集合点")
 
-        draft.place = nil // 表单上那枚按钮做的就是这一步，再照常提交
-        let retry = try body(draft.request())
+        let retry = try body(XCTUnwrap(draft.submitWithoutPlace(now: Self.now, windowEndsAt: nil, maxLeadDays: 30)))
 
+        XCTAssertNil(draft.place, "表单上的集合点同时恢复成原约")
         for key in ["startAddress", "startLatitude", "startLongitude"] {
             XCTAssertNil(retry[key], "\(key) 不该再发")
         }
@@ -88,6 +83,17 @@ final class IntroCallPlanLocationUnverifiedTests: XCTestCase {
         XCTAssertEqual(retry["meetSpotNote"] as? String, "东门保安亭左侧")
         XCTAssertEqual(retry["volunteerTopColor"] as? String, "RED")
         XCTAssertEqual(retry["runnerTopColor"] as? String, "BLUE")
+    }
+
+    /// 别处的本地校验过不去时（这里是见面位置超 30 字）：不清地点、不给请求体，并给出按钮上要说的原因。
+    /// 否则点一下地点没了、提交又被静默挡住，503 提示还挂着、按钮却消失了。
+    func testSubmittingWithoutPlaceIsHeldBackByOtherLocalErrors() {
+        var draft = filledDraft()
+        draft.meetSpotNote = String(repeating: "门", count: 31)
+
+        XCTAssertEqual(draft.blockerIgnoringPlace(now: Self.now, windowEndsAt: nil, maxLeadDays: 30), VolunteerMeetupPlanCopy.meetSpotTooLong)
+        XCTAssertNil(draft.submitWithoutPlace(now: Self.now, windowEndsAt: nil, maxLeadDays: 30))
+        XCTAssertEqual(draft.place, eastGate, "挡住时草稿不动")
     }
 
     // MARK: - 坐标没动就是没改地点
@@ -103,6 +109,19 @@ final class IntroCallPlanLocationUnverifiedTests: XCTestCase {
 
         draft.place = VolunteerMeetupPlanDraft.Place(address: "朝阳公园南门", latitude: southGate.lat + 0.0045, longitude: southGate.lng)
         XCTAssertTrue(draft.placeChanged, "同名不同点仍算改")
+    }
+
+    /// 原约没有坐标时比不了：选了地点就算改（后端拿订单此刻的坐标比，缺坐标必然不同）。
+    func testPickingAPlaceCountsAsAChangeWhenTheOriginalHasNoCoordinates() {
+        let noCoordinates = IntroCallOriginalArrangement(
+            plannedStartTime: original.plannedStartTime, plannedEndTime: original.plannedEndTime,
+            startAddress: "朝阳公园南门", startLatitude: nil, startLongitude: nil
+        )
+        var draft = VolunteerMeetupPlanDraft(original: noCoordinates)
+        draft.place = VolunteerMeetupPlanDraft.Place(address: "朝阳公园南门", latitude: southGate.lat, longitude: southGate.lng)
+
+        XCTAssertTrue(draft.placeChanged, "同名也算：没有坐标就无从判断没挪")
+        XCTAssertNotNil(draft.request().place)
     }
 
     // MARK: - 地址以服务端为准
@@ -174,6 +193,19 @@ final class IntroCallPlanLocationUnverifiedTests: XCTestCase {
     // MARK: - Helpers
 
     private static let orderId: Int64 = 1092
+    /// 原约（10 月 16 日 7:00）前一晚 8 点：改到 7:30 在提前量之内、不碰夜间窗口。
+    private static let now = "2026-10-15T20:00:00".backendTimestamp!
+
+    /// 503 之前那一版：改了时间与地点，填了见面位置和两人上衣。
+    private func filledDraft() -> VolunteerMeetupPlanDraft {
+        var draft = VolunteerMeetupPlanDraft(original: original)
+        draft.plannedStart = "2026-10-16T07:30:00".backendTimestamp
+        draft.place = eastGate
+        draft.meetSpotNote = "东门保安亭左侧"
+        draft.volunteerTopColor = .red
+        draft.runnerTopColor = .blue
+        return draft
+    }
 
     private func makeMock() -> MockAPIClient {
         let mock = MockAPIClient()
