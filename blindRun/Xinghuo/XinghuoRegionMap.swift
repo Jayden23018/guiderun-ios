@@ -306,3 +306,25 @@ extension UIColor {
         self.init(red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: alpha)
     }
 }
+
+// 放在这里不放 `AppColors.swift`：那个文件已经到行数上限。
+extension AppColors.Xinghuo {
+    /// 全国一档中国的底色和省界线（负责人 2026-12-01：照「现状」那张图，暖米色，不要纯灰）。
+    /// 有人的省是分档色按 `nationTintShare` 盖在这层底色上混出来的不透明色。
+    static let nationLandTone = AppColors.Tone(light: 0xEFEDE6, dark: 0x2B2924)
+    static let nationSeamTone = AppColors.Tone(light: 0xD5D2C8, dark: 0x47443C)
+    /// 分档色占多少、底色占多少：0.55 时四档还分得清，整张图是淡的暖色。
+    static let nationTintShare = 0.55
+
+    /// 全国一档某一档的颜色（0 档是底色本身）。
+    static func nationTierRGB(_ tier: Int, metric tones: [AppColors.Tone], isDark: Bool) -> UInt32 {
+        let land = isDark ? nationLandTone.dark : nationLandTone.light
+        guard tier > 0 else { return land }
+        let tint = isDark ? tones[tier - 1].dark : tones[tier - 1].light
+        func mix(_ shift: UInt32) -> UInt32 {
+            let value = Double((tint >> shift) & 0xFF) * nationTintShare + Double((land >> shift) & 0xFF) * (1 - nationTintShare)
+            return UInt32(value.rounded()) << shift
+        }
+        return mix(16) | mix(8) | mix(0)
+    }
+}
