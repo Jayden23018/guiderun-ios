@@ -73,17 +73,25 @@ struct XinghuoMapGestures: UIViewRepresentable {
     }
 }
 
-/// 拖过、缩放过之后出现：地图回到刚打开时的画面。样式和「陪跑员 / 跑者」胶囊一样；盲人端可点高度 64pt。
-struct XinghuoResetCameraButton: View {
+/// 地图右下角的镜头按钮。样式和「陪跑员 / 跑者」胶囊一样；盲人端可点高度 64pt。
+/// - `reset`：拖过、缩放过、看过全国之后出现，地图回到刚打开时的画面；
+/// - `wholeNation`：全国一档刚打开只框住有人的那一片，点它缩小到整个中国。
+struct XinghuoCameraButton: View {
+    enum Kind {
+        case reset
+        case wholeNation
+    }
+
+    let kind: Kind
     let hitHeight: CGFloat
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: "scope")
+                Image(systemName: kind == .reset ? "scope" : "arrow.up.left.and.arrow.down.right")
                     .accessibilityHidden(true)
-                Text(XinghuoCopy.resetCameraButton)
+                Text(kind == .reset ? XinghuoCopy.resetCameraButton : XinghuoCopy.wholeNationButton)
             }
             .font(.footnote.weight(.semibold))
             .foregroundColor(AppColors.Flow.primaryText)
@@ -94,8 +102,8 @@ struct XinghuoResetCameraButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(XinghuoCopy.resetCameraHint)
-        .accessibilityIdentifier("xinghuoResetCamera")
+        .accessibilityHint(kind == .reset ? XinghuoCopy.resetCameraHint : XinghuoCopy.wholeNationHint)
+        .accessibilityIdentifier(kind == .reset ? "xinghuoResetCamera" : "xinghuoWholeNation")
     }
 }
 

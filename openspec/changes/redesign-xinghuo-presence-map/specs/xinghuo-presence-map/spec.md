@@ -1,15 +1,19 @@
 ## ADDED Requirements
 
 ### Requirement: The Xinghuo tab shows real presence numbers in three scopes
-Both ends SHALL show the Xinghuo tab in every build. The page SHALL read `GET /api/xinghuo/snapshot`, sending `lat` / `lng` only when the device has a real GCJ-02 fix. It SHALL offer exactly three scopes, 附近 / 本市 / 全国, in one segmented control. Nearby SHALL draw soft glows at the server grid centers and placeholder ropes for `activity.pairsRunning`; city SHALL fill each district outline and nation SHALL fill each province outline in four tiers by the selected metric (tier = ceil(count / max × 4)), with outlines from AMap only. All three scopes SHALL use the AMap base map. Regions with nobody SHALL be gray and show only their name. On city and nation, two capsules 「陪跑员 N」 / 「跑者 N」 SHALL switch the metric for the map and the ranking.
+Both ends SHALL show the Xinghuo tab in every build. The page SHALL read `GET /api/xinghuo/snapshot`, sending `lat` / `lng` only when the device has a real GCJ-02 fix. It SHALL offer exactly three scopes, 附近 / 本市 / 全国, in one segmented control. Nearby SHALL draw soft glows at the server grid centers and placeholder ropes for `activity.pairsRunning`; city SHALL fill each district outline and nation SHALL fill each province outline in four tiers by the selected metric (tier = ceil(count / max × 4)), with outlines from AMap only. All three scopes SHALL use the AMap base map; city and nation fills SHALL be opaque and every district and province SHALL be filled. Regions with nobody SHALL be gray and show only their name. When first shown, the nation scope SHALL frame only the cities that have people of the selected metric and the user's position, and a 「看全国」 control SHALL show all of China. On city and nation, two capsules 「陪跑员 N」 / 「跑者 N」 SHALL switch the metric for the map and the ranking.
 
 #### Scenario: Ranking card
 - **WHEN** the city scope is shown and the user's district is known
 - **THEN** the card SHALL list the top 4 districts with bars, mark the user's district with 「你」, and each row SHALL be its own VoiceOver element
 
-#### Scenario: User's province outside the top five
-- **WHEN** the nation scope is shown and the user's province is not in the top 5
-- **THEN** it SHALL replace row 5 and keep its real rank
+#### Scenario: User's province outside the top three
+- **WHEN** the nation scope is shown and the user's province is not in the top 3
+- **THEN** it SHALL replace row 3 and keep its real rank
+
+#### Scenario: Nation scope opens on the populated area
+- **WHEN** the nation scope is shown and only cities in eastern China have people
+- **THEN** every such city SHALL be inside the visible map area, the western provinces MAY be off screen, and 「看全国」 SHALL bring all of China into view
 
 #### Scenario: Request fails
 - **WHEN** the request fails, including 404 before the backend ships the endpoint

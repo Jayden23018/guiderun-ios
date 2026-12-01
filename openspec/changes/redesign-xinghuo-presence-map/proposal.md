@@ -5,6 +5,7 @@ The Xinghuo tab (4th tab on both ends) only exists in debug builds and shows gen
 ## What Changes
 
 - Replace the page with one continuous map and three scopes: nearby (soft glows for where people are, plus "ropes" for pairs running now), city (one pillar per district), nation (one pillar per city).
+- 2026-12-01 (owner, direction A): the nation scope opens on the area that has people instead of all of China, with opaque fills and province names and counts on the map. See `design.md` decision 2.
 - Follow the system light / dark setting. White cards, navy selected state, system fonts, uncapped Dynamic Type.
 - Read `GET /api/xinghuo/snapshot?lat=&lng=` (new service `XinghuoService`). Send only a real GCJ-02 fix; without one, send no coordinates.
 - Remove the `#if DEBUG` gate and the demo data generator. A failed request (including 404 before the backend ships) shows a "load failed" state, never fake numbers.

@@ -209,9 +209,9 @@ extension XinghuoBounds {
 enum XinghuoChoropleth {
     /// 四档，0 是灰色（没有人）。
     static let tierCount = 4
-    /// 本市排行列几个区、全国列几个省（设计稿 v3）。
+    /// 本市排行列几个区、全国列几个省（本市是设计稿 v3；全国 2026-12-01 从 5 行减到 3 行，把高度让给地图）。
     static let cityRows = 4
-    static let nationRows = 5
+    static let nationRows = 3
 
     /// `档 = ceil(人数 / 当前范围内最大值 × 4)`，0 人是 0 档（调度会话定的规则）。按本范围最大值分档，人少时也有深浅。
     static func tier(_ count: Int, max maximum: Int) -> Int {
@@ -263,7 +263,7 @@ enum XinghuoChoropleth {
     }
 
     /// 卡片上列哪几行：前 `limit` 名；`pinned`（你所在的区 / 省、点中的那个）不在前几名时固定放在最后几行
-    /// （负责人第 4 条：用户所在的省不在前五时固定放第五行）。点中一个区时你那一行也要留着，所以可以钉几个。
+    /// （负责人第 4 条：用户所在的省不在前几名时固定放最后一行）。点中一个区时你那一行也要留着，所以可以钉几个。
     /// 顶掉的是排在最后、又没被钉住的行；`pinned` 不在排行里（那里没有人）时不加。结果按名次排。
     static func rows(_ ranking: [XinghuoRankRow], limit: Int, pinned: [String?]) -> [XinghuoRankRow] {
         let codes = pinned.compactMap { $0 }

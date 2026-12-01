@@ -64,10 +64,10 @@ struct XinghuoScene {
     func draw(in context: inout GraphicsContext, size: CGSize) {
         if layers.nearby > 0.01 { drawNearby(in: context) }
         if layers.city > 0.01 {
-            drawRegions(cityRegions, opacity: layers.city, me: cityMe.map { ($0, nil) }, isCity: true, in: context)
+            drawRegions(cityRegions, opacity: layers.city, me: cityMe.map { ($0, nil) }, in: context)
         }
         if layers.nation > 0.01 {
-            drawRegions(nationRegions, opacity: layers.nation, me: nationMe.map { ($0.point, "你在\($0.city)") }, isCity: false, in: context)
+            drawRegions(nationRegions, opacity: layers.nation, me: nationMe.map { ($0.point, "你在\($0.city)") }, in: context)
         }
     }
 
@@ -222,8 +222,8 @@ struct XinghuoScene {
 
 extension XinghuoScene {
     /// 色块和描边不在这里画：它们是地图自己的多边形（`XinghuoRegionMap`），和底图同一帧出来，拖动时不会相对底图滑动。
-    /// 这里只画压在上面的字、「你」的点和图例。全国不写省名：底图自己有地名，再写一遍会叠字。
-    private func drawRegions(_ regions: [Region], opacity: Double, me: (CGPoint, String?)?, isCity: Bool, in base: GraphicsContext) {
+    /// 这里只画压在上面的字、「你」的点和图例。两档都写名字和人数：色块不透明，底图自己的地名被盖住了。
+    private func drawRegions(_ regions: [Region], opacity: Double, me: (CGPoint, String?)?, in base: GraphicsContext) {
         var context = base
         context.opacity = opacity
         let tones = metric == .volunteers ? AppColors.Xinghuo.volunteerTierTones : AppColors.Xinghuo.runnerTierTones
@@ -232,7 +232,7 @@ extension XinghuoScene {
         let avoid = me.map { point, name in
             CGRect(x: point.x - 10, y: point.y - 10, width: name == nil ? 20 : 90, height: name == nil ? 20 : 30)
         }
-        if isCity { drawRegionLabels(regions, avoiding: avoid, in: context) }
+        drawRegionLabels(regions, avoiding: avoid, in: context)
         if let (point, name) = me {
             drawSelf(at: point, scale: name == nil ? 0.8 : 0.6, in: context)
             if let name {
@@ -243,8 +243,8 @@ extension XinghuoScene {
         drawLegend(tones: tones, in: context)
     }
 
-    /// 本市的区名和人数。摆放规则在 `XinghuoLabelLayout.place`（纯计算，单测覆盖）。
-    /// 字限在可见区域里：本市刚打开就放大到你所在的区，邻区会伸到标题底下。
+    /// 区名 / 省名和人数。摆放规则在 `XinghuoLabelLayout.place`（纯计算，单测覆盖）。
+    /// 字限在可见区域里：两档刚打开都不放满整座城市 / 整个中国，旁边的区、省会伸到标题底下。
     private func drawRegionLabels(_ regions: [Region], avoiding avoid: CGRect?, in context: GraphicsContext) {
         let ink = Self.color(pick(AppColors.Xinghuo.regionLabelTone))
         let faint = Self.color(pick(AppColors.Xinghuo.emptyLabelTone))

@@ -396,4 +396,6 @@ extension XinghuoCopy {
     /// 本市 / 全国拖过、缩放过之后出现的按钮（backend#378）。
     static let resetCameraButton = "回到原位"
     static let resetCameraHint = "轻点两下，地图回到刚打开时的样子"
+    static let wholeNationButton = "看全国"
+    static let wholeNationHint = "轻点两下，地图缩小到整个中国"
 }

@@ -16,6 +16,17 @@ Design v2 draws everything on one HTML canvas and cross-fades three layers (near
    - Each district and province outline is cached on its own; provinces with people are queried first. Before, one failed province made the whole round uncached, and the next visit queried all 34 again.
    - Only the map of the current scope exists. The map of the scope the user left fades out and is removed.
 
+   **Superseded in part by the owner's choice on 2026-12-01 (direction A, 「只看有人的地方」).** The owner found the nation scope pale and too small. With all of China fitted to a 372 pt wide screen, Guangdong is about 45 pt wide and Shanghai about 7 pt. Where the notes above and decision 8 differ from this note, this note applies:
+   - Nation initial camera: it frames only the cities that have people of the selected metric, plus the user's position, with 16% padding (`XinghuoRegionLayout.nationCamera(places:in:)`). It is never wider than all of China and never more than 2 zoom levels closer (one or two cities would otherwise collapse the frame to a point). With no cities it shows all of China. This replaces "Nation centers all of China".
+   - A 「看全国」 capsule flies to all of China (`nationWideCamera`). It shows on the nation scope while the initial camera is closer than all of China and the camera is not already there. 「回到原位」 returns to the framed camera. The zoom-out limit is counted from all of China, not from the initial camera.
+   - Nation fills are opaque, as on city. Every province is filled; provinces with nobody are gray. Fills sit above the base-map labels. `nationFillAlpha` is removed. Reason: 55% orange over roads and place names looked gray. Inside China the fills now cover the base map, and outside China the mask covers it, so the base map is not visible on this scope. The AMap view stays because the fills and the mask must be drawn by one render loop. This replaces "provinces without people get no fill and show the base map".
+   - Places outside `nationBounds` do not count for the frame (a user abroad would pull the frame center out of China).
+   - Under the province fills there is one gray polygon with the outline of China (`landColor`). Province outlines arrive two or three per second and some may fail. Without this polygon the base map shows through each missing province.
+   - When more outlines arrive and the drawn ones did not change, the map adds only the new polygons. It does not remove and add all of them again.
+   - The `Canvas` writes province names and counts on nation with the same placement rules as city (`XinghuoLabelLayout`), because the base-map labels are covered. It writes them only when the nation map exists.
+   - The nation card lists 3 provinces, not 5, to give height to the map. The user's province replaces row 3 when it is not in the top 3.
+   - Design files and the owner's words: `docs/ui/mockups/xinghuo-nation-frame-20261201/`.
+
    - City: real district outlines, filled in four orange tiers by volunteer count, with the count written inside the district. A district with nobody is gray and shows only its name.
    - Nation: provinces filled in four tiers. The map shows province names only, no counts. A province with nobody is gray. A small dot marks the user's city with 「你在深圳」. No city dots.
    - Two capsules at the top, 「陪跑员 N」 and 「跑者 N」, are both totals and a switch. 「跑者」 turns the map, legend and ranking blue; the small number at the right of each row becomes the volunteer count.
