@@ -144,6 +144,12 @@
 > 汇合琥珀上 4.45:1，`gold` 在出发蓝上 4.32:1，所以 app 与锁屏都改成小标题 90% / 副文 94%，
 > 金色只留给 32pt 的大字（`GuideRunActivityContrastTests` 钉住锁屏小字 ≥4.5:1）。
 
+> **例外：两端「跑步中 / 跑完了」页自己的一组颜色（项目负责人 2026-12-01 定稿）。**
+> 这两屏改成整屏一种底色、数字直接压在页底上（`docs/ui/mockups/run-screen-fullbleed-20261201/`）。
+> 取值在 `RunScreenPalette`（`blindRun/Shared/RunScreenStyle.swift`），亮暗各一套、跟随系统，**只给这两屏用**，不进 `tones`。
+> 强调色沿用已批准的取值：跑步中青 `#0A6B72` / `#4FC3CC`（同 `VolunteerHome.durationTeal`），跑完了绿。
+> 字直接压在页底上，对比度由 `RunScreenColorContrastTests` 亮暗各算一次（含圆键描边 3:1 与验红）。
+
 - 语义色 5 个：`primary` / `destructive` / `warning` / `success` / `textSecondary`，各带亮暗两套。
 - 亮色模式**不用 iOS 系统语义色**（上面那组实测数字就是理由），暗色模式用系统色。
 - 改任何取值先跑 **`LowVisionChannelTests`** —— `testEverySemanticColorClearsTheBodyTextContrastThreshold…`

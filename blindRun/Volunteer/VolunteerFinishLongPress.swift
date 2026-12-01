@@ -46,6 +46,11 @@ enum VolunteerFinishLongPress {
     /// 没按住时按钮上那一行（v2 画布 ⑤：「长按 2 秒，结束陪跑」）。
     static var idleTitle: String { "长按 \(durationText) 秒，\(title)" }
 
+    /// 圆键（整屏版跑步页，2026-12-01）下面那行小字：地方窄，三句各自的短说法。数字仍由 `duration` 生成。
+    static var ringIdleTitle: String { "长按 \(durationText) 秒结束" }
+    static func ringHoldingTitle(elapsed: TimeInterval) -> String { "还剩 \(remainingText(elapsed: elapsed)) 秒" }
+    static let ringSubmittingTitle = "正在结束"
+
     /// 按满之后、后端还没回来那几百毫秒的文字。
     /// 不留着「还剩 0.1 秒」：那句话在请求已经发出之后是**假的**。
     static let submittingTitle = "正在结束本次陪跑"
@@ -127,7 +132,9 @@ enum VolunteerFinishLongPress {
 /// 「减弱动态效果」下**不需要分档**：这枚按钮全程没有位移与缩放，填充是**信息**
 /// （还差多久）不是装饰，两种设置下一模一样。
 struct VolunteerFinishLongPressButton: View {
-    enum Style { case solid, outline }
+    /// `ring` / `ringCompact`：整屏版跑步页底部的圆键（96 / 68），一圈描边顺时针走满就是「按够了」。
+    /// 暂停中「继续」是中间的大键，这枚退成小的那一档。
+    enum Style { case solid, outline, ring, ringCompact }
 
     let isPerformingAction: Bool
     let isEnabled: Bool
@@ -145,6 +152,82 @@ struct VolunteerFinishLongPressButton: View {
     @State private var didFire = false
 
     var body: some View {
+        visual
+        // ⛔ 不用 `Button`：`Button` 把长按当成「取消这次点击」吃掉（同 `SafetyLongPressGesture`）。
+        .contentShape(Rectangle())
+        .onLongPressGesture(
+            minimumDuration: VolunteerFinishLongPress.duration,
+            perform: fire,
+            onPressingChanged: pressingChanged
+        )
+        // `.disabled()` 同时阻断手势并给读屏打上「不可用」，不是在回调里静默 return。
+        .disabled(!isEnabled || isPerformingAction)
+        // 请求落地就把「已触发」清掉。成功时这一屏会被换掉，所以这行实际管的是**失败**：
+        // 失败后按钮回到可按状态，填充必须跟着回到 0，否则它在说一件没发生的事。
+        .onChange(of: isPerformingAction) { performing in
+            guard !performing else { return }
+            didFire = false
+            elapsed = 0
+        }
+        .onDisappear(perform: cancelHold)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(VolunteerFinishLongPress.accessibilityLabel)
+        .accessibilityHint(VolunteerFinishLongPress.accessibilityHint)
+        .accessibilityAction {
+            UIAccessibility.post(notification: .announcement, argument: VolunteerFinishLongPress.activationGuidance)
+        }
+        .accessibilityAction(named: VolunteerFinishLongPress.title, fire)
+        .accessibilityIdentifier("volunteerFinishEscortButton")
+    }
+
+    private var isRing: Bool { style == .ring || style == .ringCompact }
+
+    @ViewBuilder
+    private var visual: some View {
+        if isRing { ringVisual } else { capsuleVisual }
+    }
+
+    /// 圆键：底圈 + 顺时针走的进度圈 + 中间停止方块，下面一行小字。可点区是整列（圆 + 字）。
+    private var ringVisual: some View {
+        let diameter = style == .ring ? RunScreenMetrics.mainKeyDiameter : RunScreenMetrics.keyDiameter
+        let accent = RunScreenPalette.accent(isFinished: false)
+        return VStack(spacing: 8) {
+            ZStack {
+                Circle().fill(RunScreenPalette.keyFill)
+                Circle().strokeBorder(RunScreenPalette.keyStroke, lineWidth: RunScreenMetrics.mainKeyRingWidth)
+                Circle()
+                    .inset(by: RunScreenMetrics.mainKeyRingWidth / 2)
+                    .trim(from: 0, to: fill)
+                    .stroke(accent, style: StrokeStyle(lineWidth: RunScreenMetrics.mainKeyRingWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                if isPerformingAction {
+                    ProgressView().tint(RunScreenPalette.primaryText)
+                } else {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: style == .ring ? 30 : 22, weight: .bold))
+                        .foregroundColor(RunScreenPalette.primaryText)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            Text(ringLabel)
+                .flowFont((14, .semibold, .footnote), monospacedDigit: true)
+                .foregroundColor(RunScreenPalette.label)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .opacity(isEnabled ? 1 : 0.5)
+    }
+
+    private var ringLabel: String {
+        if isPerformingAction { return VolunteerFinishLongPress.ringSubmittingTitle }
+        guard holdTask != nil else { return VolunteerFinishLongPress.ringIdleTitle }
+        return VolunteerFinishLongPress.ringHoldingTitle(elapsed: elapsed)
+    }
+
+    @ViewBuilder
+    private var capsuleVisual: some View {
         let shape = RoundedRectangle(cornerRadius: AppButtonMetrics.cornerRadius, style: .continuous)
         HStack(spacing: 8) {
             if isPerformingAction {
@@ -183,40 +266,15 @@ struct VolunteerFinishLongPressButton: View {
         // 胶囊看得见的部分 52pt，上下左右留透明可点区凑足 64pt（同 `capsuleButtonChrome`）。
         .padding(.horizontal, AppButtonMetrics.horizontalInset)
         .padding(.vertical, AppButtonMetrics.verticalInset)
-        // ⛔ 不用 `Button`：`Button` 把长按当成「取消这次点击」吃掉（同 `SafetyLongPressGesture`）。
-        .contentShape(Rectangle())
-        .onLongPressGesture(
-            minimumDuration: VolunteerFinishLongPress.duration,
-            perform: fire,
-            onPressingChanged: pressingChanged
-        )
-        // `.disabled()` 同时阻断手势并给读屏打上「不可用」，不是在回调里静默 return。
-        .disabled(!isEnabled || isPerformingAction)
-        // 请求落地就把「已触发」清掉。成功时这一屏会被换掉，所以这行实际管的是**失败**：
-        // 失败后按钮回到可按状态，填充必须跟着回到 0，否则它在说一件没发生的事。
-        .onChange(of: isPerformingAction) { performing in
-            guard !performing else { return }
-            didFire = false
-            elapsed = 0
-        }
-        .onDisappear(perform: cancelHold)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(VolunteerFinishLongPress.accessibilityLabel)
-        .accessibilityHint(VolunteerFinishLongPress.accessibilityHint)
-        .accessibilityAction {
-            UIAccessibility.post(notification: .announcement, argument: VolunteerFinishLongPress.activationGuidance)
-        }
-        .accessibilityAction(named: VolunteerFinishLongPress.title, fire)
-        .accessibilityIdentifier("volunteerFinishEscortButton")
     }
 
     private var ink: Color { style == .solid ? .white : AppColors.Flow.primaryText }
 
     private var base: Color { style == .solid ? AppColors.Flow.navy : AppColors.ButtonPalette.neutralFill }
 
-    /// 实心：跑步中彩色卡的青绿（白字压它 6.7:1）；描边：浅藏青，深字照样看得清。
+    /// 实心：跑步页的青绿强调色；描边：浅藏青，深字照样看得清。
     private var progressFill: Color {
-        style == .solid ? BlindRunCardsPalette.runningBottom : AppColors.Flow.navy.opacity(0.18)
+        style == .solid ? RunScreenPalette.accent(isFinished: false) : AppColors.Flow.navy.opacity(0.18)
     }
 
     private var label: String {

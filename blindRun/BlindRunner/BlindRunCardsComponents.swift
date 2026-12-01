@@ -1,60 +1,63 @@
 import SwiftUI
 
-// 订单页 v8 卡片页（`BlindRunCardsPage`，#968）用到的卡：彩色卡、计划进度卡、已完成页的陪跑员卡。
-// 尺寸与颜色照 `docs/ui/mockups/blind-run-finish-v8-20261112/c-revised.html` 的数值。
+// 跑步中 / 跑完了页（`BlindRunCardsPage`，#968）用到的块：数字块、计划进度、已完成页的陪跑员行。
+// 2026-12-01 起是整屏版，色与字号在 `Shared/RunScreenStyle.swift`。
 
-// MARK: - 颜色与卡片底
+// MARK: - 卡片底
 
-/// 彩色卡的渐变（DECISION 第 5 条，负责人 2026-11-12 装机后选定稿图这一组，不用纯色状态色）。
-/// 亮暗同值，理由同 `AppColors.Flow` 的头卡状态色。白字压最浅一端：青绿 6.74、绿 6.27。
-/// 放在文件内而不是 `FlowPalette.swift`：那个文件已到单文件行数上限。
-enum BlindRunCardsPalette {
-    static let runningTop = Color(uiColor: UIColor(rgb: 0x0B4A53))
-    static let runningBottom = Color(uiColor: UIColor(rgb: 0x0F6570))
-    static let doneTop = Color(uiColor: UIColor(rgb: 0x124F2B))
-    static let doneBottom = Color(uiColor: UIColor(rgb: 0x1B6E3F))
-
-    /// CSS `linear-gradient(160deg, …)` 换成单位坐标：方向朝下偏右 20°，起止点按 370×208 的卡算。
-    static func hero(isFinished: Bool) -> LinearGradient {
-        LinearGradient(
-            colors: isFinished ? [doneTop, doneBottom] : [runningTop, runningBottom],
-            startPoint: UnitPoint(x: 0.35, y: -0.23),
-            endPoint: UnitPoint(x: 0.65, y: 1.23)
-        )
-    }
-}
-
-/// 这一页的白卡：圆角 20，内边距由调用方按定稿图给。
+/// 白卡：圆角 20，内边距由调用方给。
+/// 在跑步中 / 跑完了页（`RunCardsScaffold`，`runScreenFlat`）里不画卡：只留上沿一条分隔线，左右内边距收到 8，
+/// 与连绳标题、数字块左对齐。别的页面（跑步详情的评价卡）照旧是白卡。
 struct BlindRunCardSurface<Content: View>: View {
     var insets = EdgeInsets(top: 16, leading: 18, bottom: 16, trailing: 18)
     @ViewBuilder let content: Content
+    @Environment(\.runScreenFlat) private var isFlat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            content
+        if isFlat {
+            VStack(alignment: .leading, spacing: 0) {
+                content
+            }
+            .padding(EdgeInsets(top: insets.top, leading: 8, bottom: insets.bottom, trailing: 8))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(RunScreenPalette.hairline)
+                    .frame(height: 1)
+                    .padding(.horizontal, 8)
+                    .accessibilityHidden(true)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                content
+            }
+            .padding(insets)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppColors.Flow.surface)
+            .clipShape(RoundedRectangle(cornerRadius: BlindRunCardsMetrics.cardCornerRadius, style: .continuous))
         }
-        .padding(insets)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppColors.Flow.surface)
-        .clipShape(RoundedRectangle(cornerRadius: BlindRunCardsMetrics.cardCornerRadius, style: .continuous))
     }
 }
 
-// MARK: - 彩色卡（两屏同一个位置、同一个大小）
+// MARK: - 数字块（两屏同一个位置）
 
-/// 定稿图的排法：里程 92pt 左对齐、「公里」贴在数字右下；下面一行用时与每公里配速，数字在上、标签在下。
-/// 还没有里程时不摆三个「--」：数字那一层照样占位（卡片大小不变），上面盖两行字说明这一刻。
-/// 整张卡一个读屏元素，念「里程 … 用时 … 配速 …」。
+/// 里程最大、左对齐，「公里」贴在数字右下。跑步中下面是用时、每公里配速各一行；跑完了两格并排、小一档。
+/// 直接压在页底上，没有卡片底（2026-12-01，定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`）。
+/// 还没有里程时不摆三个「--」：数字那一层照样占位（位置不跳），上面盖两行字说明这一刻。
+/// 整块一个读屏元素，念「里程 … 用时 … 配速 …」。
 ///
 /// 两端共用（陪跑员端跑步中 / 跑完了，#972）。identifier 由调用方按端写字面量（理由见 `RunCardsScaffold`）。
 struct BlindRunHeroCard: View {
     let stats: TrackStats?
     let isFinished: Bool
-    /// 非 `nil` = 整张卡念这一句，不用下面的默认念法（陪跑员端沿用 `VolunteerRunningHero.accessibilityLabel`）。
+    /// 非 `nil` = 整块念这一句，不用下面的默认念法（陪跑员端沿用 `VolunteerRunningHero.accessibilityLabel`）。
     var spokenLabel: String?
+    /// 陪跑员暂停时数字退成标签色：计时停了，数字不在走。
+    var isDimmed = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var hasDistance: Bool { stats?.distanceKilometersText != nil }
+    private var ink: Color { isDimmed ? RunScreenPalette.label : RunScreenPalette.primaryText }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -65,35 +68,32 @@ struct BlindRunHeroCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(BlindRunCardsMetrics.heroInsets)
-        .background(
-            RoundedRectangle(cornerRadius: BlindRunCardsMetrics.cardCornerRadius, style: .continuous)
-                .fill(BlindRunCardsPalette.hero(isFinished: isFinished))
-        )
+        .padding(.horizontal, 8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenLabel ?? spoken)
     }
 
     private var numbers: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(stats?.distanceKilometersText ?? "0.00")
-                    .flowFont(BlindRunCardsMetrics.distanceFont, monospacedDigit: true)
+                    .flowFont(RunScreenMetrics.distanceFont, monospacedDigit: true)
                     .tracking(FlowMetrics.runDistanceTracking)
                     // 裁掉这个数字等于裁掉这一屏，宁可缩也不换行。
-                    .minimumScaleFactor(0.6)
+                    .minimumScaleFactor(0.5)
                     .lineLimit(1)
                 Text(BlindRunCardsCopy.distanceUnit)
-                    .flowFont(BlindRunCardsMetrics.distanceUnitFont)
+                    .flowFont(RunScreenMetrics.distanceUnitFont)
+                    .fixedSize()
             }
-            .foregroundColor(AppColors.Flow.onHeroStrong)
-            // 定稿图这一行行高等于字号（92）；系统字体自带的上下留白约多 18pt，标准字号档收回来。
+            .foregroundColor(ink)
+            // 系统字体这一档字号自带的上下留白约多 20pt，标准字号档收回来。
             .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -BlindRunCardsMetrics.distanceLineTrim)
 
-            // 最大字号两格并排会挤，改上下排（定稿图第二排）。不用 `ViewThatFits`，理由见 `RunExperienceRatingPicker`。
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                : AnyLayout(HStackLayout(alignment: .top, spacing: 40))
+            // 跑步中一行一个；跑完了并排，最大字号并排会挤，也改上下排。不用 `ViewThatFits`，理由见 `RunExperienceRatingPicker`。
+            let layout = isFinished && !dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 36))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             layout {
                 metric(stats?.durationClockText, label: BlindRunCardsCopy.durationLabel)
                 metric(stats?.paceClockText, label: BlindRunCardsCopy.paceLabel)
@@ -106,23 +106,25 @@ struct BlindRunHeroCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(BlindRunCardsCopy.waitingTitle(isFinished: isFinished))
                 .flowFont(BlindRunCardsMetrics.waitingTitleFont)
-                .foregroundColor(AppColors.Flow.onHeroStrong)
+                .foregroundColor(RunScreenPalette.primaryText)
             Text(BlindRunCardsCopy.waitingBody(isFinished: isFinished))
                 .flowFont(BlindRunCardsMetrics.waitingBodyFont)
-                .foregroundColor(AppColors.Flow.onHeroBody)
+                .foregroundColor(RunScreenPalette.label)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
     private func metric(_ value: String?, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(value ?? "--")
-                .flowFont(BlindRunCardsMetrics.metricFont, monospacedDigit: true)
-                .foregroundColor(AppColors.Flow.onHeroStrong)
+                .flowFont(isFinished ? RunScreenMetrics.finishedMetricFont : RunScreenMetrics.runningMetricFont, monospacedDigit: true)
+                .tracking(FlowMetrics.runDistanceTracking)
+                .foregroundColor(ink)
+                .minimumScaleFactor(0.6)
                 .lineLimit(1)
             Text(label)
-                .flowFont(BlindRunCardsMetrics.metricLabelFont)
-                .foregroundColor(AppColors.Flow.onHeroBody)
+                .flowFont(RunScreenMetrics.labelFont)
+                .foregroundColor(RunScreenPalette.label)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -137,42 +139,38 @@ struct BlindRunHeroCard: View {
     }
 }
 
-// MARK: - ⑦ 计划进度卡
+// MARK: - ⑦ 计划进度
 
-/// 「计划跑 5 公里」+ 一条进度横条（样子照定稿图「每公里」卡的横条；每公里分段没有数据，那张卡不做）。
-/// 只用订单上的计划里程和已记录的里程，两个都是真数：没填计划里程整张卡不出现；还没有里程时横条是空的。
+/// 一条细进度条 + 下面一行「计划跑 5 公里 · 47%」，直接压在页底上（2026-12-01 起不再是白卡）。
+/// 只用订单上的计划里程和已记录的里程，两个都是真数：没填计划里程整块不出现；还没有里程时横条是空的。
 /// 两端共用，identifier 由调用方挂。
 struct BlindRunPlanCard: View {
     let plannedMeters: Int?
     let stats: TrackStats?
+    @Environment(\.runScreenFinished) private var isFinished
 
     var body: some View {
         if let plannedMeters, plannedMeters > 0, let plan = RunPlanFormat.plannedDistance(meters: plannedMeters) {
             let ratio = (stats?.distanceMeters).map { max($0, 0) / Double(plannedMeters) }
             let progress = ratio.map { $0 >= 1 ? BlindRunCardsCopy.planReached : "\(Int(($0 * 100).rounded(.down)))%" }
-            BlindRunCardSurface(insets: EdgeInsets(top: 18, leading: 18, bottom: 18, trailing: 18)) {
-                HStack {
-                    Text(BlindRunCardsCopy.planTitle(plan))
-                        .flowFont(FlowFonts.rowValue())
-                    Spacer(minLength: 8)
-                    if let progress {
-                        Text(progress)
-                            .flowFont(FlowFonts.rowValueEmphasized(), monospacedDigit: true)
-                    }
-                }
-                .foregroundColor(AppColors.Flow.primaryText)
+            VStack(alignment: .leading, spacing: 8) {
                 Capsule()
-                    .fill(AppColors.ButtonPalette.neutralFill)
-                    .frame(height: BlindRunCardsMetrics.planBarHeight)
+                    .fill(RunScreenPalette.track)
+                    .frame(height: RunScreenMetrics.planBarHeight)
                     .overlay(alignment: .leading) {
                         GeometryReader { geometry in
                             Capsule()
-                                .fill(BlindRunCardsPalette.runningBottom)
+                                .fill(RunScreenPalette.accent(isFinished: isFinished))
                                 .frame(width: geometry.size.width * min(ratio ?? 0, 1))
                         }
                     }
-                    .padding(.top, 12)
+                Text([BlindRunCardsCopy.planTitle(plan), progress].compactMap { $0 }.joined(separator: " · "))
+                    .flowFont(RunScreenMetrics.labelFont, monospacedDigit: true)
+                    .foregroundColor(RunScreenPalette.label)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(BlindRunCardsCopy.planSpoken(plan: plan, progress: progress))
         }

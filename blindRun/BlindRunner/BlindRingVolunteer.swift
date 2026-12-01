@@ -87,6 +87,7 @@ struct BlindRingVolunteerRow: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var speechService: SpeechService
     @StateObject private var model = BlindRingVolunteerViewModel()
+    @Environment(\.runScreenFlat) private var isFlat
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -97,7 +98,7 @@ struct BlindRingVolunteerRow: View {
             if let notice = model.notice {
                 Text(notice)
                     .flowFont(FlowV2Fonts.callout(bold: true))
-                    .foregroundColor(AppColors.Flow.primaryText)
+                    .foregroundColor(isFlat ? RunScreenPalette.primaryText : AppColors.Flow.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("blindRingVolunteerNotice")
             }
@@ -117,28 +118,56 @@ struct BlindRingVolunteerRow: View {
         }
     }
 
+    /// 跑步页（整屏版，2026-12-01）：一枚整行的次按钮，68pt 高，说明那一句只进读屏。
+    private func flatLabel(_ title: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "bell.fill")
+                .font(.system(size: 20, weight: .semibold))
+                .accessibilityHidden(true)
+            Text(title)
+                .flowFont((20, .bold, .title3))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundColor(RunScreenPalette.primaryText)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: RunScreenMetrics.keyDiameter)
+        .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(RunScreenPalette.keyFill))
+        .overlay {
+            RoundedRectangle(cornerRadius: 34, style: .continuous)
+                .strokeBorder(RunScreenPalette.keyStroke, lineWidth: RunScreenMetrics.keyStrokeWidth)
+        }
+    }
+
     private func button(isRinging: Bool) -> some View {
         let title = isRinging ? BlindRingVolunteerCopy.ringingTitle : BlindRingVolunteerCopy.title
         return Button(action: ringTapped) {
-            BlindRunCardSurface {
-                HStack(spacing: 14) {
-                    Image(systemName: "bell.and.waves.left.and.right.fill")
-                        .font(.system(size: 24))
-                        .foregroundColor(AppColors.Flow.onBlueTint)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .flowFont(FlowV2Fonts.headline())
-                            .foregroundColor(AppColors.Flow.primaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(BlindRingVolunteerCopy.detail(for: status))
-                            .flowFont(FlowV2Fonts.subhead())
-                            .foregroundColor(AppColors.Flow.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+            Group {
+            if isFlat {
+                flatLabel(title)
+            } else {
+                BlindRunCardSurface {
+                    HStack(spacing: 14) {
+                        Image(systemName: "bell.and.waves.left.and.right.fill")
+                            .font(.system(size: 24))
+                            .foregroundColor(AppColors.Flow.onBlueTint)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title)
+                                .flowFont(FlowV2Fonts.headline())
+                                .foregroundColor(AppColors.Flow.primaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(BlindRingVolunteerCopy.detail(for: status))
+                                .flowFont(FlowV2Fonts.subhead())
+                                .foregroundColor(AppColors.Flow.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    .frame(minHeight: AppTouchTarget.blindPrimary)
                 }
-                .frame(minHeight: AppTouchTarget.blindPrimary)
+            }
             }
             .contentShape(Rectangle())
         }

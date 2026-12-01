@@ -1,0 +1,119 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>跑步中界面 方向 A 细化稿 v2</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"SF Pro Text","PingFang SC",sans-serif;background:#ECEEF1;color:#14171A;padding:40px 44px 56px;width:2640px}
+h1{font-size:34px;font-weight:700}
+.sub{font-size:19px;color:#4A5158;margin-top:8px;max-width:1700px;line-height:1.5}
+.grp{font-size:24px;font-weight:700;margin-top:40px;padding-top:24px;border-top:2px solid #C9CED4}
+.grp span{font-size:17px;font-weight:400;color:#4A5158;margin-left:14px}
+.row{display:flex;gap:36px;margin-top:22px;align-items:flex-start}
+.col{width:390px;flex:none}
+.cap{font-size:20px;font-weight:650;margin-bottom:6px}
+.note{font-size:15.5px;color:#4A5158;line-height:1.5;height:74px}
+.phone{width:390px;height:844px;border-radius:46px;overflow:hidden;position:relative;box-shadow:0 14px 34px rgba(20,30,40,.22);background:#061517;color:#fff}
+.phone.P{background:#2E3338}
+.num{font-variant-numeric:tabular-nums;letter-spacing:-.035em;font-weight:800;white-space:nowrap}
+.sb{position:absolute;top:0;left:0;right:0;height:54px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 34px 8px;font-size:17px;font-weight:600}
+.sb i{font-style:normal;font-size:14px}
+.top{position:absolute;top:62px;left:20px;right:20px;display:flex;align-items:center;justify-content:space-between}
+.ttl{font-size:22px;font-weight:700;margin-left:8px;white-space:nowrap}
+.rnd{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#17363A;flex:none}
+.P .rnd{background:#454C53}
+.rnd.b{width:56px;height:56px}
+.sos{white-space:nowrap;flex:none;height:44px;padding:0 16px;border-radius:22px;background:#D92D20;color:#fff;font-size:17px;font-weight:700;display:flex;align-items:center;gap:7px}
+.sos.b{height:56px;border-radius:28px;font-size:20px;padding:0 22px}
+.teth{position:absolute;left:28px;right:28px;top:122px;display:flex;align-items:center;gap:10px}
+.av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:700}
+.me{background:#1C3F43;color:#CFEFF1}.ta{background:#4FC3CC;color:#04282B}
+.P .me{background:#454C53;color:#fff}.P .ta{background:#E8ECEF;color:#2E3338}
+.rope{width:30px;height:12px;margin:0 -6px;flex:none;color:#4FC3CC}
+.P .rope{color:#C3CAD0}
+.rope.off{color:#6B7F82}
+.who{font-size:17px;font-weight:650;line-height:1.2;white-space:nowrap}
+.who small{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;margin-top:3px;color:#9FC9CC}
+.P .who small{color:#C3CAD0}
+.dot{width:8px;height:8px;border-radius:50%;background:#5BE08A;flex:none}
+.dot.w{background:#FFC53D}
+.body{position:absolute;left:28px;right:28px;top:180px}
+.lab{font-size:15px;font-weight:600;letter-spacing:.02em;color:#9FC9CC}
+.P .lab{color:#C3CAD0}
+.unit{font-weight:700;white-space:nowrap}
+.goal{height:6px;border-radius:3px;position:relative;overflow:hidden;background:#17363A}
+.goal b{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#4FC3CC}
+.P .goal{background:#454C53}.P .goal b{background:#C3CAD0}
+.ntc{display:flex;align-items:center;gap:10px;background:#3A2E08;color:#FFE08A;border-radius:14px;padding:12px 14px;font-size:16px;font-weight:600;line-height:1.35}
+.ctl{position:absolute;left:0;right:0;bottom:0;padding:0 24px 40px}
+.keys{display:flex;justify-content:space-between;align-items:flex-end}
+.rb{display:flex;flex-direction:column;align-items:center;gap:9px;font-size:14px;font-weight:600;width:108px;text-align:center;color:#B8D9DB;white-space:nowrap}
+.P .rb{color:#D5DADF}
+.rb .c{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:#17363A;color:#fff}
+.P .rb .c{background:#454C53}
+.rb .c.main{width:96px;height:96px;background:#4FC3CC;color:#04282B}
+.P .rb .c.main{background:#fff;color:#2E3338}
+.rb .c.on{background:#4FC3CC;color:#04282B}
+.rb .c.end{background:#fff;color:#B42318}
+.rb .c.hold{background:#061517;border:5px solid #4FC3CC;color:#fff}
+.wide{height:68px;border-radius:34px;display:flex;align-items:center;justify-content:center;gap:11px;font-size:21px;font-weight:700;white-space:nowrap}
+.wide.p{background:#4FC3CC;color:#04282B}.wide.s{background:#17363A;color:#fff}
+.wide.on{background:#0E2A2D;color:#9FC9CC}
+.share{font-size:16px;font-weight:500;color:#9FC9CC;text-align:center;margin-bottom:14px}
+svg{display:block}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 2.5 4.5 5.4v6.1c0 4.6 3 8.4 7.5 10 4.5-1.6 7.5-5.4 7.5-10V5.4L12 2.5Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><rect x="5.5" y="4" width="4.6" height="16" rx="1.6" fill="currentColor"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.6" fill="currentColor"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4.2v15.6a1 1 0 0 0 1.5.86l13-7.8a1 1 0 0 0 0-1.72l-13-7.8A1 1 0 0 0 7 4.2Z" fill="currentColor"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.2 16a1 1 0 0 0 .9 1.5h13.8a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6Zm-2.3 16.5a2.4 2.4 0 0 0 4.6 0" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="spk" viewBox="0 0 24 24"><path d="M4 9.5v5h3.4l4.6 4v-13l-4.6 4H4Z" fill="currentColor"/><path d="M15.5 8.6a5 5 0 0 1 0 6.8M18.2 6a8.6 8.6 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></symbol>
+<symbol id="chev" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="rope" viewBox="0 0 30 12"><path d="M1 6c4-5 7 5 11 0s7 5 11 0 4-2 6 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+<symbol id="warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4L12 4Zm0 6v4.5m0 2.6v.2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<h1>跑步中界面 · 方向 A（整屏深色）细化稿 v2</h1>
+<p class="sub">按你选的方向 A，把两端跑步中页现在有的状态都画出来：正常、暂停、收不到对方位置、响铃中、刚开跑没数据、跑到目标。文案全部沿用现有的，没有新写。数字是示意数据。陪跑员端中间那个键有甲、乙两种，要你定。</p>
+<div class="grp">陪跑员端<span>顶部：返回、求助；「我 ～ 李」连绳一行；数字左对齐竖排；底部三个圆键。</span></div>
+<div class="row"><div class="col"><div class="cap">V1 跑步中（甲：操作不变）</div><div class="note">中间键是「长按 2 秒结束」，和现在一样。暂停仍从「求助」面板里的「跑者需要停下来」进。</div>
+<div class="phone "><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="rnd"><svg width="22" height="22"><use href="#chev"/></svg></div><div class="sos"><svg width="18" height="18"><use href="#shield"/></svg>求助</div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope "><use href="#rope"/></svg><div class="av ta">李</div><div class="who">和李*一起<small><i class="dot "></i>定位正常</small></div></div><div class="body"><div class="lab" style="font-size:15px">已跑</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:136px;line-height:1.08">2.35</div><div class="unit" style="font-size:26px">公里</div></div><div class="goal" style="margin-top:12px"><b style="width:47%"></b></div><div class="lab" style="margin-top:10px;font-size:15px">还剩 2.65 公里 · 目标 5</div><div style="margin-top:22px"><div class="num" style="font-size:68px;line-height:1.05">15:32</div><div class="lab" style="margin-top:2px;font-size:15px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:68px;line-height:1.05">6'37"</div><div class="lab" style="margin-top:2px;font-size:15px">每公里配速</div></div></div>
+<div class="ctl"><div class="keys"><div class="rb"><div class="c "><svg width="30" height="30"><use href="#bell"/></svg></div>让跑者手机响</div><div class="rb"><div class="c main hold"><svg width="34" height="34"><use href="#stop"/></svg></div>长按 2 秒结束</div><div class="rb"><div class="c on"><svg width="30" height="30"><use href="#spk"/></svg></div>播报 · 已开</div></div></div></div></div><div class="col"><div class="cap">V1 跑步中（乙：暂停放中间）</div><div class="note">中间键是暂停，暂停后才出现「长按结束」。和别家一致，但改了现在的操作，要你定。</div>
+<div class="phone "><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="rnd"><svg width="22" height="22"><use href="#chev"/></svg></div><div class="sos"><svg width="18" height="18"><use href="#shield"/></svg>求助</div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope "><use href="#rope"/></svg><div class="av ta">李</div><div class="who">和李*一起<small><i class="dot "></i>定位正常</small></div></div><div class="body"><div class="lab" style="font-size:15px">已跑</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:136px;line-height:1.08">2.35</div><div class="unit" style="font-size:26px">公里</div></div><div class="goal" style="margin-top:12px"><b style="width:47%"></b></div><div class="lab" style="margin-top:10px;font-size:15px">还剩 2.65 公里 · 目标 5</div><div style="margin-top:22px"><div class="num" style="font-size:68px;line-height:1.05">15:32</div><div class="lab" style="margin-top:2px;font-size:15px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:68px;line-height:1.05">6'37"</div><div class="lab" style="margin-top:2px;font-size:15px">每公里配速</div></div></div>
+<div class="ctl"><div class="keys"><div class="rb"><div class="c "><svg width="30" height="30"><use href="#bell"/></svg></div>让跑者手机响</div><div class="rb"><div class="c main"><svg width="40" height="40"><use href="#pause"/></svg></div>暂停</div><div class="rb"><div class="c on"><svg width="30" height="30"><use href="#spk"/></svg></div>播报 · 已开</div></div></div></div></div><div class="col"><div class="cap">V2 已暂停</div><div class="note">整屏变灰。文案沿用现有的「已暂停 · 18:32」「暂停期间不计志愿时长」。</div>
+<div class="phone P"><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="rnd"><svg width="22" height="22"><use href="#chev"/></svg></div><div class="sos"><svg width="18" height="18"><use href="#shield"/></svg>求助</div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope "><use href="#rope"/></svg><div class="av ta">李</div><div class="who">已暂停 · 18:32<small>暂停期间不计志愿时长</small></div></div><div class="body"><div class="lab" style="font-size:15px">已跑</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:136px;line-height:1.08">2.35</div><div class="unit" style="font-size:26px">公里</div></div><div class="goal" style="margin-top:12px"><b style="width:47%"></b></div><div class="lab" style="margin-top:10px;font-size:15px">还剩 2.65 公里 · 目标 5</div><div style="margin-top:22px"><div class="num" style="font-size:68px;line-height:1.05">15:32</div><div class="lab" style="margin-top:2px;font-size:15px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:68px;line-height:1.05">6'37"</div><div class="lab" style="margin-top:2px;font-size:15px">每公里配速</div></div></div>
+<div class="ctl"><div class="keys"><div class="rb"><div class="c "><svg width="30" height="30"><use href="#bell"/></svg></div>让跑者手机响</div><div class="rb"><div class="c main"><svg width="40" height="40"><use href="#play"/></svg></div>继续</div><div class="rb"><div class="c end"><svg width="28" height="28"><use href="#stop"/></svg></div>长按结束</div></div></div></div></div><div class="col"><div class="cap">V3 收不到对方位置 + 正在响铃</div><div class="note">提示条只出现一条，顶在数字上方。绳子变灰、圆点变黄。铃声键亮起表示正在响。</div>
+<div class="phone "><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="rnd"><svg width="22" height="22"><use href="#chev"/></svg></div><div class="sos"><svg width="18" height="18"><use href="#shield"/></svg>求助</div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope off"><use href="#rope"/></svg><div class="av ta">李</div><div class="who">和李*一起<small><i class="dot w"></i>收不到位置</small></div></div><div class="body"><div class="ntc" style="margin-bottom:12px"><svg width="22" height="22"><use href="#warn"/></svg><div>收不到李*的位置</div></div><div class="lab" style="font-size:15px">已跑</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:120px;line-height:1.08">2.35</div><div class="unit" style="font-size:26px">公里</div></div><div class="goal" style="margin-top:12px"><b style="width:47%"></b></div><div class="lab" style="margin-top:10px;font-size:15px">还剩 2.65 公里 · 目标 5</div><div style="margin-top:22px"><div class="num" style="font-size:60px;line-height:1.05">15:32</div><div class="lab" style="margin-top:2px;font-size:15px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:60px;line-height:1.05">6'37"</div><div class="lab" style="margin-top:2px;font-size:15px">每公里配速</div></div></div>
+<div class="ctl"><div class="keys"><div class="rb"><div class="c on"><svg width="30" height="30"><use href="#bell"/></svg></div>正在响…</div><div class="rb"><div class="c main hold"><svg width="34" height="34"><use href="#stop"/></svg></div>长按 2 秒结束</div><div class="rb"><div class="c on"><svg width="30" height="30"><use href="#spk"/></svg></div>播报 · 已开</div></div></div></div></div><div class="col"><div class="cap">V4 刚开跑，还没有数据</div><div class="note">数字用「--」占位，位置不跳。订单没有计划里程时不画进度条。</div>
+<div class="phone "><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="rnd"><svg width="22" height="22"><use href="#chev"/></svg></div><div class="sos"><svg width="18" height="18"><use href="#shield"/></svg>求助</div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope "><use href="#rope"/></svg><div class="av ta">李</div><div class="who">和李*一起<small><i class="dot "></i>定位正常</small></div></div><div class="body"><div class="lab" style="font-size:15px">已跑</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:136px;line-height:1.08">--</div><div class="unit" style="font-size:26px">公里</div></div><div style="margin-top:22px"><div class="num" style="font-size:68px;line-height:1.05">0:12</div><div class="lab" style="margin-top:2px;font-size:15px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:68px;line-height:1.05">--</div><div class="lab" style="margin-top:2px;font-size:15px">每公里配速</div></div></div>
+<div class="ctl"><div class="keys"><div class="rb"><div class="c "><svg width="30" height="30"><use href="#bell"/></svg></div>让跑者手机响</div><div class="rb"><div class="c main hold"><svg width="34" height="34"><use href="#stop"/></svg></div>长按 2 秒结束</div><div class="rb"><div class="c "><svg width="30" height="30"><use href="#spk"/></svg></div>播报 · 未开</div></div></div></div></div><div class="col"><div class="cap">V5 跑到目标</div><div class="note">进度条走满，文案沿用现有的「已完成 5 公里目标 · 多跑了 0.2」。</div>
+<div class="phone "><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="rnd"><svg width="22" height="22"><use href="#chev"/></svg></div><div class="sos"><svg width="18" height="18"><use href="#shield"/></svg>求助</div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope "><use href="#rope"/></svg><div class="av ta">李</div><div class="who">和李*一起<small><i class="dot "></i>定位正常</small></div></div><div class="body"><div class="lab" style="font-size:15px">已跑</div><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:136px;line-height:1.08">5.20</div><div class="unit" style="font-size:26px">公里</div></div><div class="goal" style="margin-top:12px"><b style="width:100%"></b></div><div class="lab" style="margin-top:10px;font-size:15px">已完成 5 公里目标 · 多跑了 0.2</div><div style="margin-top:22px"><div class="num" style="font-size:68px;line-height:1.05">34:10</div><div class="lab" style="margin-top:2px;font-size:15px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:68px;line-height:1.05">6'34"</div><div class="lab" style="margin-top:2px;font-size:15px">每公里配速</div></div></div>
+<div class="ctl"><div class="keys"><div class="rb"><div class="c "><svg width="30" height="30"><use href="#bell"/></svg></div>让跑者手机响</div><div class="rb"><div class="c main hold"><svg width="34" height="34"><use href="#stop"/></svg></div>长按 2 秒结束</div><div class="rb"><div class="c on"><svg width="30" height="30"><use href="#spk"/></svg></div>播报 · 已开</div></div></div></div></div></div>
+<div class="grp">跑者端<span>字更大，按钮整行竖排。「陪跑员请你确认安全」的确认卡沿用现有那张，出现时顶在数字上方，这里没重画。</span></div>
+<div class="row"><div class="col"><div class="cap">R1 跑者 · 跑步中</div><div class="note">右上保留小喇叭和求助。两个按钮整行竖排，各 68pt 高。行程分享是一行状态字，不可点，同现在。</div>
+<div class="phone"><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="ttl">陪跑中</div><div style="display:flex;gap:10px;align-items:center"><div class="rnd b"><svg width="26" height="26"><use href="#spk"/></svg></div><div class="sos b"><svg width="20" height="20"><use href="#shield"/></svg>求助</div></div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope "><use href="#rope"/></svg><div class="av ta">陈</div><div class="who">和陈*一起<small><i class="dot "></i>定位正常</small></div></div><div class="body" style="top:178px"><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:124px;line-height:1.08">2.35</div><div class="unit" style="font-size:26px">公里</div></div><div class="goal" style="margin-top:12px"><b style="width:47%"></b></div><div class="lab" style="margin-top:10px;font-size:17px">计划跑 5 公里 · 已跑 2.35</div><div style="margin-top:22px"><div class="num" style="font-size:72px;line-height:1.05">15:32</div><div class="lab" style="margin-top:2px;font-size:17px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:72px;line-height:1.05">6'37"</div><div class="lab" style="margin-top:2px;font-size:17px">每公里配速</div></div></div>
+<div class="ctl" style="padding:0 20px 34px"><div class="share">行程分享给家人：未开</div><div class="wide p"><svg width="26" height="26"><use href="#spk"/></svg>播报当前数据</div><div class="wide s" style="margin-top:12px"><svg width="24" height="24"><use href="#bell"/></svg>让陪跑员的手机响</div></div></div></div><div class="col"><div class="cap">R2 收不到对方位置 + 正在响铃</div><div class="note">提示条在数字上方。响铃中按钮变暗并写「陪跑员的手机正在响」。</div>
+<div class="phone"><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="ttl">陪跑中</div><div style="display:flex;gap:10px;align-items:center"><div class="rnd b"><svg width="26" height="26"><use href="#spk"/></svg></div><div class="sos b"><svg width="20" height="20"><use href="#shield"/></svg>求助</div></div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope off"><use href="#rope"/></svg><div class="av ta">陈</div><div class="who">和陈*一起<small><i class="dot w"></i>收不到位置</small></div></div><div class="body" style="top:178px"><div class="ntc" style="margin-bottom:12px"><svg width="22" height="22"><use href="#warn"/></svg><div>收不到陈*的位置</div></div><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:112px;line-height:1.08">2.35</div><div class="unit" style="font-size:26px">公里</div></div><div style="margin-top:22px"><div class="num" style="font-size:64px;line-height:1.05">15:32</div><div class="lab" style="margin-top:2px;font-size:17px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:64px;line-height:1.05">6'37"</div><div class="lab" style="margin-top:2px;font-size:17px">每公里配速</div></div></div>
+<div class="ctl" style="padding:0 20px 34px"><div class="share">行程分享给家人：未开</div><div class="wide p"><svg width="26" height="26"><use href="#spk"/></svg>播报当前数据</div><div class="wide on" style="margin-top:12px"><svg width="24" height="24"><use href="#bell"/></svg>陪跑员的手机正在响</div></div></div></div><div class="col"><div class="cap">R3 刚开跑，还没有数据</div><div class="note">沿用现有两行字：「已开跑」「跑出一段路后，这里显示里程、用时和配速。」</div>
+<div class="phone"><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="ttl">陪跑中</div><div style="display:flex;gap:10px;align-items:center"><div class="rnd b"><svg width="26" height="26"><use href="#spk"/></svg></div><div class="sos b"><svg width="20" height="20"><use href="#shield"/></svg>求助</div></div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope "><use href="#rope"/></svg><div class="av ta">陈</div><div class="who">和陈*一起<small><i class="dot "></i>定位正常</small></div></div><div class="body" style="top:178px"><div class="num" style="font-size:72px;line-height:1.1;letter-spacing:0">已开跑</div><div style="font-size:22px;line-height:1.45;color:#B8D9DB;margin-top:14px;font-weight:500">跑出一段路后，这里显示里程、用时和配速。</div></div>
+<div class="ctl" style="padding:0 20px 34px"><div class="share">行程分享给家人：未开</div><div class="wide p"><svg width="26" height="26"><use href="#spk"/></svg>播报当前数据</div><div class="wide s" style="margin-top:12px"><svg width="24" height="24"><use href="#bell"/></svg>让陪跑员的手机响</div></div></div></div><div class="col"><div class="cap">R4 行程分享已开</div><div class="note">只有那一行状态字不同。</div>
+<div class="phone"><div class="sb"><span>9:41</span><i>5G ▮▮▮</i></div>
+<div class="top"><div class="ttl">陪跑中</div><div style="display:flex;gap:10px;align-items:center"><div class="rnd b"><svg width="26" height="26"><use href="#spk"/></svg></div><div class="sos b"><svg width="20" height="20"><use href="#shield"/></svg>求助</div></div></div>
+<div class="teth"><div class="av me">我</div><svg class="rope "><use href="#rope"/></svg><div class="av ta">陈</div><div class="who">和陈*一起<small><i class="dot "></i>定位正常</small></div></div><div class="body" style="top:178px"><div style="display:flex;align-items:baseline;gap:10px;margin-top:-6px"><div class="num" style="font-size:124px;line-height:1.08">2.35</div><div class="unit" style="font-size:26px">公里</div></div><div style="margin-top:22px"><div class="num" style="font-size:72px;line-height:1.05">15:32</div><div class="lab" style="margin-top:2px;font-size:17px">用时</div></div><div style="margin-top:12px"><div class="num" style="font-size:72px;line-height:1.05">6'37"</div><div class="lab" style="margin-top:2px;font-size:17px">每公里配速</div></div></div>
+<div class="ctl" style="padding:0 20px 34px"><div class="share">行程分享给家人：已开</div><div class="wide p"><svg width="26" height="26"><use href="#spk"/></svg>播报当前数据</div><div class="wide s" style="margin-top:12px"><svg width="24" height="24"><use href="#bell"/></svg>让陪跑员的手机响</div></div></div></div></div>
+</body></html>

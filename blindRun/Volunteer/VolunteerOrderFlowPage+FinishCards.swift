@@ -10,8 +10,9 @@ extension VolunteerOrderFlowPage {
     func finishedCardsLayout(order: OrderDetailResponse) -> some View {
         RunCardsScaffold(
             gap: BlindRunCardsMetrics.finishedGap,
+            isFinished: true,
             topBar: topBar(surface: .onMap),
-            bottom: OrderFlowBottomActions(owner: .volunteer, primary: trackingPrimary, safetyHub: nil, usesNavyPrimary: true),
+            bottom: OrderFlowBottomActions(owner: .volunteer, primary: trackingPrimary, safetyHub: nil, usesNavyPrimary: true, isPlain: true),
             header: finishedHeader(order: order)
         ) {
             BlindRunHeroCard(stats: VolunteerRunFinishedSummary.stats(order: order, track: finishedTrack), isFinished: true)

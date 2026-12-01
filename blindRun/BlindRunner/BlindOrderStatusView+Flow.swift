@@ -108,7 +108,7 @@ extension BlindOrderStatusView {
             isLiveSharing: shareViewModel.isLiveSharing,
             plannedDistanceMeters: order.plannedDistanceMeters,
             topBar: mapTrackingTopBar,
-            bottom: mapTrackingBottom(presentation, order: order),
+            bottom: mapTrackingBottom(presentation, order: order, isPlain: true),
             // 只有陪跑中把空白也算作主按钮：「听当前状态」按错了没有后果，「完成」会离开页面。
             onTapBlank: isFinished ? nil : { handleFlowPrimaryAction(presentation, order: order) },
             finishSafetyCard: order.isAwaitingBlindSafetyConfirmation
@@ -142,7 +142,11 @@ extension BlindOrderStatusView {
     }
 
     /// ⑤–⑧ 底栏：只剩主按钮，深色胶囊（同 ①–④）。求助已挪到右上角胶囊（DECISION 第 1 条），这里不再放第二个版位。
-    private func mapTrackingBottom(_ presentation: BlindOrderFlowPresentation, order: OrderDetailResponse) -> OrderFlowBottomActions {
+    private func mapTrackingBottom(
+        _ presentation: BlindOrderFlowPresentation,
+        order: OrderDetailResponse,
+        isPlain: Bool = false
+    ) -> OrderFlowBottomActions {
         OrderFlowBottomActions(
             owner: .blindRunner,
             primary: presentation.primaryAction.map { action in
@@ -155,7 +159,8 @@ extension BlindOrderStatusView {
                 )
             },
             safetyHub: nil,
-            usesNavyPrimary: true
+            usesNavyPrimary: true,
+            isPlain: isPlain
         )
     }
 
