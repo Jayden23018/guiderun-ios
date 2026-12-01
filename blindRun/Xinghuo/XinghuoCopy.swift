@@ -386,14 +386,12 @@ extension XinghuoCopy {
     static let collapseTitle = "收起"
     static let showAllHint = "轻点两下，在卡片里列出完整排行"
 
-    static func metricChipHint(_ metric: XinghuoMetric) -> String {
-        "轻点两下，排行换成\(metric.noun)"
-    }
+    static func metricChipHint(_ metric: XinghuoMetric) -> String { "轻点两下，排行换成\(metric.noun)" }
 
     /// 跑者为 0 时的说明（契约：不到服务端门槛，默认 3 位，给 0）。
     static let runnerThresholdText = "跑者不到 3 位的地方不单独显示人数"
 
-    /// 本市 / 全国拖过、缩放过之后出现的按钮（backend#378）。
+    /// 地图右下角的镜头按钮：拖过、缩放过之后出「回到原位」（backend#378）；全国一档出「看全国」。
     static let resetCameraButton = "回到原位"
     static let resetCameraHint = "轻点两下，地图回到刚打开时的样子"
     static let wholeNationButton = "看全国"
