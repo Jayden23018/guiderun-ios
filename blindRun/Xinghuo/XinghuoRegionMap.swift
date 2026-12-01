@@ -11,7 +11,8 @@ import UIKit
 ///
 /// 全国一档还有一块蒙版：一个大方框挖掉中国的轮廓，填页面底色，盖在底图的字上面。这样只露出中国（负责人：「只显示中国」）。
 ///
-/// 两档的色块都不透明、压在底图的字上面（全国是负责人 2026-12-01 选的方向 A：55% 透明的橙色盖在道路和地名上发灰）。
+/// 两档的色块都不透明、压在底图的字上面。全国（负责人 2026-12-01）：中国是一层暖米色，省与省之间一条细线，
+/// 有人的省是分档色混在米色上的淡色（`AppColors.Xinghuo.nationTierRGB`）。之前 55% 透明的橙色直接盖在道路和地名上，真机上发灰。
 /// 中国以内全被色块盖住，以外被蒙版盖住，底图本身看不见了；留着它是因为色块、蒙版要由同一个渲染循环画。
 ///
 /// 镜头仍由我们驱动（`XinghuoCamera`）：地图自己的手势全关，每次更新对齐中心和缩放。
@@ -33,7 +34,7 @@ struct XinghuoRegionMap: UIViewRepresentable {
     /// 蒙版：轮廓以外盖上 `maskColor`。nil 不盖。
     var mask: XinghuoBoundary?
     var maskColor: UIColor = .clear
-    /// 轮廓以内先垫一层这个颜色（没人的省那种灰），各省的色块画在它上面。
+    /// 轮廓以内先垫一层这个颜色（全国没人的省那种暖米色），各省的色块画在它上面。
     /// 省界是一个个查到的，也可能有查不到的：不垫的话缺的那一块会露出底图的道路和地名。
     var landColor: UIColor = .clear
     var onMetersPerPoint: ((Double) -> Void)?
@@ -48,7 +49,8 @@ struct XinghuoRegionMap: UIViewRepresentable {
     }
 
     /// 地图上画哪些边界、各用什么颜色。`tiers` 按区的编码（本市）或省的编码前两位（全国）。
-    /// 每个区 / 省都画，不透明，没人的灰色，相邻两块之间一条底色的缝（全国的缝细一些：省在屏幕上小）。
+    /// 每个区 / 省都画，不透明。本市：没人的区灰色，区与区之间一条底色的缝。
+    /// 全国：没人的省暖米色，有人的省是分档色混在米色上，省与省之间一条比米色深一点的细线。
     /// 你所在的、点中的另描一圈藏青，点中的更粗。
     static func content(boundaries: [XinghuoBoundary], isCity: Bool, tiers: [String: Int], mine: String?, selected: String?,
                         metric: XinghuoMetric, isDark: Bool) -> Content {
@@ -60,8 +62,14 @@ struct XinghuoRegionMap: UIViewRepresentable {
         for boundary in boundaries {
             let code = isCity ? boundary.adcode : XinghuoChoropleth.provinceCode(boundary.adcode)
             let tier = tiers[code] ?? 0
-            let rgb = tier > 0 ? pick(tones[tier - 1]) : pick(AppColors.Xinghuo.emptyTierTone)
-            content.fills[boundary.adcode] = Style(fill: UIColor(xinghuoRGB: rgb), stroke: seam, lineWidth: isCity ? 1.4 : 1)
+            if isCity {
+                let rgb = tier > 0 ? pick(tones[tier - 1]) : pick(AppColors.Xinghuo.emptyTierTone)
+                content.fills[boundary.adcode] = Style(fill: UIColor(xinghuoRGB: rgb), stroke: seam, lineWidth: 1.4)
+            } else {
+                content.fills[boundary.adcode] = Style(
+                    fill: UIColor(xinghuoRGB: AppColors.Xinghuo.nationTierRGB(tier, metric: tones, isDark: isDark)),
+                    stroke: UIColor(xinghuoRGB: pick(AppColors.Xinghuo.nationSeamTone)), lineWidth: 0.7)
+            }
             if code == selected || code == mine {
                 content.outlines[boundary.adcode] = Style(fill: .clear, stroke: navy, lineWidth: code == selected ? 3 : 2)
             }

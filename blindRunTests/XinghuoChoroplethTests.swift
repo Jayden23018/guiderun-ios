@@ -212,4 +212,13 @@ final class XinghuoChoroplethTests: XCTestCase {
         XCTAssertEqual(b.labelCoordinate.latitude, 0.5, accuracy: 1e-9, "重心在外时用高德的中心点")
         XCTAssertEqual(b.labelCoordinate.longitude, 0.5, accuracy: 1e-9, "经度也是中心点的")
     }
+
+    /// 全国一档的颜色（负责人 2026-12-01：暖米色底，不要纯灰）：0 档就是底色；有人的省是分档色占 55%、底色占 45% 混出来的。
+    /// 最深一档 0xDD7417 混在 0xEFEDE6 上是 0xE5AA74（手算：229、170、116）。直接用分档色或直接用灰色的实现过不了。
+    func testNationTierColorsAreTheTierToneMixedOnTheWarmLand() {
+        let tones = AppColors.Xinghuo.volunteerTierTones
+        XCTAssertEqual(AppColors.Xinghuo.nationTierRGB(0, metric: tones, isDark: false), 0xEFEDE6)
+        XCTAssertEqual(AppColors.Xinghuo.nationTierRGB(4, metric: tones, isDark: false), 0xE5AA74)
+        XCTAssertNotEqual(AppColors.Xinghuo.nationTierRGB(0, metric: tones, isDark: false), AppColors.Xinghuo.emptyTierTone.light)
+    }
 }

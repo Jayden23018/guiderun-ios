@@ -349,6 +349,24 @@ enum AppColors {
             Tone(light: 0x7F9BEC, dark: 0x3F63D1), Tone(light: 0x2B4FD8, dark: 0x6E9BFF),
         ]
         static let emptyTierTone = Tone(light: 0xE3E6EC, dark: 0x2A2D34)
+        /// 全国一档中国的底色和省界线（负责人 2026-12-01：照「现状」那张图，暖米色，不要纯灰）。
+        /// 有人的省是分档色按 `nationTintShare` 盖在这层底色上混出来的不透明色。
+        static let nationLandTone = Tone(light: 0xEFEDE6, dark: 0x2B2924)
+        static let nationSeamTone = Tone(light: 0xD5D2C8, dark: 0x47443C)
+        /// 分档色占多少、底色占多少：0.55 时四档还分得清，整张图是淡的暖色。
+        static let nationTintShare = 0.55
+
+        /// 全国一档某一档的颜色（0 档是底色本身）。
+        static func nationTierRGB(_ tier: Int, metric tones: [Tone], isDark: Bool) -> UInt32 {
+            let land = isDark ? nationLandTone.dark : nationLandTone.light
+            guard tier > 0 else { return land }
+            let tint = isDark ? tones[tier - 1].dark : tones[tier - 1].light
+            func mix(_ shift: UInt32) -> UInt32 {
+                let value = Double((tint >> shift) & 0xFF) * nationTintShare + Double((land >> shift) & 0xFF) * (1 - nationTintShare)
+                return UInt32(value.rounded()) << shift
+            }
+            return mix(16) | mix(8) | mix(0)
+        }
         /// 排行条的渐变两端：第 2 档到第 4 档（设计稿 `--barA` → `--vol`）。
         static let volunteerBarStart = dynamic(volunteerTierTones[1].light, volunteerTierTones[1].dark)
         static let volunteerBarEnd = dynamic(volunteerTierTones[3].light, volunteerTierTones[3].dark)

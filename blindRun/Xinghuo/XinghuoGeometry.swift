@@ -251,7 +251,7 @@ enum XinghuoRegionLayout {
     static let pendingCityZoom = 10.5
     /// 区界还没查完时，拖动的范围：你周围这么多度（约 40 公里）。
     static let pendingCitySpan = 0.4
-    /// 缩放的上下限：比「整座城市 / 全国刚好放满」最多再缩小半级；本市最多放大 4 级（看得清街道），全国比初始镜头最多放大 3 级。
+    /// 缩放的上下限：比「整座城市 / 全国刚好放满」最多再缩小半级；本市最多放大 4 级（看得清街道），全国 3 级（看得清一个省）。
     static let zoomOutAllowance = 0.5
     static let cityZoomInAllowance = 4.0
     static let nationZoomInAllowance = 3.0
@@ -310,52 +310,22 @@ enum XinghuoRegionLayout {
     /// 高德地图最小的缩放级别。全国一档铺了高德底图：镜头比它还小时底图停在这一级，画在上面的「你」和点选会对不上。
     static let mapMinimumZoom = 3.0
 
-    /// 「看全国」的镜头：整个中国在可见区域里居中放满。
+    /// 全国的初始镜头：整个中国在可见区域里居中放满，不以你为中心。
     /// 窄屏上「刚好放满」略小于高德的最小级别，这时停在最小级别：新疆和黑龙江的边角稍微出画（不到 5%）。
-    static func nationWideCamera(in visible: CGRect) -> XinghuoCamera {
+    static func nationCamera(in visible: CGRect) -> XinghuoCamera {
         let fit = XinghuoMercatorProjection.fitting(nationBounds, in: visible)
         return XinghuoCamera(center: fit.center, zoom: max(fit.zoomLevel, mapMinimumZoom))
     }
 
-    /// 有人的城市四周各留它们跨度的这么多：最边上那座城市所在的省不贴着屏幕边。
-    static let nationFramePadding = 0.16
-    /// 只框住有人的城市时，最多比「整个中国放满」大这么多级。只有一两座城市时框会收成一个点：
-    /// 大 2 级时屏宽约 15 个经度，看得见所在的省和邻省。
-    static let nationFrameZoomInAllowance = 2.0
-
-    /// 全国的初始镜头（负责人 2026-12-01 选的方向 A）：只框住有人的城市那一片，不放满整个中国。
-    /// 整个中国放满时新疆、西藏占掉大半屏，有人的东部省份只有几十点宽。
-    /// `places` 是当前这种人不为 0 的城市，加上你的位置。没有城市时就是 `nationWideCamera`。
-    /// 不在 `nationBounds` 里的点不算（人在国外、定位漂到境外）：算进去框的中心会落到中国以外，画面里只剩蒙版。
-    static func nationCamera(places: [CLLocationCoordinate2D], in visible: CGRect) -> XinghuoCamera {
-        let wide = nationWideCamera(in: visible)
-        let places = places.filter {
-            (nationBounds.minLng...nationBounds.maxLng).contains($0.longitude) && (nationBounds.minLat...nationBounds.maxLat).contains($0.latitude)
-        }
-        guard let first = places.first else { return wide }
-        var minLng = first.longitude, maxLng = first.longitude, minLat = first.latitude, maxLat = first.latitude
-        for place in places.dropFirst() {
-            minLng = min(minLng, place.longitude)
-            maxLng = max(maxLng, place.longitude)
-            minLat = min(minLat, place.latitude)
-            maxLat = max(maxLat, place.latitude)
-        }
-        let padLng = (maxLng - minLng) * nationFramePadding, padLat = (maxLat - minLat) * nationFramePadding
-        let frame = XinghuoBounds(minLng: minLng - padLng, maxLng: maxLng + padLng, minLat: minLat - padLat, maxLat: maxLat + padLat)
-        let fit = XinghuoMercatorProjection.fitting(frame, in: visible)
-        return XinghuoCamera(center: fit.center, zoom: min(max(fit.zoomLevel, wide.zoom), wide.zoom + nationFrameZoomInAllowance))
-    }
-
     /// 全国的边界：中心不出中国（`nationBounds`，再并上高德省界实际到的范围，省界里有更南的岛也拖得到）。
-    /// 缩小的下限按 `wide`（整个中国放满）算，不按初始镜头：初始镜头只框有人的那一片，要能缩回去看全国。
-    static func nationLimits(provinces: [XinghuoBoundary], initial: XinghuoCamera, wide: XinghuoCamera) -> XinghuoCamera.Limits {
+    static func nationLimits(provinces: [XinghuoBoundary], initial: XinghuoCamera) -> XinghuoCamera.Limits {
         let drawn = XinghuoBounds.enclosing(provinces)
         let bounds = XinghuoBounds(minLng: min(nationBounds.minLng, drawn?.minLng ?? .infinity),
                                    maxLng: max(nationBounds.maxLng, drawn?.maxLng ?? -.infinity),
                                    minLat: min(nationBounds.minLat, drawn?.minLat ?? .infinity),
                                    maxLat: max(nationBounds.maxLat, drawn?.maxLat ?? -.infinity))
         return XinghuoCamera.Limits(bounds: bounds,
-                                    zoom: max(wide.zoom - zoomOutAllowance, mapMinimumZoom)...(initial.zoom + nationZoomInAllowance))
+                                    zoom: max(initial.zoom - zoomOutAllowance, mapMinimumZoom)...(initial.zoom + nationZoomInAllowance))
     }
 
     /// 一个边界投到屏幕上：每个环一串点。

@@ -94,72 +94,11 @@ final class XinghuoInitialCameraTests: XCTestCase {
         let visible = CGRect(x: 16, y: 200, width: 320, height: 300)
         XCTAssertLessThan(XinghuoMercatorProjection.fitting(XinghuoRegionLayout.nationBounds, in: visible).zoomLevel,
                           XinghuoRegionLayout.mapMinimumZoom)
-        let initial = XinghuoRegionLayout.nationWideCamera(in: visible)
+        let initial = XinghuoRegionLayout.nationCamera(in: visible)
         XCTAssertEqual(initial.zoom, XinghuoRegionLayout.mapMinimumZoom)
-        let limits = XinghuoRegionLayout.nationLimits(provinces: [], initial: initial, wide: initial)
+        let limits = XinghuoRegionLayout.nationLimits(provinces: [], initial: initial)
         XCTAssertEqual(limits.zoom.lowerBound, XinghuoRegionLayout.mapMinimumZoom)
         XCTAssertEqual(initial.clamped(to: limits), initial)
-    }
-
-    // MARK: - 全国取景：只框住有人的那一片（负责人 2026-12-01 选的方向 A）
-
-    private let shenzhen = CLLocationCoordinate2D(latitude: 22.5, longitude: 114.1)
-    private let beijing = CLLocationCoordinate2D(latitude: 39.9, longitude: 116.4)
-    private let shanghai = CLLocationCoordinate2D(latitude: 31.2, longitude: 121.5)
-    private let chengdu = CLLocationCoordinate2D(latitude: 30.7, longitude: 104.1)
-
-    /// 深圳、北京、上海、成都有人：四座城市都在可见区域里，缩放比「整个中国放满」至少大 0.8 级（画面约 1.7 倍；
-    /// 这块 361×300 的可见区域上实际是 0.9 级，广东从 42 点宽变成 79 点）。只把镜头中心挪到东部、不放大的实现过不了后一条。
-    func testNationCameraFramesOnlyTheCitiesWithPeople() {
-        let places = [shenzhen, beijing, shanghai, chengdu]
-        let camera = XinghuoRegionLayout.nationCamera(places: places, in: visible)
-        let projection = camera.projection(in: visible)
-        for place in places {
-            XCTAssertTrue(visible.contains(projection.point(for: place)), "\(place) 出了可见区域")
-        }
-        XCTAssertGreaterThanOrEqual(camera.zoom, XinghuoRegionLayout.nationWideCamera(in: visible).zoom + 0.8)
-    }
-
-    /// 没有城市有人：退回整个中国。
-    func testNationCameraWithoutPlacesShowsTheWholeCountry() {
-        XCTAssertEqual(XinghuoRegionLayout.nationCamera(places: [], in: visible), XinghuoRegionLayout.nationWideCamera(in: visible))
-    }
-
-    /// 只有一座城市：框收成一个点，放大停在比整个中国大 2 级，这座城市在可见区域正中。
-    func testNationCameraWithOneCityStopsTwoLevelsAboveTheWholeCountry() {
-        let camera = XinghuoRegionLayout.nationCamera(places: [shenzhen], in: visible)
-        XCTAssertEqual(camera.zoom, XinghuoRegionLayout.nationWideCamera(in: visible).zoom + XinghuoRegionLayout.nationFrameZoomInAllowance)
-        assertSamePlace(camera.center, shenzhen)
-    }
-
-    /// 城市贴着中国四个角：加上留白后框比整个中国还大，这时停在「看全国」那一级，不更小。
-    /// 用平板大小的可见区域：这里「整个中国放满」高于高德最小级别 3，少了下限的实现会算出更小的值。
-    func testNationCameraNeverZoomsOutPastTheWholeCountry() {
-        let tablet = CGRect(x: 16, y: 200, width: 700, height: 600)
-        let corners = [CLLocationCoordinate2D(latitude: 52.9, longitude: 73.1), CLLocationCoordinate2D(latitude: 18.1, longitude: 134.9)]
-        let wide = XinghuoRegionLayout.nationWideCamera(in: tablet)
-        XCTAssertGreaterThan(wide.zoom, XinghuoRegionLayout.mapMinimumZoom)
-        XCTAssertEqual(XinghuoRegionLayout.nationCamera(places: corners, in: tablet).zoom, wide.zoom)
-    }
-
-    /// 人在国外（洛杉矶）：你的位置不算进取景框，镜头还是框住国内有人的城市，中心在中国范围里。
-    func testNationCameraIgnoresPlacesOutsideChina() {
-        let losAngeles = CLLocationCoordinate2D(latitude: 34.05, longitude: -118.24)
-        let cities = [shenzhen, beijing, shanghai, chengdu]
-        XCTAssertEqual(XinghuoRegionLayout.nationCamera(places: cities + [losAngeles], in: visible),
-                       XinghuoRegionLayout.nationCamera(places: cities, in: visible))
-        XCTAssertEqual(XinghuoRegionLayout.nationCamera(places: [losAngeles], in: visible), XinghuoRegionLayout.nationWideCamera(in: visible))
-    }
-
-    /// 初始镜头只框有人的那一片，但能缩回去看整个中国：缩放下限按整个中国算，不按初始镜头算。
-    func testNationLimitsLetTheFramedCameraZoomBackOutToTheWholeCountry() {
-        let visible = CGRect(x: 16, y: 200, width: 700, height: 600)
-        let wide = XinghuoRegionLayout.nationWideCamera(in: visible)
-        let initial = XinghuoRegionLayout.nationCamera(places: [shenzhen, beijing, shanghai, chengdu], in: visible)
-        let limits = XinghuoRegionLayout.nationLimits(provinces: [], initial: initial, wide: wide)
-        XCTAssertGreaterThan(initial.zoom, wide.zoom)
-        XCTAssertTrue(limits.zoom.contains(wide.zoom))
-        XCTAssertTrue(limits.zoom.contains(initial.zoom))
     }
 
     /// 地图上色用的档位（`tiers`）和写字用的是同一份：南山 4 档、福田 3 档、光明 1 档；全国按省相加后分档，没有人的省不在里面。

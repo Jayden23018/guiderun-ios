@@ -38,12 +38,8 @@ struct XinghuoMapView: View {
     @State var reportedScales: [XinghuoScope: ReportedScale] = [:]
     /// 本市 / 全国拖过、缩放过之后的镜头。没动过时没有这一项：镜头跟着初始镜头走（区界查完、卡片变高时自己重算）。
     @State var movedCameras: [XinghuoScope: XinghuoCamera] = [:]
-    /// 「回到原位」「看全国」的飞行（减弱动态效果时没有，直接跳过去）。
+    /// 「回到原位」的飞行（减弱动态效果时没有，直接跳回）。
     @State var flight: CameraFlight?
-    /// 全国一档点了「看全国」：没拖过时镜头停在整个中国，不停在初始镜头。
-    @State var isWholeNation = false
-    /// 地图的可见区域。按钮在地图层外面，算镜头时用这一份。
-    @State var lastVisible = CGRect.zero
     /// 标题区下沿、卡片上沿（全局坐标）。地图的可见区域夹在中间。
     @State var edges = XinghuoLayoutEdges()
 
@@ -53,7 +49,7 @@ struct XinghuoMapView: View {
         let start: Date
     }
 
-    /// 「回到原位」「看全国」飞过去的时长（秒）。
+    /// 「回到原位」飞回去的时长（秒）。
     static let flightDuration = 0.45
 
     struct ReportedScale: Equatable {
@@ -95,8 +91,6 @@ struct XinghuoMapView: View {
                                            onTap: { tap(at: $0, visible: visible) })
                     }
                 }
-                .onAppear { lastVisible = visible }
-                .onChange(of: visible) { lastVisible = $0 }
             }
             .ignoresSafeArea(edges: .top)
             .accessibilityHidden(true)
@@ -256,7 +250,7 @@ struct XinghuoMapView: View {
                         outlines: content.outlines,
                         mask: scope == .nation ? viewModel.countryOutline : nil,
                         maskColor: UIColor(xinghuoRGB: isDark ? AppColors.Flow.pageTone.dark : AppColors.Flow.pageTone.light),
-                        landColor: UIColor(xinghuoRGB: isDark ? AppColors.Xinghuo.emptyTierTone.dark : AppColors.Xinghuo.emptyTierTone.light),
+                        landColor: UIColor(xinghuoRGB: isDark ? AppColors.Xinghuo.nationLandTone.dark : AppColors.Xinghuo.nationLandTone.light),
                         onMetersPerPoint: { record($0, zoom: request.zoomLevel, for: scope) }
                     )
                 }
@@ -383,7 +377,6 @@ struct XinghuoMapView: View {
         transition = Transition(from: viewModel.scope, to: scope, start: now, fromProgress: progress(at: now))
         viewModel.select(scope: scope)
         movedCameras = [:]
-        isWholeNation = false
         flight = nil
         edges = XinghuoLayoutEdges()
         HapticFeedback.play(.tick)
@@ -413,20 +406,12 @@ extension XinghuoMapView {
             } else {
                 Spacer(minLength: 0)
             }
-            if viewModel.scope != .nearby, hasMovedCamera || canShowWholeNation {
-                HStack(spacing: 8) {
+            if hasMovedCamera, viewModel.scope != .nearby {
+                HStack {
                     Spacer(minLength: 0)
-                    if canShowWholeNation {
-                        XinghuoCameraButton(kind: .wholeNation, hitHeight: isBlind ? 64 : 44) {
-                            HapticFeedback.play(.tick)
-                            showWholeNation()
-                        }
-                    }
-                    if hasMovedCamera {
-                        XinghuoCameraButton(kind: .reset, hitHeight: isBlind ? 64 : 44) {
-                            HapticFeedback.play(.tick)
-                            resetCamera()
-                        }
+                    XinghuoResetCameraButton(hitHeight: isBlind ? 64 : 44) {
+                        HapticFeedback.play(.tick)
+                        resetCamera()
                     }
                 }
             }

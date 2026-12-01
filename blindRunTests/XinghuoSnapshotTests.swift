@@ -179,7 +179,7 @@ final class XinghuoSnapshotTests: XCTestCase {
         XCTAssertEqual(ranking.mine, "440305")
     }
 
-    /// 全国卡片：已点亮几座城市、几个省份 + 前 3 个省（2026-12-01 从 5 行减到 3 行）；你所在的省在第一行。
+    /// 全国卡片：已点亮几座城市、几个省份 + 前 5 个省；你所在的省在第一行。数字对照设计稿 v3。
     func testNationCardMatchesTheV3Design() throws {
         let snapshot = XinghuoSnapshot.sample(.medium, around: shenzhenBay)
         let card = XinghuoCopy.nationCard(snapshot, metric: .volunteers, selected: nil)
@@ -187,8 +187,8 @@ final class XinghuoSnapshotTests: XCTestCase {
         XCTAssertEqual(card.headline, "已点亮 24 座城市 · 20 个省份")
         XCTAssertEqual(card.footer, "全国 \(1204.formatted(.number)) 位陪跑员 · 318 位跑者")
         let rows = try XCTUnwrap(card.ranking?.rows)
-        XCTAssertEqual(rows.map(\.area.name), ["广东", "北京", "上海"])
-        XCTAssertEqual(rows.map(\.rank), [1, 2, 2], "北京上海并列第 2")
+        XCTAssertEqual(rows.map(\.area.name), ["广东", "北京", "上海", "江苏", "四川"])
+        XCTAssertEqual(rows.map(\.rank), [1, 2, 2, 4, 5], "北京上海并列第 2")
         XCTAssertEqual(card.ranking?.mine, "44")
     }
 
@@ -208,7 +208,7 @@ final class XinghuoSnapshotTests: XCTestCase {
         // 人少时看跑者：全国只有北京、上海两个省级有跑者，卡片已经全列出来了，不出入口。
         let sparse = XinghuoSnapshot.sample(.sparse, around: shenzhenBay)
         let few = XinghuoCopy.nationCard(sparse, metric: .runners, selected: nil).ranking
-        XCTAssertNil(few?.showAllTitle, "只有 \(few?.all.count ?? 0) 行，不超过 3 行时不出「全部」")
+        XCTAssertNil(few?.showAllTitle, "只有 \(few?.all.count ?? 0) 行，不超过 5 行时不出「全部」")
     }
 
     func testNationSummarySaysLitCitiesProvincesAndRank() {

@@ -20,38 +20,24 @@ extension XinghuoMapView {
             return XinghuoRegionLayout.cityCamera(cityBounds: viewModel.cityExtent, district: viewModel.mineDistrictBounds,
                                                   origin: viewModel.origin, in: visible)
         case .nation:
-            guard let snapshot = viewModel.snapshot else { return nil }
-            return XinghuoRegionLayout.nationCamera(places: nationPlaces(snapshot), in: visible)
+            return viewModel.snapshot == nil ? nil : XinghuoRegionLayout.nationCamera(in: visible)
         }
-    }
-
-    /// 全国初始镜头要框住的点：当前这种人不为 0 的城市，加上你的位置。
-    private func nationPlaces(_ snapshot: XinghuoSnapshot) -> [CLLocationCoordinate2D] {
-        let cities = snapshot.nation.cities.filter { (viewModel.metric == .volunteers ? $0.volunteers : $0.runners) > 0 }
-        return cities.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lng) } + [viewModel.origin].compactMap { $0 }
     }
 
     func limits(_ scope: XinghuoScope, initial: XinghuoCamera, visible: CGRect) -> XinghuoCamera.Limits {
         scope == .nation
-            ? XinghuoRegionLayout.nationLimits(provinces: viewModel.provinceBoundaries, initial: initial,
-                                               wide: XinghuoRegionLayout.nationWideCamera(in: visible))
+            ? XinghuoRegionLayout.nationLimits(provinces: viewModel.provinceBoundaries, initial: initial)
             : XinghuoRegionLayout.cityLimits(cityBounds: viewModel.cityExtent, initial: initial, in: visible)
     }
 
-    /// 没拖过时镜头停在哪：初始镜头；全国点了「看全国」以后是整个中国。
-    private func restingCamera(_ scope: XinghuoScope, visible: CGRect) -> XinghuoCamera? {
-        guard let initial = initialCamera(scope, visible: visible) else { return nil }
-        return scope == .nation && isWholeNation ? XinghuoRegionLayout.nationWideCamera(in: visible) : initial
-    }
-
-    /// 这一刻的镜头：飞行途中按时间插值；拖过就用拖到的；否则是 `restingCamera`。
+    /// 这一刻的镜头：飞回原位途中按时间插值；拖过就用拖到的；否则是初始镜头。
     func camera(_ scope: XinghuoScope, visible: CGRect, at date: Date) -> XinghuoCamera? {
-        guard let resting = restingCamera(scope, visible: visible) else { return nil }
+        guard let initial = initialCamera(scope, visible: visible) else { return nil }
         if let flight, flight.scope == scope {
             let progress = XinghuoScene.ease(date.timeIntervalSince(flight.start) / Self.flightDuration)
-            return flight.from.interpolated(to: resting, progress: progress)
+            return flight.from.interpolated(to: initial, progress: progress)
         }
-        return movedCameras[scope] ?? resting
+        return movedCameras[scope] ?? initial
     }
 
     /// 写字、画「你」和点选用的投影：按地图回报的比例尺校正（地图实际停在哪一级就按哪一级）。
@@ -118,32 +104,12 @@ extension XinghuoMapView {
         select(adcode: regions.first { $0.path.contains(point, eoFill: true) }?.code)
     }
 
-    var hasMovedCamera: Bool { movedCameras[viewModel.scope] != nil || (viewModel.scope == .nation && isWholeNation) }
-
-    /// 「看全国」只在全国一档、初始镜头没有框住整个中国、现在也不是整个中国时出现。
-    var canShowWholeNation: Bool {
-        guard viewModel.scope == .nation, !isWholeNation, let initial = initialCamera(.nation, visible: lastVisible) else { return false }
-        return initial.zoom > XinghuoRegionLayout.nationWideCamera(in: lastVisible).zoom
-    }
+    var hasMovedCamera: Bool { movedCameras[viewModel.scope] != nil }
 
     /// 回到刚打开时的镜头。减弱动态效果时直接跳回，不飞。
     func resetCamera() {
         let scope = viewModel.scope
-        guard hasMovedCamera, let from = camera(scope, visible: lastVisible, at: Date()) else { return }
-        movedCameras[scope] = nil
-        isWholeNation = false
-        fly(from: from, scope: scope)
-    }
-
-    /// 全国一档缩小到整个中国。减弱动态效果时直接跳过去。
-    func showWholeNation() {
-        guard let from = camera(.nation, visible: lastVisible, at: Date()) else { return }
-        movedCameras[.nation] = nil
-        isWholeNation = true
-        fly(from: from, scope: .nation)
-    }
-
-    private func fly(from: XinghuoCamera, scope: XinghuoScope) {
+        guard let from = movedCameras.removeValue(forKey: scope) else { return }
         guard !reduceMotion else {
             flight = nil
             return

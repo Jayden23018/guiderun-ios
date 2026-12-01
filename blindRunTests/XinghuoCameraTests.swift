@@ -76,7 +76,7 @@ final class XinghuoCameraTests: XCTestCase {
             return XinghuoBoundary(adcode: code + "0000", name: code, centerLat: lat + 3, centerLng: lng + 3,
                                    rings: [[lng, lat, lng + 6, lat, lng + 6, lat + 6, lng, lat + 6]])
         }
-        let projection = XinghuoRegionLayout.nationWideCamera(in: visible).projection(in: visible)
+        let projection = XinghuoRegionLayout.nationCamera(in: visible).projection(in: visible)
         let regions = XinghuoScene.nationRegions(provinces, cities: snapshot.nation.cities, metric: .volunteers,
                                                  projection: projection, me: nil)
         XCTAssertEqual(regions.count, XinghuoChoropleth.provinceNames.count)
@@ -162,10 +162,10 @@ final class XinghuoCameraTests: XCTestCase {
         XCTAssertEqual(rect.maxY, size.height * 0.61, accuracy: 0.001)
     }
 
-    /// 「看全国」：整个中国在可见区域里居中放满。可见区域够宽（平板）时四角都在里面。
-    func testNationWideCameraCentersChinaInTheVisibleArea() {
+    /// 全国：整个中国在可见区域里居中放满，不以你为中心。可见区域够宽（平板）时四角都在里面。
+    func testNationCameraCentersChinaInTheVisibleArea() {
         let visible = CGRect(x: 16, y: 200, width: 700, height: 600)
-        let projection = XinghuoRegionLayout.nationWideCamera(in: visible).projection(in: visible)
+        let projection = XinghuoRegionLayout.nationCamera(in: visible).projection(in: visible)
         let bounds = XinghuoRegionLayout.nationBounds
         let northWest = projection.point(for: CLLocationCoordinate2D(latitude: bounds.maxLat, longitude: bounds.minLng))
         let southEast = projection.point(for: CLLocationCoordinate2D(latitude: bounds.minLat, longitude: bounds.maxLng))
@@ -223,8 +223,8 @@ final class XinghuoCameraTests: XCTestCase {
     func testNationLimitsCoverEverythingTheProvincesReach() {
         let south = XinghuoBoundary(adcode: "460000", name: "海南省", centerLat: 19, centerLng: 110,
                                     rings: [[111, 9, 112, 9, 112, 10, 111, 10]])
-        let initial = XinghuoRegionLayout.nationWideCamera(in: visible)
-        let limits = XinghuoRegionLayout.nationLimits(provinces: [south], initial: initial, wide: initial)
+        let initial = XinghuoRegionLayout.nationCamera(in: visible)
+        let limits = XinghuoRegionLayout.nationLimits(provinces: [south], initial: initial)
         XCTAssertEqual(limits.bounds.minLat, 9)
         XCTAssertEqual(limits.bounds.maxLat, XinghuoRegionLayout.nationBounds.maxLat)
         XCTAssertTrue(limits.zoom.contains(initial.zoom))
