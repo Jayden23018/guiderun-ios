@@ -190,7 +190,8 @@ struct BlindMatchFirstBookingView: View {
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
             .font(.title3.weight(.bold))
-            .foregroundColor(AppColors.Flow.navy)
+            // 暗色藏青压暗底只有约 1.5:1（真机审计红），字用亮暗分档的那份藏青。
+            .foregroundColor(AppColors.Flow.navySelectionStroke)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 22)
             .padding(.bottom, 9)

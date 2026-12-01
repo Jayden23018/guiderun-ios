@@ -1930,8 +1930,9 @@ final class AccessibilityAuditTests: XCTestCase {
         let currentOrder = app.descendants(matching: .any)["blindRunnerHomeOrderCard"].firstMatch
         XCTAssertTrue(currentOrder.waitForExistence(timeout: 20), "有订单的盲人首页没起来")
         currentOrder.tap()
+        // v7 汇合态是地图跟踪页 + 抽屉（`BlindOrderTrackingDrawer`），没有「最后一行」了（#1058 删骨架）。
         XCTAssertTrue(
-            app.descendants(matching: .any)["blindOrderFlowLastRowButton"].firstMatch.waitForExistence(timeout: 15),
+            app.descendants(matching: .any)["blindOrderFlowStatusCard"].firstMatch.waitForExistence(timeout: 15),
             "汇合态订单页没起来"
         )
         return app
@@ -1991,14 +1992,13 @@ final class AccessibilityAuditTests: XCTestCase {
         wait(for: [expectation(for: gone, evaluatedWith: row)], timeout: 15)
     }
 
-    /// 后端没给时刻（出口关着）：不出现。「遇到问题」那一行照旧在。
+    /// 后端没给时刻（出口关着）：不出现。抽屉里陪跑员那一行（含打电话）照旧在。
     @MainActor
     func testArrivalCancelIsAbsentWhenTheServerGivesNoTime() throws {
         let app = openArrivedOrderPage(cancelAfterSeconds: nil)
-        let lastRow = app.descendants(matching: .any)["blindOrderFlowLastRowButton"].firstMatch
-        scrollArrivalCancelRowIntoView(lastRow, app: app)
-        XCTAssertTrue(lastRow.exists)
-        XCTAssertEqual(lastRow.label, "遇到问题")
+        let volunteerRow = app.descendants(matching: .any)["blindOrderTrackingVolunteerRow"].firstMatch
+        scrollArrivalCancelRowIntoView(volunteerRow, app: app)
+        XCTAssertTrue(volunteerRow.exists, "汇合态抽屉里没有陪跑员那一行")
         XCTAssertFalse(
             app.descendants(matching: .any)["blindOrderFlowArrivalCancelRow"].firstMatch.exists,
             "后端关了这条出口，页面却给了取消入口 —— 按下去必然 403"
