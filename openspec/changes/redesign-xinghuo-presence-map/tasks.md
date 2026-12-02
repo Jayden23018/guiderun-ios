@@ -15,6 +15,7 @@
 - [x] 1.11 Device fixes (owner, 2026-11-30): nation without base map; every district and province drawn from the outline set; city camera no longer framed on `city.districts`; outline runs serialized, city first, partial failures kept; initial camera centered in the visible band; pan, pinch, limits and 「回到原位」 (`XinghuoCamera`, `XinghuoMapGestures`, `AMapContainer.isCameraDriven`); `XinghuoCameraTests`.
 - [x] 1.12 City initial camera (owner, 2026-11-30): the user's district is centered and takes about half of the visible area; labels stay inside the visible area; legend backdrop. Nation unchanged.
 - [x] 1.13 Owner, 2026-11-30 (device): city and nation fills are AMap polygons (`XinghuoRegionMap`), not a Canvas layer, so they move with the base map. Nation has the AMap standard base map with a mask outside China; provinces with people get a translucent fill, provinces without people show the base map. Each province outline is cached on its own; provinces with people are queried first.
+- [x] 1.14 Owner, 2026-12-01: nation fills opaque on a warm land color (`nationTierRGB`, `nationLandTone`), land polygon under the fills, province names on the `Canvas`, legend with the mixed colors, new outlines appended without a full rebuild. Camera and card unchanged (a framed camera was built and withdrawn the same day). Compiled only; not run on device.
 
 ## 2. Verification (owner, on device)
 
@@ -29,3 +30,4 @@
 - [ ] 2.9 Real-key build: drag and pinch on city and nation; fills, labels and the 「你」 dot stay on the base map without visible lag; limits hold; 「回到原位」 appears and works (VoiceOver too); a drag never selects a district.
 - [ ] 2.10 Real-key build: read the `extent` log lines for 100000, 460000 and 710000 (South China Sea islands, Taiwan) and report them to the owner.
 - [ ] 2.11 Run `XinghuoCameraTests` on iPhone 111.
+- [ ] 2.12 Real-key build, nation scope, light and dark: the land is warm, not gray; no base-map roads or labels show through the fills or at province borders; province names are readable and do not overlap 「你在…」; run `testNationTierColorsAreTheTierToneMixedOnTheWarmLand`.

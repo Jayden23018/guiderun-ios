@@ -146,16 +146,17 @@ struct XinghuoMercatorProjection {
         return CGPoint(x: anchor.x + (target.x - origin.x) * worldPoints, y: anchor.y + (target.y - origin.y) * worldPoints)
     }
 
-    /// 让 `bounds` 整个装进 `rect` 的投影：框的中心落在 `rect` 中心。缩放向下取到 0.1 级（保证装得下）。
-    static func fitting(_ bounds: XinghuoBounds, in rect: CGRect) -> XinghuoMercatorProjection {
+    /// 让 `bounds` 整个装进 `rect` 的投影：框的中心落在 `rect` 中心。缩放向下取到 `zoomStep` 级（保证装得下）。
+    static func fitting(_ bounds: XinghuoBounds, in rect: CGRect, zoomStep: Double = 0.1) -> XinghuoMercatorProjection {
         let topLeft = world(CLLocationCoordinate2D(latitude: bounds.maxLat, longitude: bounds.minLng))
         let bottomRight = world(CLLocationCoordinate2D(latitude: bounds.minLat, longitude: bounds.maxLng))
         let width = max(bottomRight.x - topLeft.x, 1e-9)
         let height = max(bottomRight.y - topLeft.y, 1e-9)
         let fit = log2(min(Double(rect.width) / width, Double(rect.height) / height) / 256)
         let middle = CGPoint(x: (topLeft.x + bottomRight.x) / 2, y: (topLeft.y + bottomRight.y) / 2)
+        let steps = (1 / zoomStep).rounded()
         return XinghuoMercatorProjection(center: coordinate(world: middle), anchor: CGPoint(x: rect.midX, y: rect.midY),
-                                         zoomLevel: (fit * 10).rounded(.down) / 10)
+                                         zoomLevel: (fit * steps).rounded(.down) / steps)
     }
 
     /// 同一个中心和锚点，换成地图实际回报的缩放。
@@ -310,10 +311,18 @@ enum XinghuoRegionLayout {
     /// 高德地图最小的缩放级别。全国一档铺了高德底图：镜头比它还小时底图停在这一级，画在上面的「你」和点选会对不上。
     static let mapMinimumZoom = 3.0
 
-    /// 全国的初始镜头：整个中国在可见区域里居中放满，不以你为中心。
-    /// 窄屏上「刚好放满」略小于高德的最小级别，这时停在最小级别：新疆和黑龙江的边角稍微出画（不到 5%）。
+    /// 全国一档左右离屏幕边只留这么多，不留可见区域的 `horizontalInset`（负责人 2026-12-01 选「贴满屏宽」）：
+    /// 中国东西太宽，竖屏上是屏宽卡住它，左右各 16pt 让它小了一圈。4pt 是新疆西尖、黑龙江东尖不贴死屏幕边的最小空。
+    static let nationEdgeGap: CGFloat = 4
+    /// 全国取景的缩放取到 0.01 级：取到 0.1 级会白白丢掉最多 7% 的宽度。
+    static let nationZoomStep = 0.01
+
+    /// 全国的初始镜头：整个中国居中放满屏宽（左右各留 `nationEdgeGap`），不以你为中心。
+    /// 屏宽小于约 361pt 时「刚好放满」小于高德的最小级别，这时停在最小级别：新疆和黑龙江的边角稍微出画（不到 5%）。
+    /// iOS 16 支持的 iPhone 屏宽都至少 375pt，手机上走不到这一支。
     static func nationCamera(in visible: CGRect) -> XinghuoCamera {
-        let fit = XinghuoMercatorProjection.fitting(nationBounds, in: visible)
+        let screenWide = visible.insetBy(dx: nationEdgeGap - horizontalInset, dy: 0)
+        let fit = XinghuoMercatorProjection.fitting(nationBounds, in: screenWide, zoomStep: nationZoomStep)
         return XinghuoCamera(center: fit.center, zoom: max(fit.zoomLevel, mapMinimumZoom))
     }
 

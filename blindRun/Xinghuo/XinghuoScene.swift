@@ -222,7 +222,8 @@ struct XinghuoScene {
 
 extension XinghuoScene {
     /// 色块和描边不在这里画：它们是地图自己的多边形（`XinghuoRegionMap`），和底图同一帧出来，拖动时不会相对底图滑动。
-    /// 这里只画压在上面的字、「你」的点和图例。全国不写省名：底图自己有地名，再写一遍会叠字。
+    /// 这里只画压在上面的字、「你」的点和图例。色块不透明，底图自己的地名被盖住了，所以两档的名字都由这里写：
+    /// 本市写区名和人数；全国只写省名（小灰字，不写人数：整个中国放满时省太小，负责人 2026-11-30）。
     private func drawRegions(_ regions: [Region], opacity: Double, me: (CGPoint, String?)?, isCity: Bool, in base: GraphicsContext) {
         var context = base
         context.opacity = opacity
@@ -232,7 +233,7 @@ extension XinghuoScene {
         let avoid = me.map { point, name in
             CGRect(x: point.x - 10, y: point.y - 10, width: name == nil ? 20 : 90, height: name == nil ? 20 : 30)
         }
-        if isCity { drawRegionLabels(regions, avoiding: avoid, in: context) }
+        drawRegionLabels(regions, avoiding: avoid, isCity: isCity, in: context)
         if let (point, name) = me {
             drawSelf(at: point, scale: name == nil ? 0.8 : 0.6, in: context)
             if let name {
@@ -240,17 +241,22 @@ extension XinghuoScene {
                              at: CGPoint(x: point.x + 9, y: point.y + 10), anchor: .leading, in: context)
             }
         }
-        drawLegend(tones: tones, in: context)
+        // 图例的色块和地图上的一样：全国是分档色混在米色底上的淡色。
+        let swatches = tones.indices.map { index in
+            Self.color(isCity ? pick(tones[index]) : AppColors.Xinghuo.nationTierRGB(index + 1, metric: tones, isDark: isDark))
+        }
+        drawLegend(swatches: swatches, in: context)
     }
 
-    /// 本市的区名和人数。摆放规则在 `XinghuoLabelLayout.place`（纯计算，单测覆盖）。
+    /// 区名和人数、省名。摆放规则在 `XinghuoLabelLayout.place`（纯计算，单测覆盖）。
     /// 字限在可见区域里：本市刚打开就放大到你所在的区，邻区会伸到标题底下。
-    private func drawRegionLabels(_ regions: [Region], avoiding avoid: CGRect?, in context: GraphicsContext) {
+    /// 全国：只写省名，最小一号字、一律用淡的那一档、不描边（底是平的米色和淡色，不用描）；挤不下的省不写。
+    private func drawRegionLabels(_ regions: [Region], avoiding avoid: CGRect?, isCity: Bool, in context: GraphicsContext) {
         let ink = Self.color(pick(AppColors.Xinghuo.regionLabelTone))
         let faint = Self.color(pick(AppColors.Xinghuo.emptyLabelTone))
         let bound = CGSize(width: 300, height: 100)
         func name(_ region: Region) -> (Color) -> Text {
-            { Text(region.name).font(.caption.weight(region.tier == 0 ? .regular : .semibold)).foregroundColor($0) }
+            { Text(region.name).font(isCity ? .caption.weight(region.tier == 0 ? .regular : .semibold) : .caption2).foregroundColor($0) }
         }
         func count(_ region: Region) -> (Color) -> Text {
             { Text(region.count.formatted(.number)).font(.subheadline.weight(.heavy)).foregroundColor($0) }
@@ -260,15 +266,17 @@ extension XinghuoScene {
                 code: region.code, count: region.count, anchor: region.label,
                 isForced: region.code == selected || region.code == mineDistrict || region.code == mineProvince,
                 nameSize: context.resolve(name(region)(ink)).measure(in: bound),
-                countSize: region.count > 0 ? context.resolve(count(region)(ink)).measure(in: bound) : .zero,
+                countSize: isCity && region.count > 0 ? context.resolve(count(region)(ink)).measure(in: bound) : .zero,
                 bounds: region.path.boundingRect
             )
         }
         let byCode = Dictionary(regions.map { ($0.code, $0) }, uniquingKeysWith: { first, _ in first })
         for placed in XinghuoLabelLayout.place(items, avoiding: avoid, within: mapRect) {
             guard let region = byCode[placed.code] else { continue }
-            if let namePoint = placed.namePoint {
+            if let namePoint = placed.namePoint, isCity {
                 drawHaloText(name(region), color: region.tier == 0 ? faint : ink, at: namePoint, anchor: .center, in: context)
+            } else if let namePoint = placed.namePoint {
+                context.draw(context.resolve(name(region)(faint)), at: namePoint, anchor: .center)
             }
             if let countPoint = placed.countPoint {
                 drawHaloText(count(region), color: ink, at: countPoint, anchor: .center, in: context)
@@ -278,7 +286,7 @@ extension XinghuoScene {
 
     /// 图例：「少 ■■■■ 多 · 颜色越深陪跑员越多」，放在地图块左下角下面。
     /// 垫一块页面底色：地图和色块会铺到图例这一行，不垫读不出。
-    private func drawLegend(tones: [AppColors.Tone], in context: GraphicsContext) {
+    private func drawLegend(swatches: [Color], in context: GraphicsContext) {
         let ink = Self.color(pick(AppColors.Flow.secondaryTextTone))
         let y = mapRect.maxY + 14
         let less = context.resolve(Text("少").font(.caption).foregroundColor(ink))
@@ -286,16 +294,15 @@ extension XinghuoScene {
         let bound = CGSize(width: 300, height: 50)
         let lessWidth = less.measure(in: bound).width
         let moreSize = more.measure(in: bound)
-        let swatches = CGFloat(tones.count) * 16
-        let width = lessWidth + 4 + swatches + 2 + moreSize.width
+        let width = lessWidth + 4 + CGFloat(swatches.count) * 16 + 2 + moreSize.width
         let backdrop = CGRect(x: mapRect.minX - 4, y: y - moreSize.height / 2 - 4, width: width + 16, height: moreSize.height + 8)
         context.fill(Path(roundedRect: backdrop, cornerRadius: backdrop.height / 2),
                      with: .color(Self.color(pick(AppColors.Flow.pageTone)).opacity(0.92)))
         var x = mapRect.minX + 4
         context.draw(less, at: CGPoint(x: x, y: y), anchor: .leading)
         x += lessWidth + 4
-        for tone in tones {
-            context.fill(Path(roundedRect: CGRect(x: x, y: y - 5, width: 14, height: 10), cornerRadius: 2), with: .color(Self.color(pick(tone))))
+        for swatch in swatches {
+            context.fill(Path(roundedRect: CGRect(x: x, y: y - 5, width: 14, height: 10), cornerRadius: 2), with: .color(swatch))
             x += 16
         }
         context.draw(more, at: CGPoint(x: x + 2, y: y), anchor: .leading)

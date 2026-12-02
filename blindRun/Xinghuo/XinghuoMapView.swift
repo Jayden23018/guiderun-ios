@@ -247,9 +247,10 @@ struct XinghuoMapView: View {
                 if let request = camera(scope, visible: visible, at: timeline.date)?.projection(in: visible) {
                     XinghuoRegionMap(
                         projection: request, size: size, boundaries: content.boundaries, fills: content.fills,
-                        outlines: content.outlines, fillsAboveLabels: scope == .city,
+                        outlines: content.outlines,
                         mask: scope == .nation ? viewModel.countryOutline : nil,
                         maskColor: UIColor(xinghuoRGB: isDark ? AppColors.Flow.pageTone.dark : AppColors.Flow.pageTone.light),
+                        landColor: UIColor(xinghuoRGB: isDark ? AppColors.Xinghuo.nationLandTone.dark : AppColors.Xinghuo.nationLandTone.light),
                         onMetersPerPoint: { record($0, zoom: request.zoomLevel, for: scope) }
                     )
                 }
@@ -292,7 +293,8 @@ struct XinghuoMapView: View {
                     layers: layers(at: now),
                     metric: viewModel.metric,
                     cityRegions: regions.city,
-                    nationRegions: regions.nation,
+                    // 全国的地图要等中国的轮廓查到才建：没建时不写省名，不然一堆字浮在空白页上。
+                    nationRegions: regionMapKey(.nation) != nil && XinghuoRegionMap.isAvailable ? regions.nation : [],
                     mineDistrict: viewModel.mineDistrict?.adcode,
                     cityMe: regions.cityMe,
                     mineProvince: viewModel.snapshot?.city.map { XinghuoChoropleth.provinceCode($0.adcode) },

@@ -162,8 +162,9 @@ final class XinghuoCameraTests: XCTestCase {
         XCTAssertEqual(rect.maxY, size.height * 0.61, accuracy: 0.001)
     }
 
-    /// 全国：整个中国在可见区域里居中放满，不以你为中心。可见区域够宽（平板）时四角都在里面。
-    func testNationCameraCentersChinaInTheVisibleArea() {
+    /// 全国：整个中国在可见区域中线上居中，放满屏宽（左右各留 `nationEdgeGap`，不留可见区域的 16pt），不以你为中心。
+    /// 可见区域很宽（平板）时四角都在屏宽范围里，可以超出可见区域左右的 16pt。
+    func testNationCameraCentersChinaAndStaysInsideTheScreenWidth() {
         let visible = CGRect(x: 16, y: 200, width: 700, height: 600)
         let projection = XinghuoRegionLayout.nationCamera(in: visible).projection(in: visible)
         let bounds = XinghuoRegionLayout.nationBounds
@@ -171,8 +172,25 @@ final class XinghuoCameraTests: XCTestCase {
         let southEast = projection.point(for: CLLocationCoordinate2D(latitude: bounds.minLat, longitude: bounds.maxLng))
         XCTAssertEqual((northWest.x + southEast.x) / 2, visible.midX, accuracy: 0.01)
         XCTAssertEqual((northWest.y + southEast.y) / 2, visible.midY, accuracy: 0.01)
-        XCTAssertTrue(visible.insetBy(dx: -0.5, dy: -0.5).contains(northWest))
-        XCTAssertTrue(visible.insetBy(dx: -0.5, dy: -0.5).contains(southEast))
+        let screenWide = visible.insetBy(dx: XinghuoRegionLayout.nationEdgeGap - XinghuoRegionLayout.horizontalInset, dy: 0)
+        XCTAssertTrue(screenWide.insetBy(dx: -0.5, dy: -0.5).contains(northWest))
+        XCTAssertTrue(screenWide.insetBy(dx: -0.5, dy: -0.5).contains(southEast))
+    }
+
+    /// 负责人 2026-12-01 嫌全国「缩得太小」、选了「贴满屏宽」：402pt 宽的 iPhone 上，中国东西两端离屏幕边都不超过 `nationEdgeGap` 加 2pt，
+    /// 又都不出画。旧取景（可见区域左右各留 16pt、缩放取到 0.1 级）中国只有约 353pt 宽，两边各空约 25pt。
+    func testNationCameraFillsThePhoneWidth() {
+        let screen = CGSize(width: 402, height: 874)
+        let visible = XinghuoRegionLayout.mapRect(in: screen, headerBottom: 150, cardTop: 520)
+        let projection = XinghuoRegionLayout.nationCamera(in: visible).projection(in: visible)
+        let bounds = XinghuoRegionLayout.nationBounds
+        let west = projection.point(for: CLLocationCoordinate2D(latitude: 40, longitude: bounds.minLng)).x
+        let east = projection.point(for: CLLocationCoordinate2D(latitude: 40, longitude: bounds.maxLng)).x
+        let gap = XinghuoRegionLayout.nationEdgeGap
+        XCTAssertGreaterThanOrEqual(west, gap - 0.5)
+        XCTAssertLessThanOrEqual(east, screen.width - gap + 0.5)
+        XCTAssertLessThanOrEqual(west, gap + 2, "中国西端离屏幕左边 \(west)pt")
+        XCTAssertGreaterThanOrEqual(east, screen.width - gap - 2, "中国东端离屏幕右边 \(screen.width - east)pt")
     }
 
     // MARK: - 问题 4：拖动和缩放

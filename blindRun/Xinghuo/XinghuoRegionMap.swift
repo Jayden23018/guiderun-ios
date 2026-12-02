@@ -11,6 +11,10 @@ import UIKit
 ///
 /// 全国一档还有一块蒙版：一个大方框挖掉中国的轮廓，填页面底色，盖在底图的字上面。这样只露出中国（负责人：「只显示中国」）。
 ///
+/// 两档的色块都不透明、压在底图的字上面。全国（负责人 2026-12-01）：中国是一层暖米色，省与省之间一条细线，
+/// 有人的省是分档色混在米色上的淡色（`AppColors.Xinghuo.nationTierRGB`）。之前 55% 透明的橙色直接盖在道路和地名上，真机上发灰。
+/// 中国以内全被色块盖住，以外被蒙版盖住，底图本身看不见了；留着它是因为色块、蒙版要由同一个渲染循环画。
+///
 /// 镜头仍由我们驱动（`XinghuoCamera`）：地图自己的手势全关，每次更新对齐中心和缩放。
 struct XinghuoRegionMap: UIViewRepresentable {
     struct Style: Equatable {
@@ -23,23 +27,20 @@ struct XinghuoRegionMap: UIViewRepresentable {
     let projection: XinghuoMercatorProjection
     let size: CGSize
     let boundaries: [XinghuoBoundary]
-    /// 色块的样式，按边界的 `adcode`。没有这一项的边界不画（全国没有人的省：直接露出底图）。
+    /// 色块的样式，按边界的 `adcode`。压在底图的字上面。
     let fills: [String: Style]
-    /// 描边（你所在的、点中的），按 `adcode`。画在色块和底图的字上面。
+    /// 描边（你所在的、点中的），按 `adcode`。画在色块上面。
     let outlines: [String: Style]
-    /// 色块压在底图的字上面（本市：色块是主体）还是下面（全国：半透明，地名还看得见）。
-    let fillsAboveLabels: Bool
     /// 蒙版：轮廓以外盖上 `maskColor`。nil 不盖。
     var mask: XinghuoBoundary?
     var maskColor: UIColor = .clear
+    /// 轮廓以内先垫一层这个颜色（全国没人的省那种暖米色），各省的色块画在它上面。
+    /// 省界是一个个查到的，也可能有查不到的：不垫的话缺的那一块会露出底图的道路和地名。
+    var landColor: UIColor = .clear
     var onMetersPerPoint: ((Double) -> Void)?
 
     /// 蒙版那个大方框（度）。全国一档缩到最小时屏幕四角都还在框里；经度不跨 180°。
     static let maskBox = XinghuoBounds(minLng: 20, maxLng: 179.9, minLat: -75, maxLat: 83)
-
-    /// 全国有人的省盖在底图上的那层颜色有多实：0.55 时四档还分得清，底下的地形和地名也还看得见。
-    // ponytail: 真机前的起始值，看不清地名往下调，四档分不清往上调。
-    static let nationFillAlpha: CGFloat = 0.55
 
     struct Content {
         var boundaries: [XinghuoBoundary]
@@ -48,8 +49,8 @@ struct XinghuoRegionMap: UIViewRepresentable {
     }
 
     /// 地图上画哪些边界、各用什么颜色。`tiers` 按区的编码（本市）或省的编码前两位（全国）。
-    /// 本市：每个区都画，不透明，没人的区灰色，区与区之间一条底色的缝。
-    /// 全国：只有有人的省盖一层半透明的颜色，没人的省直接露出底图（负责人 2026-11-30 选的）。
+    /// 每个区 / 省都画，不透明。本市：没人的区灰色，区与区之间一条底色的缝。
+    /// 全国：没人的省暖米色，有人的省是分档色混在米色上，省与省之间一条比米色深一点的细线。
     /// 你所在的、点中的另描一圈藏青，点中的更粗。
     static func content(boundaries: [XinghuoBoundary], isCity: Bool, tiers: [String: Int], mine: String?, selected: String?,
                         metric: XinghuoMetric, isDark: Bool) -> Content {
@@ -64,9 +65,10 @@ struct XinghuoRegionMap: UIViewRepresentable {
             if isCity {
                 let rgb = tier > 0 ? pick(tones[tier - 1]) : pick(AppColors.Xinghuo.emptyTierTone)
                 content.fills[boundary.adcode] = Style(fill: UIColor(xinghuoRGB: rgb), stroke: seam, lineWidth: 1.4)
-            } else if tier > 0 {
-                content.fills[boundary.adcode] = Style(fill: UIColor(xinghuoRGB: pick(tones[tier - 1]), alpha: nationFillAlpha),
-                                                       stroke: seam.withAlphaComponent(0.9), lineWidth: 0.8)
+            } else {
+                content.fills[boundary.adcode] = Style(
+                    fill: UIColor(xinghuoRGB: AppColors.Xinghuo.nationTierRGB(tier, metric: tones, isDark: isDark)),
+                    stroke: UIColor(xinghuoRGB: pick(AppColors.Xinghuo.nationSeamTone)), lineWidth: 0.7)
             }
             if code == selected || code == mine {
                 content.outlines[boundary.adcode] = Style(fill: .clear, stroke: navy, lineWidth: code == selected ? 3 : 2)
@@ -143,7 +145,7 @@ struct XinghuoRegionMap: UIViewRepresentable {
     }
 
     /// 一个边界拆成地图多边形：外圈各一个，套在外圈里的环是它的洞（飞地）。
-    /// 洞不单独画成一块：全国是半透明色，叠两层颜色会变深。
+    /// 洞不单独画成一块：洞里那一块是别的区 / 省，有自己的色块。
     static func polygons(for boundary: XinghuoBoundary) -> [MAPolygon] {
         let rings = boundary.rings.filter { $0.count >= 6 }.sorted { abs(XinghuoBoundary.area($0)) > abs(XinghuoBoundary.area($1)) }
         var outers: [(ring: [Double], holes: [[Double]])] = []
@@ -195,58 +197,82 @@ struct XinghuoRegionMap: UIViewRepresentable {
         var onMetersPerPoint: ((Double) -> Void)?
         private var styles: [ObjectIdentifier: Style] = [:]
         private var applied: Applied?
-        private var regionPolygons: [MAPolygon] = []
+        private var fillPolygons: [MAPolygon] = []
+        private var outlinePolygons: [MAPolygon] = []
+        private var landPolygons: [MAPolygon] = []
         private var maskPolygon: MAPolygon?
         private var appliedMask: MaskKey?
 
         /// 上一次画上去的色块和描边。镜头每帧都变，这几项不变就不动多边形。
-        /// 只记会画出来的边界：全国没人的省不画，它们的边界一个个到达时不用重建。
+        /// 只记会画出来的边界。
         private struct Applied: Equatable {
             let drawn: [String]
-            let ringCount: Int
+            let ringCounts: [String: Int]
             let fills: [String: Style]
             let outlines: [String: Style]
-            let fillsAboveLabels: Bool
         }
 
         private struct MaskKey: Equatable {
             let ringCount: Int
             let color: UIColor
+            let landColor: UIColor
         }
 
         func sync(_ map: XinghuoRegionMap, on mapView: MAMapView) {
             let drawn = map.boundaries.filter { map.fills[$0.adcode] != nil || map.outlines[$0.adcode] != nil }
-            let next = Applied(drawn: drawn.map(\.adcode), ringCount: drawn.reduce(0) { $0 + $1.rings.count },
-                               fills: map.fills, outlines: map.outlines, fillsAboveLabels: map.fillsAboveLabels)
-            let nextMask = map.mask.map { MaskKey(ringCount: $0.rings.count, color: map.maskColor) }
+            let next = Applied(drawn: drawn.map(\.adcode),
+                               ringCounts: Dictionary(drawn.map { ($0.adcode, $0.rings.count) }, uniquingKeysWith: { first, _ in first }),
+                               fills: map.fills, outlines: map.outlines)
+            let nextMask = map.mask.map { MaskKey(ringCount: $0.rings.count, color: map.maskColor, landColor: map.landColor) }
             guard next != applied || nextMask != appliedMask else { return }
-            // 蒙版变了（只在查到轮廓、换明暗时）连色块一起重建：叠放要保持「色块 < 蒙版 < 描边」，同一层里后加的在上。
+            // 蒙版变了（只在查到轮廓、换明暗时）连色块一起重建：叠放要保持「垫底 < 色块 < 蒙版 < 描边」，同一层里后加的在上。
             let rebuildsMask = nextMask != appliedMask
+            // 只是又到了几个边界（省界每秒到两三个）、已经画上的一样没变：只加新到的，不把全部多边形删了重加。
+            let appended = rebuildsMask ? nil : applied.flatMap { Self.appended(from: $0, to: next) }
             applied = next
             appliedMask = nextMask
-            mapView.removeOverlays(regionPolygons)
-            for polygon in regionPolygons { styles[ObjectIdentifier(polygon)] = nil }
-            regionPolygons = []
+            remove(&outlinePolygons, from: mapView)
+            if appended == nil { remove(&fillPolygons, from: mapView) }
             if rebuildsMask {
+                remove(&landPolygons, from: mapView)
                 if let old = maskPolygon {
                     mapView.remove(old)
                     styles[ObjectIdentifier(old)] = nil
                 }
                 maskPolygon = map.mask.flatMap { XinghuoRegionMap.maskPolygon(outline: $0) }
+                if let outline = map.mask {
+                    landPolygons = add(XinghuoRegionMap.polygons(for: outline), style: Style(fill: map.landColor, stroke: .clear, lineWidth: 0),
+                                       level: .aboveLabels, on: mapView)
+                }
             }
-            for boundary in drawn {
+            for boundary in drawn where appended?.contains(boundary.adcode) ?? true {
                 guard let style = map.fills[boundary.adcode] else { continue }
-                regionPolygons += add(XinghuoRegionMap.polygons(for: boundary), style: style,
-                                      level: map.fillsAboveLabels ? .aboveLabels : .aboveRoads, on: mapView)
+                fillPolygons += add(XinghuoRegionMap.polygons(for: boundary), style: style, level: .aboveLabels, on: mapView)
             }
             // 蒙版盖在底图的字上面（别国的地名也盖掉）。
             if rebuildsMask, let maskPolygon {
                 add([maskPolygon], style: Style(fill: map.maskColor, stroke: .clear, lineWidth: 0), level: .aboveLabels, on: mapView)
             }
+            // 描边每次重加：它要压在刚加的色块上面，而且只有一两个。
             for boundary in drawn {
                 guard let style = map.outlines[boundary.adcode] else { continue }
-                regionPolygons += add(XinghuoRegionMap.polygons(for: boundary), style: style, level: .aboveLabels, on: mapView)
+                outlinePolygons += add(XinghuoRegionMap.polygons(for: boundary), style: style, level: .aboveLabels, on: mapView)
             }
+        }
+
+        /// `next` 只比 `previous` 多了几个边界、原有的色块一样没变时，返回新到的编码；否则 nil（整批重画）。
+        /// 同一个编码的环数变了（补查到更完整的边界）也算变了。
+        private static func appended(from previous: Applied, to next: Applied) -> Set<String>? {
+            let old = Set(previous.drawn)
+            let new = Set(next.drawn).subtracting(old)
+            guard !new.isEmpty, old.isSubset(of: next.drawn), old.allSatisfy({ previous.fills[$0] == next.fills[$0] && previous.ringCounts[$0] == next.ringCounts[$0] }) else { return nil }
+            return new
+        }
+
+        private func remove(_ polygons: inout [MAPolygon], from mapView: MAMapView) {
+            mapView.removeOverlays(polygons)
+            for polygon in polygons { styles[ObjectIdentifier(polygon)] = nil }
+            polygons = []
         }
 
         @discardableResult
@@ -278,5 +304,27 @@ extension UIColor {
     /// `AppColors.Tone` 里的 0xRRGGBB。
     convenience init(xinghuoRGB rgb: UInt32, alpha: CGFloat = 1) {
         self.init(red: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255, blue: CGFloat(rgb & 0xFF) / 255, alpha: alpha)
+    }
+}
+
+// 放在这里不放 `AppColors.swift`：那个文件已经到行数上限。
+extension AppColors.Xinghuo {
+    /// 全国一档中国的底色和省界线（负责人 2026-12-01：照「现状」那张图，暖米色，不要纯灰）。
+    /// 有人的省是分档色按 `nationTintShare` 盖在这层底色上混出来的不透明色。
+    static let nationLandTone = AppColors.Tone(light: 0xEFEDE6, dark: 0x2B2924)
+    static let nationSeamTone = AppColors.Tone(light: 0xD5D2C8, dark: 0x47443C)
+    /// 分档色占多少、底色占多少：0.55 时四档还分得清，整张图是淡的暖色。
+    static let nationTintShare = 0.55
+
+    /// 全国一档某一档的颜色（0 档是底色本身）。
+    static func nationTierRGB(_ tier: Int, metric tones: [AppColors.Tone], isDark: Bool) -> UInt32 {
+        let land = isDark ? nationLandTone.dark : nationLandTone.light
+        guard tier > 0 else { return land }
+        let tint = isDark ? tones[tier - 1].dark : tones[tier - 1].light
+        func mix(_ shift: UInt32) -> UInt32 {
+            let value = Double((tint >> shift) & 0xFF) * nationTintShare + Double((land >> shift) & 0xFF) * (1 - nationTintShare)
+            return UInt32(value.rounded()) << shift
+        }
+        return mix(16) | mix(8) | mix(0)
     }
 }
