@@ -22,10 +22,13 @@ struct BookingStartPlacePicker: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// 这一页的强调色（#971）。
-    private static let accent = AppColors.Flow.navy
-    /// 当前定位圆：资料库里是亮蓝底，这一页换藏青底。
-    private static let currentLocationIcon = BlindStartPlaceIcon(symbol: BlindStartPlaceIcon.currentLocation.symbol, fill: accent)
+    /// 这一页的强调色（#971），用在字、选中环、竖条、加号上：亮色藏青，暗色换浅藏青。
+    /// 暗色藏青 `#203570` 压暗色卡面只有约 1.5:1，「这次从这里」与加号真机审计报对比度不足。
+    private static let accent = AppColors.Flow.navySelectionStroke
+    /// 当前定位圆：资料库里是亮蓝底，这一页换藏青底（白图标压在上面，暗色也用深藏青）。
+    private static let currentLocationIcon = BlindStartPlaceIcon(
+        symbol: BlindStartPlaceIcon.currentLocation.symbol, fill: AppColors.Flow.navy
+    )
     /// 添加圆：加号换藏青。
     private static let addIcon = BlindStartPlaceIcon(
         symbol: BlindStartPlaceIcon.add.symbol,
