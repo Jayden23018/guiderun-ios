@@ -26,7 +26,7 @@ struct VolunteerRunningHero: Equatable {
     let notice: String?
     let noticeSpoken: String?
     let accessibilityLabel: String
-    /// v8 彩色卡念的那一句：同 `accessibilityLabel`，但不带目标进度 ——
+    /// 数字块念的那一句：同 `accessibilityLabel`，但不带目标进度 ——
     /// 计划进度卡（`BlindRunPlanCard`）自己会念，彩色卡再念一遍就是两遍（#972，同盲人端 #968）。
     let cardAccessibilityLabel: String
 
@@ -99,11 +99,11 @@ struct VolunteerRunningHero: Equatable {
     }
 }
 
-/// 陪跑员跑步中那一屏（v8 卡片页，#972；批准稿 `docs/ui/mockups/volunteer-run-finish-v8-20261112/`）。
-/// 照盲人 v8 ⑦（`BlindRunCardsPage`，#968）同一套骨架：浅灰底，标题「陪跑中」→ 青绿彩色卡（里程、用时、每公里配速）
-/// → 一条提示（走散 / 收不到位置 / 电量低 / 定位弱）→ 计划进度 → 耳机语音播报 → 让跑者手机响 → 结果面；
-/// 底部长按 2 秒结束（底部只有它，#962 删了取消）。右上角红色实心「求助」开跑步中求助面板（V5，面板本身不改）。
-/// 不放地图（改 v7 ⑦ 的「地图常驻 + 抽屉」，同盲人 v8 决定）。
+/// 陪跑员跑步中那一屏（整屏版，2026-12-01；定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`，取代 v8 卡片页 #972）。
+/// 与盲人端 ⑦（`BlindRunCardsPage`）同一套骨架：整屏一种底色，标题「陪跑中」→ 一条提示（走散 / 收不到位置 / 电量低 / 定位弱）
+/// → 数字块（里程、用时、每公里配速）→ 计划进度 → 结果面；
+/// 底部三个圆键：让跑者手机响、长按 2 秒结束（中间，#962 删了取消）、耳机语音播报。暂停中换成：让跑者手机响、继续（中间）、长按结束。
+/// 右上角红色实心「求助」开跑步中求助面板（V5，面板本身不改）。不放地图（同盲人 v8 决定）。
 ///
 /// 求助走云端还是本地拨号只读 `VolunteerOrderSOSMode.resolve`（AGENTS §6）：这一页只在 `IN_PROGRESS` 出现，结果恒为云端。
 /// 不画「折返」：契约里没有路线形状。
@@ -126,7 +126,7 @@ struct VolunteerRunningPage<Footer: View>: View {
     let tip: VolunteerRunTip?
     let isTogglingPause: Bool
     let onResume: () -> Void
-    /// 「让跑者手机响」那张卡。`isRinging` = 后端 `ringingUntil` 之前；登录过期时不可点（同求助面板那一行）。
+    /// 「让跑者手机响」那枚圆键。`isRinging` = 后端 `ringingUntil` 之前；登录过期时不可点（同求助面板那一行）。
     var isRinging = false
     var isRingEnabled = true
     var onRing: () -> Void = {}
@@ -134,6 +134,7 @@ struct VolunteerRunningPage<Footer: View>: View {
     var finishSafety: VolunteerFinishSafetyNotice?
     /// 求助结果、响铃结果、流转失败文案。**这一页唯一的可见失败面**。
     @ViewBuilder let footer: () -> Footer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var hero: VolunteerRunningHero {
         .make(
@@ -165,18 +166,19 @@ struct VolunteerRunningPage<Footer: View>: View {
                 isHelpBusy: coordinator.state.isBusy,
                 onHelp: onHelp
             ),
-            bottom: OrderFlowBottomActions(owner: .volunteer, primary: nil, secondary: AnyView(bottomControls), safetyHub: nil),
+            bottom: OrderFlowBottomActions(
+                owner: .volunteer, primary: nil, secondary: AnyView(bottomControls), safetyHub: nil, isPlain: true
+            ),
+            centersContent: true,
             header: header
         ) {
-            // 整张卡一个读屏元素，沿用 v7 统计块的 identifier 与念法（UI 用例拿它判「进了跑步中页」）。
-            BlindRunHeroCard(stats: stats, isFinished: false, spokenLabel: heroSpoken(hero))
-                .accessibilityIdentifier("volunteerRunningStatsCard")
-            // 排在其余提示前面：这时陪跑员最想知道的是「对方确认了没有、我什么时候能结束」。
+            // 提示排在数字上面（定稿 V3）：出现时把数字往下推，不夹在数字和进度条中间。
+            // 确认安全那条排在其余提示前面：这时陪跑员最想知道的是「对方确认了没有、我什么时候能结束」。
             if let finishSafety {
                 FlowNoticeBar(text: finishSafety.text)
                     .accessibilityIdentifier("volunteerFinishSafetyNotice")
             }
-            // 同一时刻只有一条（`VolunteerRunningNotice`），放在彩色卡正下方。
+            // 同一时刻只有一条（`VolunteerRunningNotice`）。
             switch notice {
             case .hero:
                 if let text = hero.notice {
@@ -189,16 +191,11 @@ struct VolunteerRunningPage<Footer: View>: View {
             case .none:
                 EmptyView()
             }
+            // 整块一个读屏元素，沿用 v7 统计块的 identifier 与念法（UI 用例拿它判「进了跑步中页」）。
+            BlindRunHeroCard(stats: stats, isFinished: false, spokenLabel: heroSpoken(hero), isDimmed: isPaused)
+                .accessibilityIdentifier("volunteerRunningStatsCard")
             BlindRunPlanCard(plannedMeters: order.plannedDistanceMeters, stats: stats)
                 .accessibilityIdentifier("volunteerRunPlanCard")
-            VolunteerRunVoiceToggle()
-            VolunteerRunRingCard(
-                runnerName: order.runnerShortName,
-                runnerNameSpoken: order.runnerShortName.unmaskedForSpeech,
-                isRinging: isRinging,
-                isEnabled: VolunteerRunRingCard.isTappable(isRingEnabled: isRingEnabled, isRinging: isRinging),
-                onRing: onRing
-            )
             footer()
         }
         .animation(.easeInOut(duration: 0.25), value: notice)
@@ -207,8 +204,8 @@ struct VolunteerRunningPage<Footer: View>: View {
 
     // MARK: 标题
 
-    /// 「陪跑中」+「和李*一起 · ● 定位正常」（定位说的是跑者位置收不收得到）。暂停时标题换成「已暂停 · 18:32」，
-    /// 下面多一行「暂停期间不计志愿时长」。
+    /// 标题「陪跑中」，收不到跑者位置时下面一行「● 定位信号弱」；读屏仍念「和李明一起跑步中。定位正常」。
+    /// 暂停时换成「已暂停 · 18:32」/「暂停期间不计志愿时长」。
     private var header: some View {
         let companion = BlindRunCardsCopy.companion(name: order.blindName?.nilIfBlank ?? order.runnerShortName)
         let spokenCompanion = "和\(order.runnerShortName.unmaskedForSpeech)一起跑步中"
@@ -229,7 +226,7 @@ struct VolunteerRunningPage<Footer: View>: View {
         .accessibilityIdentifier("volunteerRunningHeader")
     }
 
-    /// 彩色卡的念法沿用 v7 统计块：「陪跑中，地点。已跑 … 时长 … 配速 …」，暂停时前面先说暂停。
+    /// 数字块的念法沿用 v7 统计块：「陪跑中，地点。已跑 … 时长 … 配速 …」，暂停时前面先说暂停。
     /// 不带目标进度：下面的计划进度卡自己念（#972 审查）。
     private func heroSpoken(_ hero: VolunteerRunningHero) -> String {
         isPaused
@@ -239,28 +236,64 @@ struct VolunteerRunningPage<Footer: View>: View {
 
     // MARK: 底部
 
+    /// 一排三个圆键，中间那个大。平时：响铃 · 长按结束 · 播报；暂停中：响铃 · 继续 · 长按结束（一屏只有一个大键）。
+    /// 读屏顺序就是从左到右。暂停中不放播报开关：计时停着，没有东西可播。
     private var bottomControls: some View {
-        VStack(spacing: 8) {
-            // 暂停中本屏唯一的实心按钮（08 §五）；长按结束保持在它下面，退成灰底描边（一屏只有一枚实心）。
-            if isPaused {
-                BlindOrderStageButton(
-                    title: VolunteerRunCopy.resume,
-                    systemImage: "play.fill",
-                    style: .solid,
-                    isEnabled: !isTogglingPause,
-                    accessibilityHint: "恢复计时",
-                    action: onResume
-                )
-                .accessibilityIdentifier("volunteerRunResumeButton")
-                .transition(.opacity)
-            }
-            VolunteerFinishLongPressButton(
-                isPerformingAction: isFinishing,
-                isEnabled: isFinishEnabled,
-                style: isPaused ? .outline : .solid,
-                onFinish: onFinish
+        HStack(alignment: .bottom, spacing: 8) {
+            VolunteerRunRingCard(
+                runnerNameSpoken: order.runnerShortName.unmaskedForSpeech,
+                isRinging: isRinging,
+                isRingEnabled: isRingEnabled,
+                isEnabled: VolunteerRunRingCard.isTappable(isRingEnabled: isRingEnabled, isRinging: isRinging),
+                onRing: onRing
             )
+            if isPaused {
+                resumeKey
+                VolunteerFinishLongPressButton(
+                    isPerformingAction: isFinishing,
+                    isEnabled: isFinishEnabled,
+                    style: .ringCompact,
+                    onFinish: onFinish
+                )
+            } else {
+                VolunteerFinishLongPressButton(
+                    isPerformingAction: isFinishing,
+                    isEnabled: isFinishEnabled,
+                    style: .ring,
+                    onFinish: onFinish
+                )
+                VolunteerRunVoiceToggle()
+            }
         }
+        .padding(.bottom, 4)
         .animation(.easeInOut(duration: 0.25), value: isPaused)
+    }
+
+    /// 暂停中间那枚大键「继续陪跑」。
+    private var resumeKey: some View {
+        Button(action: onResume) {
+            VStack(spacing: 8) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: RunScreenMetrics.mainKeyDiameter, height: RunScreenMetrics.mainKeyDiameter)
+                    .background(Circle().fill(RunScreenPalette.mainKey))
+                    .accessibilityHidden(true)
+                if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
+                    RunKeyCaption(text: VolunteerRunCopy.resume)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isTogglingPause)
+        .opacity(isTogglingPause ? 0.5 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(VolunteerRunCopy.resume)
+        .accessibilityHint("恢复计时")
+        .accessibilityIdentifier("volunteerRunResumeButton")
+        .transition(.opacity)
     }
 }

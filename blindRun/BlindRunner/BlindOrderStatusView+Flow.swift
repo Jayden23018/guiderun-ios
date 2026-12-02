@@ -108,7 +108,7 @@ extension BlindOrderStatusView {
             isLiveSharing: shareViewModel.isLiveSharing,
             plannedDistanceMeters: order.plannedDistanceMeters,
             topBar: mapTrackingTopBar,
-            bottom: mapTrackingBottom(presentation, order: order),
+            bottom: mapTrackingBottom(presentation, order: order, isPlain: true),
             // 只有陪跑中把空白也算作主按钮：「听当前状态」按错了没有后果，「完成」会离开页面。
             onTapBlank: isFinished ? nil : { handleFlowPrimaryAction(presentation, order: order) },
             finishSafetyCard: order.isAwaitingBlindSafetyConfirmation
@@ -116,17 +116,17 @@ extension BlindOrderStatusView {
                 : nil,
             finishedTimeRange: finishTimes.range,
             cards: {
+                // 跑步中不放「让陪跑员的手机响」（负责人 2026-12-01 装机后：「太大太丑，而且也不能让他手机响，删掉这个按钮」）。
+                // 汇合阶段（⑥ 抽屉）那一枚不受影响。
                 if isFinished {
                     BlindRunFinishedCards(order: order, track: trackViewModel.track)
-                } else if BlindRingVolunteerCopy.isAvailable(in: order.status) {
-                    BlindRingVolunteerRow(orderId: order.orderId, status: order.status)
                 }
             },
             footer: { flowSkeletonFooter(order) }
         )
     }
 
-    /// ⑤–⑧ 顶栏：压在地图上（⑦ ⑧ 压在浅灰页底上，同一套白色圆钮）。求助走云端还是本地拨号由 `sosMode` 判（只有 `IN_PROGRESS` 是云端）。
+    /// ⑤–⑧ 顶栏：压在地图上（⑦ ⑧ 压在整屏版的页底上，同一套圆钮）。求助走云端还是本地拨号由 `sosMode` 判（只有 `IN_PROGRESS` 是云端）。
     private var mapTrackingTopBar: BlindOrderTopBar {
         BlindOrderTopBar(
             surface: .onMap,
@@ -142,7 +142,11 @@ extension BlindOrderStatusView {
     }
 
     /// ⑤–⑧ 底栏：只剩主按钮，深色胶囊（同 ①–④）。求助已挪到右上角胶囊（DECISION 第 1 条），这里不再放第二个版位。
-    private func mapTrackingBottom(_ presentation: BlindOrderFlowPresentation, order: OrderDetailResponse) -> OrderFlowBottomActions {
+    private func mapTrackingBottom(
+        _ presentation: BlindOrderFlowPresentation,
+        order: OrderDetailResponse,
+        isPlain: Bool = false
+    ) -> OrderFlowBottomActions {
         OrderFlowBottomActions(
             owner: .blindRunner,
             primary: presentation.primaryAction.map { action in
@@ -155,7 +159,8 @@ extension BlindOrderStatusView {
                 )
             },
             safetyHub: nil,
-            usesNavyPrimary: true
+            usesNavyPrimary: true,
+            isPlain: isPlain
         )
     }
 

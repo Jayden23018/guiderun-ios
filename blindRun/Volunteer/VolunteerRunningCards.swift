@@ -1,68 +1,69 @@
 import SwiftUI
 
-// 陪跑员跑步中卡片页（`VolunteerRunningPage`，#972）彩色卡下面的两张白卡。
-// 样子同盲人 v8 的白卡（`BlindRunCardSurface`），批准稿 `docs/ui/mockups/volunteer-run-finish-v8-20261112/`。
+// 陪跑员跑步中页（`VolunteerRunningPage`）底部的两个圆键：耳机语音播报、让跑者手机响。
+// 2026-12-01 起从数字下面的两张白卡挪到底部，和中间的「长按结束」排成一排
+// （定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`）。动作、文案、读屏念法不变。
 
-/// 跑步中卡片页的一张白卡（#972，批准稿 `docs/ui/mockups/volunteer-run-finish-v8-20261112/`）：
-/// 标题 + 一行说明 + 右边开关，样子同盲人 v8 的白卡（`BlindRunCardSurface`）。
+/// 「耳机语音播报」开关，画成圆键：开着时亮起，下面小字写「播报 · 已开 / 未开」。
+/// 读屏拿到的仍是一个系统开关（`accessibilityRepresentation`）：念「耳机语音播报，每 1 公里播报一次里程和用时，开关按钮，开 / 关」，
+/// 与改前的 `Toggle` 一样。iOS 16 没有 `.isToggle`，只挂 `.isButton` 会让它听起来是个普通按钮。
 struct VolunteerRunVoiceToggle: View {
     @AppStorage(VolunteerRunVoiceBroadcast.defaultsKey) private var isOn = false
 
+    static func caption(isOn: Bool) -> String { isOn ? "播报 · 已开" : "播报 · 未开" }
+
     var body: some View {
-        BlindRunCardSurface(insets: EdgeInsets(top: 10, leading: 18, bottom: 10, trailing: 18)) {
+        Button {
+            isOn.toggle()
+        } label: {
+            RunRoundKeyLabel(
+                systemImage: isOn ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                caption: Self.caption(isOn: isOn),
+                isOn: isOn
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
             Toggle(isOn: $isOn) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(VolunteerRunCopy.voiceToggleTitle)
-                        .flowFont(FlowV2Fonts.callout(bold: true))
-                        .foregroundColor(AppColors.Flow.primaryText)
-                    Text(VolunteerRunCopy.voiceToggleSubtitle)
-                        .flowFont((13, .regular, .footnote))
-                        .foregroundColor(AppColors.Flow.secondaryText)
-                }
-                .fixedSize(horizontal: false, vertical: true)
+                Text(VolunteerRunCopy.voiceToggleTitle)
+                Text(VolunteerRunCopy.voiceToggleSubtitle)
             }
-            .frame(minHeight: AppTouchTarget.blindPrimary)
         }
         .accessibilityIdentifier("volunteerRunVoiceToggle")
     }
 }
 
-/// 跑步中卡片页「让李*的手机响起来」那张卡（#972）。动作与跑步中求助面板那一行相同（`ringRunner`，后端 #445），
-/// 走散时不用先开面板。响铃中、登录过期时不可点（同面板那一行）；结果走页脚的 `nudgeNotice`。
+/// 「让李*的手机响起来」圆键。动作与跑步中求助面板那一行相同（`ringRunner`，后端 #445），
+/// 走散时不用先开面板。响铃中亮起且不可点、登录过期时不可点（同面板那一行）；结果走页面的结果面。
 struct VolunteerRunRingCard: View {
-    /// 屏幕上的称呼与读屏版。
-    let runnerName: String
+    /// 读屏念的称呼（不带掩码星号）。
     let runnerNameSpoken: String
     let isRinging: Bool
+    /// 登录没过期。过期时这枚键变淡。
+    var isRingEnabled = true
     let isEnabled: Bool
     let onRing: () -> Void
 
-    /// 这张卡可不可点：登录没过期、且不在响铃中（后端 `ringingUntil` 之前）。用例 `VolunteerRunFinishedSummaryTests`。
+    /// 圆键下面那行小字（定稿 V1）。地方只有约 100pt 宽，不带名字；读屏仍念带名字的整句。
+    static let keyCaption = "让跑者手机响"
+
+    /// 这枚键可不可点：登录没过期、且不在响铃中（后端 `ringingUntil` 之前）。用例 `VolunteerRunFinishedSummaryTests`。
     static func isTappable(isRingEnabled: Bool, isRinging: Bool) -> Bool {
         isRingEnabled && !isRinging
     }
 
     var body: some View {
         Button(action: onRing) {
-            BlindRunCardSurface(insets: EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18)) {
-                HStack(spacing: 10) {
-                    Text(isRinging ? VolunteerRunCopy.ringingRowTitle : VolunteerRunCopy.ringRowTitle(runnerName))
-                        .flowFont(FlowFonts.rowValue())
-                        .foregroundColor(AppColors.Flow.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(AppColors.Flow.secondaryText)
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: AppTouchTarget.blindPrimary)
-            }
-            .contentShape(Rectangle())
+            RunRoundKeyLabel(
+                systemImage: "bell.fill",
+                caption: isRinging ? VolunteerRunCopy.ringingRowTitle : Self.keyCaption,
+                isOn: isRinging
+            )
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.6)
+        // 响铃中是「亮着但按不动」，不变淡；登录过期才变淡。
+        .opacity(isEnabled || (isRinging && isRingEnabled) ? 1 : 0.6)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(isRinging ? VolunteerRunCopy.ringingRowTitle : VolunteerRunCopy.ringRowTitle(runnerNameSpoken))

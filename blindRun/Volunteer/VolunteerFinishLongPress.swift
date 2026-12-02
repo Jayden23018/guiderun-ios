@@ -46,6 +46,11 @@ enum VolunteerFinishLongPress {
     /// 没按住时按钮上那一行（v2 画布 ⑤：「长按 2 秒，结束陪跑」）。
     static var idleTitle: String { "长按 \(durationText) 秒，\(title)" }
 
+    /// 圆键（整屏版跑步页，2026-12-01）下面那行小字：地方窄，三句各自的短说法。数字仍由 `duration` 生成。
+    static var ringIdleTitle: String { "长按 \(durationText) 秒结束" }
+    static func ringHoldingTitle(elapsed: TimeInterval) -> String { "还剩 \(remainingText(elapsed: elapsed)) 秒" }
+    static let ringSubmittingTitle = "正在结束"
+
     /// 按满之后、后端还没回来那几百毫秒的文字。
     /// 不留着「还剩 0.1 秒」：那句话在请求已经发出之后是**假的**。
     static let submittingTitle = "正在结束本次陪跑"
@@ -121,17 +126,17 @@ enum VolunteerFinishLongPress {
 /// 🔴 **没有轻点路径。** `POST /api/orders/{id}/finish` 之后不可撤销，所以这里不给
 /// 「按一下弹个确认框」那种入口 —— 长按本身就是确认，多一个弹框只会让人习惯性点掉。
 ///
-/// 外观（2026-11-12 起，#972）：订单页底部那枚藏青胶囊（同 `BlindOrderStageButton`，负责人「藏青，开始改」），
-/// 按住时从左往右填成跑步中彩色卡的青绿。暂停中「继续跑步」是实心，这枚退成灰底描边（一屏只有一枚实心），
-/// 按住时填成浅藏青。
-/// 「减弱动态效果」下**不需要分档**：这枚按钮全程没有位移与缩放，填充是**信息**
+/// 外观（2026-12-01 起，整屏版跑步页）：一枚圆键，按住时外圈顺时针走满青色，下面小字写「还剩 0.8 秒」。
+/// 「减弱动态效果」下**不需要分档**：这枚键全程没有位移与缩放，走的那一圈是**信息**
 /// （还差多久）不是装饰，两种设置下一模一样。
 struct VolunteerFinishLongPressButton: View {
-    enum Style { case solid, outline }
+    /// 整屏版跑步页底部的圆键：`ring` 96、`ringCompact` 68。一圈描边顺时针走满就是「按够了」。
+    /// 暂停中「继续」是中间的大键，这枚退成小的那一档。
+    enum Style { case ring, ringCompact }
 
     let isPerformingAction: Bool
     let isEnabled: Bool
-    var style: Style = .solid
+    var style: Style = .ring
     let onFinish: () -> Void
 
     @State private var elapsed: TimeInterval = 0
@@ -143,46 +148,10 @@ struct VolunteerFinishLongPressButton: View {
     /// 走满 2 秒那一刻 SwiftUI 也会送来一次「松手了」。没有这个标志位，
     /// 松手那条分支会把填充立刻归零 —— 用户按到底看到的是进度条弹回去。
     @State private var didFire = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: AppButtonMetrics.cornerRadius, style: .continuous)
-        HStack(spacing: 8) {
-            if isPerformingAction {
-                ProgressView().tint(ink)
-            } else {
-                Image(systemName: "clock")
-                    .font(.system(size: 17, weight: .bold))
-                    .accessibilityHidden(true)
-            }
-            Text(label)
-                .flowFont((16, .bold, .callout), monospacedDigit: true)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundColor(ink)
-        .padding(.vertical, AppButtonMetrics.labelVerticalPadding)
-        .padding(.horizontal, AppButtonMetrics.labelHorizontalPadding)
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: AppButtonMetrics.visibleHeight)
-        .background(alignment: .leading) {
-            // 底色 + 从左往右的填充：填充是「还差多久」唯一的视觉读数。
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    base
-                    progressFill.frame(width: proxy.size.width * fill)
-                }
-            }
-        }
-        .clipShape(shape)
-        .overlay {
-            if style == .outline {
-                shape.strokeBorder(AppColors.ButtonPalette.neutralStroke, lineWidth: AppButtonMetrics.strokeWidth)
-            }
-        }
-        .opacity(isEnabled ? 1 : 0.5)
-        // 胶囊看得见的部分 52pt，上下左右留透明可点区凑足 64pt（同 `capsuleButtonChrome`）。
-        .padding(.horizontal, AppButtonMetrics.horizontalInset)
-        .padding(.vertical, AppButtonMetrics.verticalInset)
+        ringVisual
         // ⛔ 不用 `Button`：`Button` 把长按当成「取消这次点击」吃掉（同 `SafetyLongPressGesture`）。
         .contentShape(Rectangle())
         .onLongPressGesture(
@@ -210,19 +179,52 @@ struct VolunteerFinishLongPressButton: View {
         .accessibilityIdentifier("volunteerFinishEscortButton")
     }
 
-    private var ink: Color { style == .solid ? .white : AppColors.Flow.primaryText }
-
-    private var base: Color { style == .solid ? AppColors.Flow.navy : AppColors.ButtonPalette.neutralFill }
-
-    /// 实心：跑步中彩色卡的青绿（白字压它 6.7:1）；描边：浅藏青，深字照样看得清。
-    private var progressFill: Color {
-        style == .solid ? BlindRunCardsPalette.runningBottom : AppColors.Flow.navy.opacity(0.18)
+    /// 圆键：一圈槽 + 顺时针走的进度圈 + 中间停止方块，下面一行小字。可点区是整列（圆 + 字）。
+    /// 大键（`.ring`）是藏青实心圆白方块，进度圈在它外面一圈；小键（`.ringCompact`，暂停中）同两侧圆键，进度圈压在描边上。
+    private var ringVisual: some View {
+        let isMain = style == .ring
+        let diameter = isMain ? RunScreenMetrics.mainKeyDiameter : RunScreenMetrics.keyDiameter
+        let ringWidth = isMain ? RunScreenMetrics.mainKeyRingWidth : RunScreenMetrics.keyStrokeWidth * 2
+        let accent = RunScreenPalette.accent(isFinished: false)
+        let ink = isMain ? Color.white : RunScreenPalette.keyInk
+        return VStack(spacing: 8) {
+            ZStack {
+                if isMain {
+                    Circle().strokeBorder(RunScreenPalette.keyFill, lineWidth: ringWidth)
+                    Circle()
+                        .fill(RunScreenPalette.mainKey)
+                        .padding(ringWidth + RunScreenMetrics.mainKeyRingGap)
+                } else {
+                    Circle().fill(RunScreenPalette.keyFill)
+                    Circle().strokeBorder(RunScreenPalette.keyInk, lineWidth: RunScreenMetrics.keyStrokeWidth)
+                }
+                Circle()
+                    .inset(by: ringWidth / 2)
+                    .trim(from: 0, to: fill)
+                    .stroke(accent, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                if isPerformingAction {
+                    ProgressView().tint(ink)
+                } else {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: isMain ? 28 : 22, weight: .bold))
+                        .foregroundColor(ink)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: diameter, height: diameter)
+            if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
+                RunKeyCaption(text: ringLabel)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .opacity(isEnabled ? 1 : 0.5)
     }
 
-    private var label: String {
-        if isPerformingAction { return VolunteerFinishLongPress.submittingTitle }
-        guard holdTask != nil else { return VolunteerFinishLongPress.idleTitle }
-        return VolunteerFinishLongPress.holdingTitle(elapsed: elapsed)
+    private var ringLabel: String {
+        if isPerformingAction { return VolunteerFinishLongPress.ringSubmittingTitle }
+        guard holdTask != nil else { return VolunteerFinishLongPress.ringIdleTitle }
+        return VolunteerFinishLongPress.ringHoldingTitle(elapsed: elapsed)
     }
 
     private var fill: Double {

@@ -49,6 +49,9 @@ struct OrderFlowBottomActions: View {
     /// 负责人 2026-11-12：开跑后的按钮「应该统一变成我的那一个深黑色」；同日批准订单流程两端主按钮统一藏青（#971），
     /// 所以默认打开，陪跑员端地图三态（`VolunteerOrderFlowPage+Drawer`）也走它。传 `false` 走 `FlowActionButton(.primary)`（同为藏青，形状是圆角矩形）。
     var usesNavyPrimary = true
+    /// 跑步中 / 跑完了页（整屏版，2026-12-01）：底栏不画自己的底色和上沿分隔线，页底一直铺到屏幕底。
+    /// 那一页的内容在底栏上方滚动、不从栏下面透上来（`RunCardsScaffold` 是上下排，不是叠放），所以不需要实色底挡字。
+    var isPlain = false
 
     var body: some View {
         VStack(spacing: FlowMetrics.actionButtonSpacing) {
@@ -133,15 +136,17 @@ struct OrderFlowBottomActions: View {
         // 这一条压着滚动内容，材质会让正文从按钮底下透上来，成了文字叠文字 ——
         // 而那正好打掉低视力用户唯一的通道，且对比度审计查不出来
         // （它查静态配色，不查两层内容叠在一起）。
-        .background(AppColors.Flow.surface)
+        .background(isPlain ? Color.clear : AppColors.Flow.surface)
         .overlay(alignment: .top) {
             // 底栏与内容之间唯一的边界。**不调透明度** —— 25% 下只有约 1.4:1，
             // 够不到 WCAG 1.4.11 对控件边界要求的 3:1。
-            Rectangle()
-                .fill(AppColors.Flow.separator)
-                .frame(height: 1)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            if !isPlain {
+                Rectangle()
+                    .fill(AppColors.Flow.separator)
+                    .frame(height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
         // 底栏自己的 identifier：无障碍审计据它的上沿放过「滚到栏后面、看不见」的元素
         // （同陪跑员跑步页 `volunteerRunningBottomBar`）。2026-10-06 横屏下 v2 头卡把副文与信息卡

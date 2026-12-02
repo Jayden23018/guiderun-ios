@@ -5,8 +5,9 @@ import SwiftUI
 
 // MARK: - 订单页 v8 ⑦ 陪跑中 / ⑧ 已完成（#968）
 //
-// 定稿 `docs/ui/mockups/blind-run-finish-v8-20261112/`（`c-revised.png`、`DECISION.md`）。
-// 开跑后不再是「地图 + 抽屉」：浅灰底，一张张卡片，两屏的彩色卡在同一个位置、同一个大小。
+// 版式定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`（2026-12-01 整屏版）；内容与数据退路仍按
+// `docs/ui/mockups/blind-run-finish-v8-20261112/DECISION.md`。
+// 开跑后不再是「地图 + 抽屉」：整屏一种底色，数字直接压在页底上，两屏的数字在同一个位置。
 // 出发 / 已到达仍走 `BlindOrderTrackingView`。
 
 extension BlindRunPhase {
@@ -64,26 +65,18 @@ enum BlindRunCardsCopy {
 }
 
 enum BlindRunCardsMetrics {
-    /// 里程数字 92pt（DECISION「版式」：改 v7 第 10 条的 44pt）。
-    static let distanceFont: (CGFloat, Font.Weight, Font.TextStyle) = (92, .bold, .largeTitle)
-    static let distanceUnitFont: (CGFloat, Font.Weight, Font.TextStyle) = (24, .semibold, .title2)
-    /// 系统字体 92pt 一行比字号高出的上下留白，各收回这么多（定稿图行高 = 字号）。
+    /// 里程、用时、配速的字号在 `RunScreenMetrics`（2026-12-01 整屏版）。
+    /// 系统字体大字号一行比字号高出的上下留白，各收回这么多（96pt 里程，约字号的 8%）。
     static let distanceLineTrim: CGFloat = 8
-    static let metricFont: (CGFloat, Font.Weight, Font.TextStyle) = (28, .bold, .title2)
-    static let metricLabelFont: (CGFloat, Font.Weight, Font.TextStyle) = (15, .regular, .subheadline)
-    static let titleFont: (CGFloat, Font.Weight, Font.TextStyle) = (30, .bold, .title)
     static let waitingTitleFont: (CGFloat, Font.Weight, Font.TextStyle) = (44, .bold, .largeTitle)
     static let waitingBodyFont: (CGFloat, Font.Weight, Font.TextStyle) = (17, .regular, .body)
-    /// 以下照 `c-revised.html`：`.cpage` 左右 16、`.ccard` 圆角 20、彩色卡内边距 22 / 22 / 20、
-    /// 陪跑中卡间距 14、已完成卡间距 10、路线小图高 84。
+    /// 页面左右 16、白卡圆角 20（跑步详情仍用）、陪跑中行间距 14、已完成行间距 10、路线小图高 84。
     static let pagePadding: CGFloat = 16
     static let cardCornerRadius: CGFloat = 20
-    static let heroInsets = EdgeInsets(top: 22, leading: 22, bottom: 20, trailing: 22)
     static let runningGap: CGFloat = 14
     static let finishedGap: CGFloat = 10
     static let routeHeight: CGFloat = 84
     static let routeCornerRadius: CGFloat = 16
-    static let planBarHeight: CGFloat = 12
 }
 
 /// 陪跑中与已完成共用的同一个页面：顶栏 → 标题 → 彩色卡 → 调用方给的卡片 → 结果面 → 底栏。
@@ -115,7 +108,10 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
 
     var body: some View {
         // 骨架与陪跑员端跑步中 / 跑完了共用（`RunCardsScaffold`，#972）。
-        RunCardsScaffold(gap: gap, topBar: topBar, bottom: bottom, onTapBlank: onTapBlank, header: header) {
+        RunCardsScaffold(
+            gap: gap, isFinished: isFinished, topBar: topBar, bottom: bottom,
+            centersContent: !isFinished, onTapBlank: onTapBlank, header: header
+        ) {
             if let finishSafetyCard { finishSafetyCard }
             BlindRunHeroCard(stats: stats, isFinished: isFinished)
                 .accessibilityIdentifier("blindRunCardsHero")
@@ -161,20 +157,13 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
 
     /// 只显示状态、不可点：跑步中开 / 关分享还没有拍过板（见 `blindActiveRunSafetyHubSheet` 的 `offersLiveShare`）。
     private var shareStatusCard: some View {
-        BlindRunCardSurface(insets: EdgeInsets(top: 18, leading: 18, bottom: 18, trailing: 18)) {
-            HStack {
-                Text(BlindTrackingDrawerCopy.shareRowTitle)
-                    .flowFont(FlowFonts.rowValue())
-                    .foregroundColor(AppColors.Flow.primaryText)
-                Spacer(minLength: 8)
-                Text(isLiveSharing ? BlindTrackingDrawerCopy.shareOn : BlindTrackingDrawerCopy.shareOff)
-                    .flowFont(FlowFonts.rowValueEmphasized())
-                    .foregroundColor(AppColors.Flow.primaryText)
-            }
-            .frame(minHeight: 32) // guard:allow small-touch-target 纯展示行，不可点
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("blindOrderTrackingShareStatus")
+        Text("\(BlindTrackingDrawerCopy.shareRowTitle)：\(isLiveSharing ? BlindTrackingDrawerCopy.shareOn : BlindTrackingDrawerCopy.shareOff)")
+            .flowFont(FlowV2Fonts.callout())
+            .foregroundColor(RunScreenPalette.label)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .accessibilityIdentifier("blindOrderTrackingShareStatus")
     }
 }
 
