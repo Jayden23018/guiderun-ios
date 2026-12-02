@@ -9651,7 +9651,9 @@ public enum Components {
         ///
         /// - Remark: Generated from `#/components/schemas/NearbyVolunteersResponse`.
         public struct NearbyVolunteersResponse: Codable, Hashable, Sendable {
-            /// 出发点 `radiusKm` 公里内（直线距离）有没有能接这位盲人单子的陪跑员。
+            /// 出发点 `radiusKm` 公里内有没有能接这位盲人单子的陪跑员。
+            /// 距离按约 6 公里的格子判断：出发点和陪跑员的位置都先对齐到所在格子的中心，再看两个中心相距是否在 `radiusKm` 内，
+            /// 所以离 `radiusKm` 边界几公里内的，可能偏「有」也可能偏「无」；在同一个格子里换出发点，结果不变。
             /// 「有」= 最近一段时间在这附近上报过位置、并且过得了接单资格的全部检查，不要求此刻在线：
             /// 预约单一直派到开跑前，这期间他上线就会收到邀请。所以 true 不保证一定有人接，只保证派单有人可问
             ///
@@ -9668,7 +9670,7 @@ public enum Components {
             /// Creates a new `NearbyVolunteersResponse`.
             ///
             /// - Parameters:
-            ///   - hasNearbyVolunteers: 出发点 `radiusKm` 公里内（直线距离）有没有能接这位盲人单子的陪跑员。
+            ///   - hasNearbyVolunteers: 出发点 `radiusKm` 公里内有没有能接这位盲人单子的陪跑员。
             ///   - hint: 没有人时给一句可以直接显示和播报的话；有人时为 null
             ///   - radiusKm: 查的半径（公里），与派单最远一轮相同。界面要自己拼文案时用它，不要写死
             public init(
@@ -18454,12 +18456,12 @@ public enum Components {
             }
         }
         /// 附近一层。请求坐标先对齐到约 1 公里格子的中心再算，同一个格子里的两个请求得到同样的结果。
-        /// 人也按所在格子的中心计入半径，不按真实坐标。
+        /// 陪跑员和跑者都按所在约 3 公里大格的中心计入半径，不按真实坐标。
         ///
         /// - Remark: Generated from `#/components/schemas/XinghuoNearby`.
         public struct XinghuoNearby: Codable, Hashable, Sendable {
             /// 画柔光用的格子，只给中心和深浅，不给格子里的准确人数。
-            /// 陪跑员是约 1 公里的格子；跑者只给约 3 公里的大格，与 `runners` 的口径一致。
+            /// 陪跑员和跑者都只给约 3 公里的大格，与 `volunteers`、`runners` 的口径一致。
             ///
             /// - Remark: Generated from `#/components/schemas/XinghuoNearby/areas`.
             public var areas: [Components.Schemas.XinghuoArea]
@@ -18472,7 +18474,8 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/XinghuoNearby/runners`.
             public var runners: Swift.Int32
-            /// 半径内的陪跑员人数
+            /// 半径内的陪跑员人数。只算所在约 3 公里大格里至少有几位（服务端门槛，默认 3）陪跑员的那些大格：
+            /// 周围只有零星一两位陪跑员时这里是 0，他们仍计入 `city` 和 `nation`
             ///
             /// - Remark: Generated from `#/components/schemas/XinghuoNearby/volunteers`.
             public var volunteers: Swift.Int32
@@ -18482,7 +18485,7 @@ public enum Components {
             ///   - areas: 画柔光用的格子，只给中心和深浅，不给格子里的准确人数。
             ///   - radiusKm: 实际用的半径（公里）。先算 3 公里，陪跑员不到 3 位时改算 10 公里，两档都以这里为准，不要写死
             ///   - runners: 半径内的跑者人数。只算所在约 3 公里大格里至少有几位（服务端门槛）实名认证跑者的那些大格：
-            ///   - volunteers: 半径内的陪跑员人数
+            ///   - volunteers: 半径内的陪跑员人数。只算所在约 3 公里大格里至少有几位（服务端门槛，默认 3）陪跑员的那些大格：
             public init(
                 areas: [Components.Schemas.XinghuoArea],
                 radiusKm: Swift.Int32,
@@ -18505,6 +18508,7 @@ public enum Components {
         ///
         /// 口径：
         /// - 附近的陪跑员：审核通过、最近 30 天上报过位置、在半径内的。不要求此刻在线。
+        ///   所在约 3 公里大格里陪跑员太少（默认不到 3 位）时不计入附近，仍计入本市和全国。
         /// - 附近的跑者：最近 30 天下过单的，用最近一单的起跑点代表他所在的片区；所在约 3 公里大格里实名跑者太少时不计入附近。
         ///   没下过单的跑者只计入全国总数。
         /// - 本市和全国：陪跑员是审核通过的总数，跑者是注册总数。城市归属：陪跑员按最后位置，跑者按最近一单的起跑点。
