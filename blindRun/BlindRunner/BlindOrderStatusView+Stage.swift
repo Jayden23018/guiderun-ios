@@ -164,12 +164,19 @@ extension BlindOrderStatusView {
         viewModel.order.flatMap { BlindOrderStage.resolve($0.status) } == .introCall ? .introCall : .standard
     }
 
-    /// 顶栏「···」末尾那两项。没有对方时为空；已不再匹配后只剩「举报」。
+    /// 「举报」按这一单上能举报的人走（backend#1088）：较早离开的陪跑员也举报得到，已取消的单也有。
+    /// 跑步中、跑完那一幕不给（同 `counterpartSafetyTarget`）；通话那两屏照旧用通话数据里的对方 id（通话页不在这次范围）。
+    var usesReportableCounterparts: Bool {
+        guard let order = viewModel.order, order.status != .inProgress, order.status != .completed else { return false }
+        return BlindOrderStage.resolve(order.status) != .introCall
+    }
+
+    /// 顶栏「···」末尾那两项。「举报」：新入口按 `reportable.showsEntry`（空列表、不是当事人时隐藏）；
+    /// 「不再匹配此人」仍只对现在这一位（`counterpartSafetyTarget`），已不再匹配后不出现。
     var counterpartMenuItems: [BlindOrderMenuItem] {
-        guard counterpartSafetyTarget != nil else { return [] }
-        return counterpartSafety.didBlock
-            ? [counterpartMenuItem(.reportCounterpart)]
-            : [counterpartMenuItem(.reportCounterpart), counterpartMenuItem(.blockCounterpart)]
+        let showsReport = usesReportableCounterparts ? reportable.showsEntry : counterpartSafetyTarget != nil
+        let showsBlock = counterpartSafetyTarget != nil && !counterpartSafety.didBlock
+        return (showsReport ? [counterpartMenuItem(.reportCounterpart)] : []) + (showsBlock ? [counterpartMenuItem(.blockCounterpart)] : [])
     }
 
     private func counterpartMenuItem(_ kind: BlindOrderMenuItem.Kind) -> BlindOrderMenuItem {
@@ -179,7 +186,11 @@ extension BlindOrderStatusView {
             }
         }
         return BlindOrderMenuItem(kind: .reportCounterpart, title: UserSafetyCopy.reportTitle) {
-            counterpartSafety.showsReport = true
+            if usesReportableCounterparts {
+                Task { await reportable.open(orderId: orderId, appState: appState, speech: speechService) }
+            } else {
+                counterpartSafety.showsReport = true
+            }
         }
     }
 

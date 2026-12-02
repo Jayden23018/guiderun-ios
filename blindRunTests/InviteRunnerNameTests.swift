@@ -47,10 +47,10 @@ final class InviteRunnerNameTests: XCTestCase {
     func testInviteCardRunnerRowKeepsTheMaskOnScreenAndDropsItForSpeech() throws {
         var order = OrderDetailResponse.previewDispatch()
         order.blindName = "李*"
-        let row = try XCTUnwrap(VolunteerInviteRunnerRow(order: order, summary: "全盲，牵引绳", together: "一起跑过 3 次"))
+        let row = try XCTUnwrap(VolunteerInviteRunnerRow(order: order, summary: "全盲，陪跑绳", together: "一起跑过 3 次"))
         XCTAssertEqual(row.title, "跑者李*")
         XCTAssertEqual(row.avatarName, "李")
-        XCTAssertEqual(row.spokenLabel, "跑者李，全盲，牵引绳，一起跑过 3 次")
+        XCTAssertEqual(row.spokenLabel, "跑者李，全盲，陪跑绳，一起跑过 3 次")
     }
 
     /// 没有称呼：屏幕「跑者」、头像占位「跑」；三样都没有时整行不渲染。

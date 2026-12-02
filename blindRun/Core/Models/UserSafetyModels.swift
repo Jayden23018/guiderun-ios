@@ -67,6 +67,51 @@ nonisolated struct BlockedUserResponse: Decodable, Sendable, Equatable, Identifi
     var spokenName: String { maskedName?.nilIfBlank?.unmaskedForSpeech ?? UserSafetyCopy.unknownPerson }
 }
 
+// MARK: - 这一单上能举报的人（`GET /api/orders/{id}/reportable-counterparts`，backend#1088）
+
+/// 对方和我在这一单上的关系。**开放枚举**：后端加值时降级为 `.unknown`，不让整张列表解不出来。
+nonisolated enum ReportableCounterpartRelation: Decodable, Sendable, Equatable {
+    case orderVolunteer
+    case leftAfterAccepting
+    case introCalled
+    case orderBlind
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        switch (try? decoder.singleValueContainer().decode(String.self)) ?? "" {
+        case "ORDER_VOLUNTEER": self = .orderVolunteer
+        case "LEFT_AFTER_ACCEPTING": self = .leftAfterAccepting
+        case "INTRO_CALLED": self = .introCalled
+        case "ORDER_BLIND": self = .orderBlind
+        default: self = .unknown
+        }
+    }
+
+    /// 选人时跟在名字后面的那半句。
+    var displayText: String {
+        switch self {
+        case .orderVolunteer: return "这一单的陪跑员"
+        case .leftAfterAccepting: return "接单后离开"
+        case .introCalled: return "通过电话、没接成"
+        case .orderBlind: return "这一单的跑者"
+        case .unknown: return "这一单上和你有过交集的人"
+        }
+    }
+}
+
+/// 一位能举报的人。`userId` 直接填进举报的 `targetUserId`，契约保证列出来的人一定能被受理。
+nonisolated struct ReportableCounterpart: Decodable, Sendable, Equatable, Identifiable {
+    let userId: Int64
+    /// 掩码姓名（`张*`）；没填名字时后端给「跑者」或「陪跑员」。
+    let nameMasked: String
+    let relation: ReportableCounterpartRelation
+
+    var id: Int64 { userId }
+
+    /// 屏幕上那一行：「张*，接单后离开」。
+    var displayText: String { "\(nameMasked)，\(relation.displayText)" }
+}
+
 // MARK: - 举报与拉黑的目标
 
 /// 一个举报或拉黑入口指向谁。只能由 `CounterpartSafetyGate` 造出来，视图里不判条件。

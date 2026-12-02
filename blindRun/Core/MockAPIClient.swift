@@ -46,6 +46,9 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     /// 新版客户端两种状态下都必须走得通（陪跑员一律 `PUT /plan`、盲人一律带 `planVersion`），
     /// 所以用例要能把它拨到 `true` 验一遍：关着时老路也通，会把「新客户端漏发 planVersion」藏起来。
     var introCallPlanRequired = false
+    /// 演「后端按新坐标算不出地址」：改了集合点的 `PUT /plan` 一律 503 `INTRO_CALL_PLAN_LOCATION_UNVERIFIED`（backend#1092）。
+    /// 截图用环境变量 `AIDRUN_MOCK_INTRO_CALL_PLAN_LOCATION_UNVERIFIED=1` 打开。
+    var introCallPlanLocationUnverified = ProcessInfo.processInfo.environment["AIDRUN_MOCK_INTRO_CALL_PLAN_LOCATION_UNVERIFIED"] == "1"
     var emergencyEventSequence: Int64 = 9000
     /// 当前未终态的紧急事件，`GET /api/emergency/active` 的回放源。撤销后置 nil。
     var activeEmergencyEvent: EmergencyEventResponse?
@@ -154,6 +157,8 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
     /// 陪跑员离开过的单，`/api/orders/departures` 与 `/{id}/departure` 的回放源（后端 #1045）。新的在前。
     /// 只有 Mock 里陪跑员自己取消会写进来；系统转走在 Mock 里没有对应流程。
     var volunteerDepartures: [VolunteerDepartureResponse] = []
+    /// 指定某一单 `reportable-counterparts` 的回答（用例用）。没有键时按订单与离开记录推，见 `+ReportableCounterparts.swift`。
+    var reportableCounterpartsByOrder: [Int64: [ReportableCounterpart]] = [:]
     var nextStatusLogId: Int64 = 5000
 
     /// 已生成的行程分享链接，按订单号存 —— `POST /api/orders/{id}/share` 的幂等性载体。

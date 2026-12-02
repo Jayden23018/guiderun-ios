@@ -10,7 +10,7 @@ struct VolunteerInviteRunnerRow: Equatable {
     let title: String
     /// 头像圆里取姓用的名字（去星号）。`nil` = 显示占位「跑」。
     let avatarName: String?
-    /// 整行合成一个焦点念的字：「跑者李，全盲，牵引绳，一起跑过 3 次」。
+    /// 整行合成一个焦点念的字：「跑者李，全盲，陪跑绳，一起跑过 3 次」。
     let spokenLabel: String
 
     /// 称呼、跑者情况、一起跑过几次三样都没有 ⇒ `nil`，整行不渲染。

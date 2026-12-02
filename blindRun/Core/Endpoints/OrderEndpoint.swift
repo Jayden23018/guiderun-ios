@@ -75,6 +75,8 @@ enum OrderEndpoint {
     case departure(orderId: Int64)
     /// 陪跑员离开过的订单列表（后端 #1045），分页。
     case departures
+    /// 这一单上我能举报的人（后端 #915，iOS 交接 backend#1088）。两端都能调。
+    case reportableCounterparts(orderId: Int64)
 
     // 行程实时分享
     case startLiveShare(orderId: Int64)
@@ -151,6 +153,8 @@ enum OrderEndpoint {
             return EndpointRequest(.get, "/api/orders/\(orderId)/departure")
         case .departures:
             return EndpointRequest(.get, "/api/orders/departures")
+        case .reportableCounterparts(let orderId):
+            return EndpointRequest(.get, "/api/orders/\(orderId)/reportable-counterparts")
         case .startLiveShare(let orderId):
             return EndpointRequest(.post, "/api/orders/\(orderId)/share")
         case .stopLiveShare(let orderId):

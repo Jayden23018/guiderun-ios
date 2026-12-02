@@ -122,7 +122,7 @@ extension AccessibilityAuditTests {
         for _ in 0..<6 { app.swipeDown() }
     }
 
-    /// 「陪跑方式」：种子档案是牵引绳，打开就预选好；改成「搀扶」再走完两题，卡片念「已保存：搀扶，…」。
+    /// 「陪跑方式」：种子档案是陪跑绳，打开就预选好；改成「搀扶」再走完两题，卡片念「已保存：搀扶，…」。
     @available(iOS 17.0, *)
     @MainActor
     private func checkEscortFlow(_ app: XCUIApplication, variant: String) throws {
@@ -131,7 +131,7 @@ extension AccessibilityAuditTests {
         card.tap()
         let rope = app.buttons["blindProfileOption_tether_0"].firstMatch
         XCTAssertTrue(rope.waitForExistence(timeout: 8), "\(variant)：没弹出「引导方式」")
-        XCTAssertTrue(rope.isSelected, "\(variant)：现有答案（牵引绳）没预选")
+        XCTAssertTrue(rope.isSelected, "\(variant)：现有答案（陪跑绳）没预选")
         for offset in 0..<4 {
             let option = app.buttons["blindProfileOption_tether_\(offset)"].firstMatch
             XCTAssertTrue(scrollUntilVisible(option, in: app), "\(variant)：没有第 \(offset) 项")

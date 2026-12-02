@@ -196,7 +196,9 @@ extension MockAPIClient {
             code: "INTRO_CALL_PLAN_TOO_MANY_SUBMISSIONS", message: "这一轮提交次数已到上限"))
         let normalized: IntroCallPlanView
         do {
-            normalized = try Self.normalizedIntroCallPlan(submitted, original: orders[index])
+            normalized = try Self.normalizedIntroCallPlan(
+                submitted, original: orders[index], locationUnverified: introCallPlanLocationUnverified
+            )
         } catch {
             guard used < Self.mockIntroCallPlanMaxSubmissions else { throw tooMany }
             introCallPlanSubmissionCounts[orderId] = used + 1
@@ -264,9 +266,34 @@ extension MockAPIClient {
     }
     #endif
 
+    /// 后端按新坐标逆地理算出的集合点地址（backend#1092）。故意与陪跑员选的 POI 名称不同：
+    /// 客户端要展示和朗读返回体里的这一句，回显本地填的文字在 Mock 里一眼就能看出来。
+    static let mockResolvedStartAddress = "北京市朝阳区朝阳公园南路1号"
+
+    /// 安排单里的新集合点算不算「改了地点」。超距 422；坐标与订单此刻的集合点相同 = 没改，地址文字不看（backend#1092）；
+    /// 改了而地址算不出 → 503（`locationUnverified` 演这一种）。改了时地址用 `mockResolvedStartAddress`，陪跑员填的不作数。
+    private static func movedIntroCallPlace(
+        latitude lat: Double,
+        longitude lng: Double,
+        original: OrderDetailResponse,
+        locationUnverified: Bool
+    ) throws -> Bool {
+        if let originalLat = original.startLatitude, let originalLng = original.startLongitude,
+           CLLocation(latitude: lat, longitude: lng).distance(from: CLLocation(latitude: originalLat, longitude: originalLng))
+            > mockIntroCallPlanMaxRelocationMeters {
+            throw APIError.serverError(ErrorResponse(code: "INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL", message: "新集合点离原约太远"))
+        }
+        guard lat != original.startLatitude || lng != original.startLongitude else { return false }
+        guard !locationUnverified else {
+            throw APIError.serverError(ErrorResponse(code: "INTRO_CALL_PLAN_LOCATION_UNVERIFIED", message: "暂时核实不了新地点，可以先不改地点提交"))
+        }
+        return true
+    }
+
     private static func normalizedIntroCallPlan(
         _ submitted: IntroCallPlanView,
-        original: OrderDetailResponse
+        original: OrderDetailResponse,
+        locationUnverified: Bool
     ) throws -> IntroCallPlanView {
         func reject(_ code: String, _ message: String) -> APIError {
             APIError.serverError(ErrorResponse(code: code, message: message))
@@ -278,22 +305,11 @@ extension MockAPIClient {
             throw reject("BAD_REQUEST", "地址与坐标需要一起传")
         }
         var result = IntroCallPlanView(version: nil)
-        if let address, let lat = submitted.startLatitude, let lng = submitted.startLongitude {
-            let meters: CLLocationDistance? = original.startLatitude.flatMap { originalLat in
-                original.startLongitude.map { originalLng in
-                    CLLocation(latitude: lat, longitude: lng)
-                        .distance(from: CLLocation(latitude: originalLat, longitude: originalLng))
-                }
-            }
-            if let meters, meters > mockIntroCallPlanMaxRelocationMeters {
-                throw reject("INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL", "新集合点离原约太远")
-            }
-            let samePlace = address == original.startAddress?.nilIfBlank && (meters ?? 0) < 1
-            if !samePlace {
-                result.startAddress = address
-                result.startLatitude = lat
-                result.startLongitude = lng
-            }
+        if address != nil, let lat = submitted.startLatitude, let lng = submitted.startLongitude,
+           try movedIntroCallPlace(latitude: lat, longitude: lng, original: original, locationUnverified: locationUnverified) {
+            result.startAddress = mockResolvedStartAddress
+            result.startLatitude = lat
+            result.startLongitude = lng
         }
         // 时间：只传开始时按原时长平移结束；与原约相同的值归一成 null。
         let originalStart = original.plannedStart?.nilIfBlank?.backendTimestamp

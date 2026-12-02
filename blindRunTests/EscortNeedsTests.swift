@@ -21,14 +21,14 @@ final class EscortNeedsTests: XCTestCase {
 
         XCTAssertEqual(needs.map(\.kind), [.guideDog, .vision, .tether])
         XCTAssertEqual(needs.first { $0.kind == .vision }?.value, "全盲")
-        XCTAssertEqual(needs.first { $0.kind == .tether }?.value, "牵引绳")
+        XCTAssertEqual(needs.first { $0.kind == .tether }?.value, "陪跑绳")
         XCTAssertTrue(needs.contains { $0.value.contains("本次携带") })
     }
 
     /// 引导方式是这块唯一会改变志愿者身体动作的一行，三个取值都要能落到中文。
     func testEveryTetherPreferenceResolvesToACopyAVolunteerCanActOn() {
         let expected: [String: String] = [
-            "TETHER_ROPE": "牵引绳",
+            "TETHER_ROPE": "陪跑绳",
             "ARM_HOLD": "搀扶",
             "VERBAL_ONLY": "仅语言引导"
         ]

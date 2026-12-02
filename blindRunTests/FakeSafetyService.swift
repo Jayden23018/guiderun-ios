@@ -37,6 +37,7 @@ final class FakeSafetyService: SafetyServing, @unchecked Sendable {
     var submitSupportTicketResult: Result<Void, Error> = .success(())
     var myTicketsResult: Result<[SupportTicketSummary], Error> = .failure(NotStubbed(method: "myTickets"))
     var reportResult: Result<UserReportTicket, Error> = .failure(NotStubbed(method: "report"))
+    var reportableCounterpartsResult: Result<[ReportableCounterpart], Error> = .failure(NotStubbed(method: "reportableCounterparts"))
     var blockUserResult: Result<Void, Error> = .failure(NotStubbed(method: "blockUser"))
     var unblockUserResult: Result<Void, Error> = .failure(NotStubbed(method: "unblockUser"))
     var blockedUsersResult: Result<[BlockedUserResponse], Error> = .failure(NotStubbed(method: "blockedUsers"))
@@ -46,6 +47,8 @@ final class FakeSafetyService: SafetyServing, @unchecked Sendable {
 
     /// 每次 `triggerEmergency` 之前多睡这么久。制造「请求在飞、第二次点击进来了」的窗口用。
     var triggerDelayNanoseconds: UInt64 = 0
+    /// 每次 `reportableCounterparts` 之前多睡这么久。制造取数竞态用。
+    var reportableCounterpartsDelayNanoseconds: UInt64 = 0
 
     /// 最后一次收到的参数。断言「传下去的是哪个值」用，不参与任何判定。
     private(set) var lastTriggerRequest: EmergencyTriggerRequest?
@@ -152,6 +155,18 @@ final class FakeSafetyService: SafetyServing, @unchecked Sendable {
         record()
         lastReport = request
         return try reportResult.get()
+    }
+
+    func reportableCounterparts(orderId: Int64) async throws -> [ReportableCounterpart] {
+        record()
+        lastOrderId = orderId
+        orderIds.append(orderId)
+        // 取发出那一刻的罐装值，再等：演「旧请求还在路上，新请求已经回来」。等待可被取消（同真实请求）。
+        let result = reportableCounterpartsResult
+        if reportableCounterpartsDelayNanoseconds > 0 {
+            try await Task.sleep(nanoseconds: reportableCounterpartsDelayNanoseconds)
+        }
+        return try result.get()
     }
 
     func blockUser(userId: Int64) async throws {

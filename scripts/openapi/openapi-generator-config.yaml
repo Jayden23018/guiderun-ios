@@ -95,6 +95,7 @@ filter:
     - /api/orders/{id}/share
     - /api/orders/{id}/start-service
     - /api/orders/{id}/departure
+    - /api/orders/{id}/reportable-counterparts
     - /api/orders/{id}/status-logs
     - /api/orders/{id}/track
     - /api/support/tickets

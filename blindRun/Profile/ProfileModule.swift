@@ -321,7 +321,7 @@ final class BlindRunnerProfileViewModel: ObservableObject {
         "已保存：\(label)"
     }
 
-    /// 进选择页 / 编辑页时清掉上一页留下的提示，免得「已保存：牵引绳」出现在配速页上。
+    /// 进选择页 / 编辑页时清掉上一页留下的提示，免得「已保存：陪跑绳」出现在配速页上。
     func clearTransientNotices() {
         savedNotice = nil
         errorMessage = nil
@@ -342,7 +342,7 @@ final class BlindRunnerProfileViewModel: ObservableObject {
         do {
             let profile = try await appState.profile.updateBlindProfile(makeProfileUpdateRequest())
             appState.updateBlindProfile(profile)
-            // 基线跟着服务器走：不更新的话，「先选牵引绳保存、再改回还没决定保存」第二次会不带键。
+            // 基线跟着服务器走：不更新的话，「先选陪跑绳保存、再改回还没决定保存」第二次会不带键。
             tetherPreferenceBaseline = profile.tetherPreference.flatMap(TetherPreference.init(rawValue:))
             isGuideDogBaselineUnreadable = profile.guideDogStatus == nil
             isPaceBaselineUnreadable = profile.defaultPace == .unknown

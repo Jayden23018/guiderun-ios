@@ -4680,8 +4680,11 @@ public struct Client: APIProtocol {
     ///   保证盲人在窗口最后一刻确认时仍满足最小提前量) / `APPOINTMENT_TOO_FAR` / `APPOINTMENT_OUTSIDE_DUTY_HOURS` / `APPOINTMENT_TOO_LONG` / `APPOINTMENT_TOO_SHORT` / `APPOINTMENT_IN_NIGHT_WINDOW`(422)；
     ///   跑者那边该时段另有一单 → 409 `INTRO_CALL_PLAN_TIME_UNAVAILABLE`（🚨 **刻意不说原因**，客户端只说「这个时间不行，换一个试试」）
     /// - 陪跑员自己在该时段已答应了别人 → 409 `VOLUNTEER_ALREADY_ENGAGED`（不论改没改时间）
-    /// - 改了地点：新集合点不在开放范围内 → 422 `ORDER_OUTSIDE_OPEN_AREA`（#896）；与原约直线距离 > `app.intro-call.plan-max-relocation-meters`（默认 3000 米）→ 422 `INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL`；
-    ///   地址与两个坐标没有一起传 → 400 `BAD_REQUEST`
+    /// - 改了地点：新集合点不在开放范围内 → 422 `ORDER_OUTSIDE_OPEN_AREA`（#896）；与**这一单第一次下单时的起点**直线距离 > `app.intro-call.plan-max-relocation-meters`（默认 3000 米）→ 422 `INTRO_CALL_PLAN_TOO_FAR_FROM_ORIGINAL`
+    ///   （#756：基准不随换代移动，约成后换人再改也不会越挪越远）；地址与两个坐标没有一起传 → 400 `BAD_REQUEST`
+    /// - 改了地点时，🚩 **集合点地址由服务端按新坐标逆地理算出**（#756），陪跑员传的 `startAddress` 不作数（盲人听到的就是坐标对应的地方）。
+    ///   返回的安排单里 `startAddress` 是算出的那一句，客户端以它为准展示和朗读。算不出（高德失败 / 超时等）→ 503 `INTRO_CALL_PLAN_LOCATION_UNVERIFIED`，
+    ///   提示「暂时核实不了新地点，可以先不改地点提交」；不带集合点三项再提交照常成功。坐标与订单此刻的集合点相同视为没改地点，地址文字不看
     /// - 资质同 `POST /{id}/respond` 的 `ACCEPT`：403 `VOLUNTEER_NOT_VERIFIED` / `TRAINING_NOT_COMPLETED` / `VOLUNTEER_NOT_AVAILABLE`
     /// - 这一轮已提交 `app.intro-call.plan-max-submissions-per-round` 次（默认 10，**被拒的也算**）→ 409 `INTRO_CALL_PLAN_TOO_MANY_SUBMISSIONS`。
     ///   用途是不让「时段不可用」被拿来逐个时段探测跑者日程，也不让无限改版让跑者一直确认不了
@@ -4836,6 +4839,28 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .unprocessableContent(.init(body: body))
+                case 503:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.submitIntroCallPlan.Output.ServiceUnavailable.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .serviceUnavailable(.init(body: body))
                 default:
                     return .undocumented(
                         statusCode: response.status.code,
@@ -5488,6 +5513,124 @@ public struct Client: APIProtocol {
                     return .conflict(.init(body: body))
                 case 429:
                     return .tooManyRequests(.init())
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// 这一单上我能举报的人（举报入口用）
+    ///
+    /// （2026-12-01 新增，#915）列出你在这一单上能举报的全部对方，每项的 `userId` 直接填进 `POST /api/reports` 的 `targetUserId`（可同时带这个 `orderId`）。
+    /// 列出来的人一定能被受理：判定与举报接口是同一个方法。
+    ///
+    /// - **跑者**：订单上的陪跑员，加上这一单回应过邀请（接单、有意向）的全部陪跑员，不只最后一位。接单后又离开的、通话磨合过没接成的都在里面。
+    /// - **陪跑员**：订单上的陪跑员，或在这一单上接过单、点过有意向的陪跑员（含接单后自己取消、此时 `GET /api/orders/{id}` 已是 403 的人），能列出这一单的跑者。
+    /// - 只收到邀请（拒绝、过期、被撤回）的陪跑员：盲人这边列不出他，他调这个端点得到 403。
+    ///
+    /// 不含手机号、地址。对方已注销的不列出。列表可能为空（例如还没有人回应过）。
+    /// 调用方不是这一单的当事人时，错误与 `GET /api/orders/{id}` 对陌生人的错误逐字相同。
+    ///
+    /// - Remark: HTTP `GET /api/orders/{id}/reportable-counterparts`.
+    /// - Remark: Generated from `#/paths//api/orders/{id}/reportable-counterparts/get(getReportableCounterparts)`.
+    public func getReportableCounterparts(_ input: Operations.getReportableCounterparts.Input) async throws -> Operations.getReportableCounterparts.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.getReportableCounterparts.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/orders/{}/reportable-counterparts",
+                    parameters: [
+                        input.path.id
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.getReportableCounterparts.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            [Components.Schemas.ReportableCounterpartResponse].self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 401:
+                    return .unauthorized(.init())
+                case 403:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.getReportableCounterparts.Output.Forbidden.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .forbidden(.init(body: body))
+                case 404:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.getReportableCounterparts.Output.NotFound.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .notFound(.init(body: body))
                 default:
                     return .undocumented(
                         statusCode: response.status.code,

@@ -379,7 +379,7 @@ enum TetherPreference: String, Codable, CaseIterable, Sendable {
 
     var displayName: String {
         switch self {
-        case .tetherRope: return "牵引绳"
+        case .tetherRope: return "陪跑绳"
         case .armHold: return "搀扶"
         case .verbalOnly: return "仅语言引导"
         }

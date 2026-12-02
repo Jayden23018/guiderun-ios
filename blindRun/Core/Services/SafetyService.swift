@@ -116,6 +116,8 @@ protocol SafetyServing: Sendable {
 
     // 举报与拉黑（backend#880）
     func report(_ request: UserReportRequest) async throws -> UserReportTicket
+    /// 这一单上能举报的人（backend#1088）。空数组 = 现在没有可举报的人；不是当事人时抛 403。
+    func reportableCounterparts(orderId: Int64) async throws -> [ReportableCounterpart]
     func blockUser(userId: Int64) async throws
     func unblockUser(userId: Int64) async throws
     func blockedUsers() async throws -> [BlockedUserResponse]
@@ -217,6 +219,15 @@ struct SafetyService: SafetyServing {
 
     func report(_ request: UserReportRequest) async throws -> UserReportTicket {
         try await transport.send(SafetyEndpoint.report.request, body: request)
+    }
+
+    /// 路径是订单族的，所以用 `OrderEndpoint`（与 `introCall` 用 `IntroCallEndpoint` 同理，不另抄一份）。
+    /// 逐项宽容：一项形状不对只跳过那一项，其余的人照样能举报。
+    func reportableCounterparts(orderId: Int64) async throws -> [ReportableCounterpart] {
+        let list: SkippingUndecodable<ReportableCounterpart> = try await transport.send(
+            OrderEndpoint.reportableCounterparts(orderId: orderId).request
+        )
+        return list.wrappedValue
     }
 
     func blockUser(userId: Int64) async throws {

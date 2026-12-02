@@ -110,7 +110,7 @@ enum VolunteerRunFinishedSummary {
 
 // MARK: - 跑者卡
 
-/// 头像、名字（掩码）、「全盲 · 牵引绳」，右边灰底胶囊「上报问题」。样子同盲人 v8 的陪跑员卡（`BlindRunPartnerCard`）：
+/// 头像、名字（掩码）、「全盲 · 陪跑绳」，右边灰底胶囊「上报问题」。样子同盲人 v8 的陪跑员卡（`BlindRunPartnerCard`）：
 /// 一行、卡高 72，名字那一行与胶囊各自的可点区 64；最大字号下胶囊排到名字下面、不放头像。
 /// 名字不可点：陪跑员端没有跑者详情页，举报 / 不再匹配在顶栏「···」。
 struct VolunteerFinishedRunnerCard: View {

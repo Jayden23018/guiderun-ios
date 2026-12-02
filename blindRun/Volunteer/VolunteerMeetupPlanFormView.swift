@@ -222,15 +222,15 @@ struct VolunteerMeetupPlanFormView: View {
             ) {
                 detailText(line)
             }
-            if draft.placeChanged {
-                FlowTextButton(title: VolunteerMeetupPlanCopy.restorePlaceButton, tone: .link) {
-                    draft.place = nil
-                    clearSubmitError(.place)
-                }
-            }
             if let placeError {
                 errorText(placeError)
                     .accessibilityIdentifier("volunteerMeetupPlanPlaceError")
+            }
+            if draft.placeChanged {
+                VolunteerMeetupPlanPlaceButton(offersSubmitWithoutPlace: submitError?.offersSubmitWithoutPlace == true, isSubmitting: isSubmitting, blocker: draft.blockerIgnoringPlace(now: Date(), windowEndsAt: windowEndsAt, maxLeadDays: maxLeadDays)) {
+                    guard submitError?.offersSubmitWithoutPlace == true else { draft.place = nil; return clearSubmitError(.place) }
+                    if draft.submitWithoutPlace(now: Date(), windowEndsAt: windowEndsAt, maxLeadDays: maxLeadDays) != nil { submit() } // backend#1092
+                }
             }
         }
     }

@@ -803,7 +803,7 @@ extension OrderDetailResponse {
 /// 存在理由：`visionLevel` / `tetherPreference` 在契约里躺了很久，志愿者端**一处都没展示**
 /// （`hasGuideDogThisRun` 也只有订单信息卡里的一行）。数据早就送到了，是前端没给它版位。
 /// 对志愿者来说这三项决定的是见面第一个动作 —— 尤其 `tetherPreference`：
-/// 该递牵引绳、该让对方挽住手臂、还是只用口令，抓错方式对盲人是实打实的身体风险。
+/// 该递陪跑绳、该让对方挽住手臂、还是只用口令，抓错方式对盲人是实打实的身体风险。
 struct EscortNeed: Equatable, Identifiable {
     enum Kind: String, Hashable {
         case guideDog
