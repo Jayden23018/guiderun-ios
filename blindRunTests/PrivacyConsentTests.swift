@@ -207,7 +207,6 @@ final class PrivacyConsentTests: XCTestCase {
             disclosures.contains("没有接你单"),
             "没说清「包括最后没有接你单的那些人」—— 那正是用户想不到、而后端确实会做的事"
         )
-        // #1094：向第三方提供，写清接收方类别、目的、信息种类、谁接单在订单里看得到。
         for required in ["候选陪跑员", "实名、活体和人工审核", "判断自己能不能胜任", "牵引方式偏好", "接单后在订单里看得到"] {
             XCTAssertTrue(disclosures.contains(required), "视力状况同意文案漏了「\(required)」（#1094）")
         }
