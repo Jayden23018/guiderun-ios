@@ -68,7 +68,7 @@ All outbound service locations SHALL be normalized exactly once to the frozen ba
 - **THEN** AMap SHALL render those points without a second conversion
 
 ### Requirement: Associated participants receive fresh peer positions
-The iOS app SHALL present fresh peer positions only to the blind runner and volunteer associated with the same eligible order.
+The iOS app SHALL present fresh peer positions only to the blind runner and volunteer associated with the same eligible order. Both roles SHALL judge peer-sample freshness with one shared 15-second threshold, and the blind runner's REST fallback SHALL use the same threshold to decide whether the WebSocket sample is still fresh.
 
 #### Scenario: Volunteer location reaches blind runner
 - **WHEN** `/ws/blind` receives a fresh matching `VOLUNTEER_LOCATION_UPDATE` during `DRIVER_EN_ROUTE`, `DRIVER_ARRIVED`, or `IN_PROGRESS`
@@ -85,10 +85,20 @@ The iOS app SHALL present fresh peer positions only to the blind runner and volu
 
 #### Scenario: A visible peer sample reaches its freshness deadline
 - **WHEN** a matching peer sample is accepted or replaced
-- **THEN** the role ViewModel SHALL retain at most one cancellable 15-second expiry task
-- **AND** an obsolete task, wrong-order sample, or late sample SHALL NOT clear a newer marker
-- **AND** page exit, order termination, or order replacement SHALL cancel the task and clear the marker
+- **THEN** each order page SHALL have at most one cancellable 15-second expiry pending for its peer marker
+- **AND** an obsolete expiry, wrong-order sample, or late sample SHALL NOT clear a newer marker
+- **AND** page exit, order termination, or order replacement SHALL cancel the expiry and clear the marker
 - **AND** the app SHALL NOT use a dynamic periodic SwiftUI timeline to poll peer freshness or refresh the full map tree
+
+#### Scenario: Both roles apply the same freshness threshold
+- **WHEN** a matching peer sample captured 14 seconds ago arrives on either role's order page
+- **THEN** the marker SHALL update
+- **AND** a matching sample captured 16 seconds ago SHALL NOT update the marker on either role's order page
+
+#### Scenario: REST fallback uses the shared threshold
+- **WHEN** the blind runner's WebSocket is connected during `IN_PROGRESS` and the latest volunteer sample has passed the shared freshness deadline
+- **THEN** the order page SHALL request `GET /api/blind/volunteer-location` on the next poll
+- **AND** while the latest accepted sample is still within the deadline it SHALL NOT request it
 
 ### Requirement: Separation alerts are immediate and status neutral
 The app SHALL present backend `ESCORT_DISTANCE_ALERT` and `ESCORT_SIGNAL_LOST` notifications as high-priority visible, VoiceOver, and TTS warnings without changing canonical order or emergency state.
