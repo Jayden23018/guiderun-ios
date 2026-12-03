@@ -793,7 +793,7 @@ struct OrderNudgeResponse: Decodable, Sendable {
     let delivered: Bool?
 }
 
-/// `POST /api/devices/live-activity-token`。
+/// `POST /api/devices/live-activity-token` 与 `POST /api/devices/blind-live-activity-token`（同一个 schema）。
 struct LiveActivityTokenRequest: Encodable, Sendable {
     let orderId: Int64
     let pushToken: String

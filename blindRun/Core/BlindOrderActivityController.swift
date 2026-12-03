@@ -4,8 +4,9 @@ import Foundation
 
 // MARK: - 盲人端「约跑进度」锁屏卡的 App 侧控制器（#919）
 //
-// 起卡、更新、收卡都由 App 本地做（`pushType: nil`）：后端还没有给这张卡推送的能力，
-// 远程起卡（push-to-start）与远程更新见后端 issue（PR 描述里有链接）。
+// App 本地起卡（`pushType: .token`），token 交给后端（`POST /api/devices/blind-live-activity-token`，backend#950）后
+// 后端按订单状态推 `update` / `end`；App 在前台时也本地更新，两路怎么不打架见 `LiveActivityLocalUpdatePolicy`。
+// 开跑前 30 分钟 App 不在前台时，第二段由后端远程起（push-to-start，`LiveActivityPushToStartReporter`）。
 //
 // 喂它订单的有两处：订单页 `BlindOrderStatusViewModel.apply`（拿得到磨合安排单与陪跑员实时距离）、
 // 首页 `BlindRunnerHomeViewModel`（只有订单本身）。首页那一路**不许把订单页给的细节冲掉**，见 `Source`。
@@ -51,6 +52,16 @@ final class BlindOrderActivityController {
     #endif
 
     private let defaults: UserDefaults
+    /// 推送 token 的上报与盯卡（backend#950），用法见 `BlindOrderActivityController+Push.swift`。
+    let tokens = LiveActivityUpdateTokenReporter()
+    lazy var watcher = LiveActivityTokenWatcher<BlindOrderActivityAttributes> { [weak self] activity, hex in
+        await self?.tokens.receive(
+            hexToken: hex,
+            activityID: activity.id,
+            orderID: activity.attributes.orderID,
+            acceptsNow: activity.content.state.phase.acceptsPushToken
+        )
+    }
     /// 开跑前 30 分钟那一刻的定时器。只在 App 活着时有用。
     private var preRunTask: Task<Void, Never>?
     /// 现在排着的那一刻。同一单同一时刻不重排（订单页每次位置更新都会走 `sync`）。
@@ -104,7 +115,10 @@ final class BlindOrderActivityController {
         eventsForTesting.append("end")
         #endif
         let live = Activity<BlindOrderActivityAttributes>.activities
+        // 退出登录也走这里：后端的 token 已随登出作废，本地记忆一起清。
+        tokens.forgetAll()
         guard !live.isEmpty else { return }
+        for activity in live { watcher.stop(activityID: activity.id) }
         Task {
             for activity in live {
                 await activity.end(nil, dismissalPolicy: .immediate)
@@ -117,6 +131,7 @@ final class BlindOrderActivityController {
             $0.attributes.orderID == orderID && $0.activityState != .ended && $0.activityState != .dismissed
         }
         guard !mine.isEmpty else { return }
+        for activity in mine { forgetToken(of: activity) }
         #if DEBUG
         eventsForTesting.append("end:\(orderID)")
         #endif
@@ -134,6 +149,7 @@ final class BlindOrderActivityController {
         preRunTask = nil
         preRunFireAt = nil
         guard let live = Self.liveActivity() else { return }
+        forgetToken(of: live)
         #if DEBUG
         eventsForTesting.append("endLive:\(live.attributes.orderID)")
         #endif
@@ -153,9 +169,11 @@ final class BlindOrderActivityController {
             // 另一单：只有这一单真要起卡时才换（盲人同一时刻只跟一单）。
             // 打开一张已取消 / 已约好的旧单只是看看，不许把正在进行那单的卡收掉。
             guard Self.startsCard(for: phase, alreadyStarted: { hasStarted(orderID: order.orderId, stage: $0) }) else { return }
+            forgetToken(of: other)
             Task { await other.end(nil, dismissalPolicy: .immediate) }
             live = nil
         }
+        if let live { adoptForPush(live) }
         let previous = live?.content.state
         let content = Self.merge(
             Self.content(phase: phase, order: order, introCall: introCall, volunteerDistanceMeters: volunteerDistanceMeters, previous: previous),
@@ -167,13 +185,22 @@ final class BlindOrderActivityController {
             start(content: content, orderID: order.orderId, now: now)
             return
         }
-        guard content != previous else { return }
+        guard content != previous else { return retryTokenUpload(of: live, phase: content.phase) }
+        guard !isBehindPush(live, previous: previous, proposed: content) else {
+            #if DEBUG
+            eventsForTesting.append("skipped:behind-push:\(order.orderId):\(content.phase.rawValue)")
+            #endif
+            return
+        }
         let alert = content.phase.alertsOnEntry && previous?.phase != content.phase
         let shownPhase = content.phase
+        // 原地升到第二段（离开跑不到 30 分钟才约好、后端远程起）也算起过：用户划掉后不再另起。
+        if shownPhase.isSecondStage { markStarted(orderID: order.orderId, stage: 2) }
         if shownPhase.endsCard {
             // 推完最后一屏就结束，锁屏留 15 分钟（B4 已约好、B11 取消 / 没找到）。
             let final = ActivityContent(state: content, staleDate: nil, relevanceScore: Self.relevance(for: shownPhase))
             let dismissAt = now.addingTimeInterval(BlindOrderActivityTiming.lingerAfterEnd)
+            forgetToken(of: live)
             Task { await live.end(final, dismissalPolicy: .after(dismissAt)) }
             #if DEBUG
             eventsForTesting.append("end:\(order.orderId):\(shownPhase.rawValue)")
@@ -187,6 +214,7 @@ final class BlindOrderActivityController {
         )
         let configuration = alert ? Self.alertConfiguration(for: content, now: now) : nil
         Task { await live.update(update, alertConfiguration: configuration) }
+        retryTokenUpload(of: live, phase: shownPhase)
         #if DEBUG
         eventsForTesting.append("update:\(order.orderId):\(shownPhase.rawValue)\(alert ? ":alert" : "")")
         #endif
@@ -203,16 +231,14 @@ final class BlindOrderActivityController {
         // 用户在系统设置里关了实时活动：不提示。锁屏卡是冗余通道，订单页与推送才是主通道。
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let attributes = BlindOrderActivityAttributes(orderID: orderID, startedAt: now)
+        let initial = ActivityContent(
+            state: content,
+            staleDate: Self.staleDate(for: content.phase, startedAt: now),
+            relevanceScore: Self.relevance(for: content.phase)
+        )
         do {
-            _ = try Activity.request(
-                attributes: attributes,
-                content: ActivityContent(
-                    state: content,
-                    staleDate: Self.staleDate(for: content.phase, startedAt: now),
-                    relevanceScore: Self.relevance(for: content.phase)
-                ),
-                pushType: nil
-            )
+            let started = try Self.requestWithPushToken(attributes: attributes, content: initial)
+            watcher.watch(started)
             markStarted(orderID: orderID, stage: content.phase.isSecondStage ? 2 : 1)
             #if DEBUG
             eventsForTesting.append("start:\(orderID):\(content.phase.rawValue)")

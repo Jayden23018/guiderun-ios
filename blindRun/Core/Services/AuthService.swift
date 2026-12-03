@@ -42,6 +42,8 @@ enum AuthEndpoint {
     case accountDeletionOrderPreflight
     case registerDeviceToken
     case unregisterDeviceToken
+    /// 实时活动的 push-to-start token（iOS 17.2+，backend#950）。挂在设备行上，所以和 APNs 设备令牌放一起。
+    case liveActivityStartToken
 
     var request: EndpointRequest {
         switch self {
@@ -79,6 +81,8 @@ enum AuthEndpoint {
             return EndpointRequest(.post, "/api/devices/apns")
         case .unregisterDeviceToken:
             return EndpointRequest(.delete, "/api/devices/apns")
+        case .liveActivityStartToken:
+            return EndpointRequest(.post, "/api/devices/live-activity-start-token")
         }
     }
 }
@@ -115,6 +119,8 @@ protocol AuthServing: Sendable {
     // 设备令牌
     func registerDeviceToken(_ token: String) async throws
     func unregisterDeviceToken(_ token: String) async throws
+    /// 上传实时活动的 push-to-start token。登出时 `DELETE /api/devices/apns` 会连它一起删。
+    func registerLiveActivityStartToken(deviceToken: String, pushToStartToken: String) async throws
 }
 
 // MARK: - Implementation
@@ -206,6 +212,13 @@ struct AuthService: AuthServing {
         let _: EmptyResponse = try await transport.send(
             AuthEndpoint.unregisterDeviceToken.request,
             body: ApnsTokenRequest(deviceToken: token)
+        )
+    }
+
+    func registerLiveActivityStartToken(deviceToken: String, pushToStartToken: String) async throws {
+        let _: EmptyResponse = try await transport.send(
+            AuthEndpoint.liveActivityStartToken.request,
+            body: LiveActivityStartTokenRequest(deviceToken: deviceToken, pushToStartToken: pushToStartToken)
         )
     }
 }

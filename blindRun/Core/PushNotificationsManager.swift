@@ -16,6 +16,12 @@ nonisolated struct ApnsTokenRequest: Encodable, Sendable {
     }
 }
 
+/// `POST /api/devices/live-activity-start-token`（backend#950）。两个 token 都是十六进制。
+nonisolated struct LiveActivityStartTokenRequest: Encodable, Sendable {
+    let deviceToken: String
+    let pushToStartToken: String
+}
+
 // MARK: - Push Notifications Manager
 
 /// APNs 离线推送接线：授权、注册、deviceToken 上报，以及收到推送时的播报。
@@ -166,6 +172,8 @@ final class PushNotificationsManager: NSObject, ObservableObject, UNUserNotifica
         )
         guard scope != lastReportedScope else {
             pendingToken = nil
+            // 回前台每次都会走到这里：顺带看一眼实时活动的 push-to-start token 要不要补传（没变就什么都不做）。
+            Task { await LiveActivityPushToStartReporter.shared.reportIfNeeded() }
             return
         }
         Task { @MainActor in
@@ -173,6 +181,7 @@ final class PushNotificationsManager: NSObject, ObservableObject, UNUserNotifica
                 try await appState.auth.registerDeviceToken(token)
                 self.lastReportedScope = scope
                 self.pendingToken = nil
+                await LiveActivityPushToStartReporter.shared.reportIfNeeded()
             } catch {
                 // 不清 lastReportedScope：下次进前台或重新登录时自然重试。
                 self.pendingToken = token

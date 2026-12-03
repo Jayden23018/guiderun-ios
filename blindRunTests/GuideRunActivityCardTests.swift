@@ -276,10 +276,11 @@ extension GuideRunActivityCardTests {
         XCTAssertNil(submitted.deadline, "交了安排单后卡上不再倒计时")
     }
 
-    /// 后端 `/api/devices/live-activity-token` 在出发 / 到达以外答 409 —— V4 就起的卡不许早传。
-    func testOnlyDepartedLateAndArrivedPhasesUploadThePushToken() {
+    /// 后端 `/api/devices/live-activity-token`（backend#950 放宽）收通话中、约好后开跑前、出发、到达；
+    /// 「已约好」「已结束」是收卡的最后一屏，不传。
+    func testEveryPhaseExceptTheClosingScreensUploadsThePushToken() {
         let all: [GuideRunAttributes.Phase] = [.introCall, .planSubmitted, .scheduled, .preStart, .ended, .departed, .late, .arrived]
-        XCTAssertEqual(Set(all.filter(\.acceptsPushToken)), [.departed, .late, .arrived])
+        XCTAssertEqual(Set(all.filter(\.acceptsPushToken)), [.introCall, .planSubmitted, .preStart, .departed, .late, .arrived])
         XCTAssertEqual(Set(all.filter(\.isFirstSegment)), [.introCall, .planSubmitted, .scheduled])
     }
 

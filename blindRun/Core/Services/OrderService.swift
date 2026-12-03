@@ -83,8 +83,10 @@ protocol OrderServing: Sendable {
     func ringVolunteer(orderId: Int64) async throws -> OrderNudgeResponse
     /// 等满时限后结束等待。订单转 `CANCELLED`，不算陪跑员取消。
     func endWaiting(orderId: Int64) async throws
-    /// 上传出发 / 汇合锁屏卡的推送 token（十六进制）。同一单再传一次即覆盖。
+    /// 上传陪跑员锁屏卡的推送 token（十六进制）。同一单再传一次即覆盖。
     func registerLiveActivityToken(_ hexToken: String, orderId: Int64) async throws
+    /// 上传盲人「约跑进度」锁屏卡的推送 token（十六进制，backend#950）。同一单再传一次即覆盖。
+    func registerBlindLiveActivityToken(_ hexToken: String, orderId: Int64) async throws
 
     // 跑步中（DECISIONS-v2 V15）。暂停/继续是陪跑员 token。节奏信号 2026-10-07 删除（方向 A）。
     func pauseRun(orderId: Int64) async throws
@@ -258,6 +260,13 @@ struct OrderService: OrderServing {
     func registerLiveActivityToken(_ hexToken: String, orderId: Int64) async throws {
         let _: EmptyResponse = try await transport.send(
             OrderEndpoint.liveActivityToken.request,
+            body: LiveActivityTokenRequest(orderId: orderId, pushToken: hexToken)
+        )
+    }
+
+    func registerBlindLiveActivityToken(_ hexToken: String, orderId: Int64) async throws {
+        let _: EmptyResponse = try await transport.send(
+            OrderEndpoint.blindLiveActivityToken.request,
             body: LiveActivityTokenRequest(orderId: orderId, pushToken: hexToken)
         )
     }

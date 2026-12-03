@@ -111,6 +111,7 @@ final class AppState: ObservableObject {
             persistActiveRole()
             mockAPIClient.syncRoleFromAppState(activeRole)
             if oldValue != activeRole {
+                Task { await LiveActivityPushToStartReporter.shared.reportIfNeeded() }  // 换角色要换卡种（#950）
                 realtimeCoordinator.detach(clearSessionState: true)
                 liveEscortCoordinator.reset(clearIdentity: false)
                 emergencyCoordinator.reset()
@@ -337,13 +338,8 @@ final class AppState: ObservableObject {
             record: { [weak self] purpose in self?.recordLocationTrackConsent(purpose) }
         )
 
-        // 陪跑员出发 / 汇合锁屏卡的推送 token。provider 形态，理由同上。
-        if #available(iOS 16.2, *) {
-            GuideRunActivityController.shared.tokenUploader = { [weak self] orderID, hexToken in
-                guard let self else { throw CancellationError() }
-                try await self.orders.registerLiveActivityToken(hexToken, orderId: orderID)
-            }
-        }
+        // 锁屏卡的推送 token（backend#950）。provider 形态，理由同上。
+        wireLiveActivityPush()
 
         // 跑步中登录过期的暂缓（#376）在本单离开 `IN_PROGRESS` 时结束。两路来源都要听：
         // 订单页 / 首页写进来的本地记录，以及实时推送 —— 暂缓期间 HTTP 都是 401，
