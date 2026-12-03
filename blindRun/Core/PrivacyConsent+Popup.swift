@@ -12,7 +12,7 @@ extension PrivacyConsentPurpose {
     var popupSummary: String? {
         switch self {
         case .blindVisionProfile:
-            return "视力状况和是否使用导盲犬属于敏感个人信息，只用来让陪跑员提前做好准备，陪跑员接单前就能看到。不填也能约跑。"
+            return "视力状况和是否使用导盲犬属于敏感个人信息，只用来让陪跑员提前做好准备。填了之后，这些信息会连同牵引方式偏好，在接单前提供给你附近经过审核的候选陪跑员，包括最后没有接单的人。不填也能约跑。"
         case .voiceOrderThirdPartyLLM:
             return "你说的话会转成文字，发给阿里云通义千问（第三方大模型），帮助理解你要去哪里、什么时候出发。不同意可以手动填写。"
         default:
