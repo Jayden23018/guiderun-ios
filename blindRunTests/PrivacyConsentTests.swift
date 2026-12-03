@@ -207,6 +207,13 @@ final class PrivacyConsentTests: XCTestCase {
             disclosures.contains("没有接你单"),
             "没说清「包括最后没有接你单的那些人」—— 那正是用户想不到、而后端确实会做的事"
         )
+        // backend#394 / #1094（负责人 2026-12-01 定）：按「向第三方提供」按类别告知接收方、目的、信息种类，
+        // 并说清具体是谁接单接单后看得到。
+        XCTAssertTrue(disclosures.contains("候选陪跑员"), "没写接收方类别「候选陪跑员」")
+        XCTAssertTrue(disclosures.contains("实名") && disclosures.contains("活体") && disclosures.contains("人工审核"), "没写接收方经过哪些审核")
+        XCTAssertTrue(disclosures.contains("判断自己能不能胜任"), "没写目的")
+        XCTAssertTrue(disclosures.contains("牵引方式偏好"), "没写信息种类里的牵引方式偏好")
+        XCTAssertTrue(disclosures.contains("接单后你可以在订单里看到"), "没说具体是谁接单、接单后在订单里看得到")
     }
 
     /// 🔴 **「不填也能约跑」是本次分层设计对用户的可见承诺，删了它整套设计就退回捆绑同意。**
@@ -347,7 +354,11 @@ final class PrivacyConsentTests: XCTestCase {
             // 依据链见 `docs/research/vision-level-collection-ui-20260910.md`。
             // 属「同一行为换个说法」，不属「行为变了」。
             .volunteerIdentity: (1, 57_319_275),
-            .blindVisionProfile: (1, 72_001_287),
+            // 2026-12-02 指纹变了而版本号不动（backend#1094）：按「向第三方提供」补足告知 —— 写明接收方类别（附近经实名、
+            // 活体和人工审核的候选陪跑员，含没接单的）、目的、信息种类（连牵引方式偏好）和「接单后订单里看得到是谁」。
+            // 下发点和内容没变，属「同一行为换个说法」。注意：#1074 把「牵引绳」改成「陪跑绳」时这一行的指纹没跟着换
+            // （该用例在 main 上本来就是红的），这次一并换成当前文案的指纹。
+            .blindVisionProfile: (1, 834_717_668),
             .voiceOrderThirdPartyLLM: (1, 90_249_455),
             // 2026-10-14 新增（#368）。文案与安卓 `ConsentPurpose.kt` 的 BLIND_ / VOLUNTEER_LOCATION_TRACK 逐字一致，
             // 改这两行指纹时，去安卓仓库把同一段文案一起改（这里只拦得住 iOS 一侧单独变动）。
