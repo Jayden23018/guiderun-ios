@@ -388,9 +388,7 @@ final class LiveActivityPushContractTests: XCTestCase {
         XCTAssertEqual(json, ["deviceToken": "dev01", "pushToStartToken": "ab01"])
     }
 
-    func testHexIsLowercase() {
-        XCTAssertEqual(LiveActivityTokenHex.string(Data([0x00, 0x0F, 0xA0, 0xFF])), "000fa0ff")
-    }
+    func testHexIsLowercase() { XCTAssertEqual(LiveActivityTokenHex.string(Data([0x00, 0x0F, 0xA0, 0xFF])), "000fa0ff") }
 }
 
 /// 盲人卡的 token 端点与陪跑员那条走同一套替身（结果与调用记录共用），放这里免得撑大 `FakeOrderService`。
