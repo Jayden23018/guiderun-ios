@@ -85,17 +85,18 @@ extension XinghuoSnapshot {
         )
     }
 
-    /// 网格中心按固定偏移（米）摆在 `origin` 周围。偏移按 500 米取整，只是样例；后端真实格子约 1 公里。
+    /// 网格中心按固定偏移（米）摆在 `origin` 周围。偏移按 1000 米取整，只是样例；后端真实格子约 3 公里（#1100 起陪跑员和跑者同一套，
+    /// 陪跑员格子的 `level` 只会是 2 或 3）。
     private static func sampleAreas(around origin: CLLocationCoordinate2D, count: Int) -> [Area] {
         let offsets: [(east: Double, north: Double, kind: Kind, level: Int)] = [
-            (-1000, 1000, .volunteer, 3), (-1500, 500, .volunteer, 2), (500, 0, .volunteer, 2),
-            (1500, -1000, .runner, 1), (0, -1500, .volunteer, 1), (1000, 1500, .volunteer, 2),
-            (-500, -500, .runner, 2), (2000, 500, .volunteer, 1), (-2000, -1000, .volunteer, 1),
-            (-500, 2000, .runner, 1), (1500, -2000, .volunteer, 3), (-2500, 0, .volunteer, 2),
-            (2500, 1500, .runner, 1), (500, 2500, .volunteer, 1), (-1500, -2000, .volunteer, 2),
-            (3000, -500, .volunteer, 1), (-3000, 1500, .runner, 1), (0, 3000, .volunteer, 1),
-            (2000, 2500, .volunteer, 2), (-1000, -3000, .runner, 2), (3000, 2000, .volunteer, 1),
-            (-2500, 2500, .volunteer, 1),
+            (-2000, 2000, .volunteer, 3), (-3000, 1000, .volunteer, 2), (1000, 0, .volunteer, 2),
+            (3000, -2000, .runner, 1), (0, -3000, .volunteer, 2), (2000, 3000, .volunteer, 2),
+            (-1000, -1000, .runner, 2), (4000, 1000, .volunteer, 2), (-4000, -2000, .volunteer, 2),
+            (-1000, 4000, .runner, 1), (3000, -4000, .volunteer, 3), (-5000, 0, .volunteer, 2),
+            (5000, 3000, .runner, 1), (1000, 5000, .volunteer, 2), (-3000, -4000, .volunteer, 2),
+            (6000, -1000, .volunteer, 2), (-6000, 3000, .runner, 1), (0, 6000, .volunteer, 2),
+            (4000, 5000, .volunteer, 2), (-2000, -6000, .runner, 2), (6000, 4000, .volunteer, 2),
+            (-5000, 5000, .volunteer, 2),
         ]
         let latStep = 1 / XinghuoCopy.metersPerDegreeLatitude
         let lngStep = latStep / max(cos(origin.latitude * .pi / 180), 0.1)

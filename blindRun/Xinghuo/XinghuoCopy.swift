@@ -64,6 +64,8 @@ struct XinghuoCard: Equatable {
 /// 改掉 2026-10-07「盲人端不提别的盲人」）。
 ///
 /// 人数为 0 时不说「0 位」，改说「还没有」（设计稿「人少时」）。
+/// 例外是附近那一档的陪跑员：后端 #1100 起，一个大格里不到 3 位就不显示，`nearby.volunteers == 0` 不等于附近没有人
+/// （1 到 2 位也是 0），所以那里说「陪跑员还不多」，不说「还没有」。本市和全国照常计入，0 就是 0，仍说「还没有」。
 enum XinghuoCopy {
     /// 后端先按这个半径算附近；陪跑员不够才放大（契约）。
     static let baseRadiusKm = 3.0
@@ -107,7 +109,7 @@ enum XinghuoCopy {
             number: nearby.volunteers > 0 ? nearby.volunteers : nil,
             headline: nearby.volunteers > 0
                 ? (isVolunteer ? "位陪跑员在你身边" : "位陪跑员愿意陪你跑")
-                : "\(radius) 公里内还没有陪跑员",
+                : "\(radius) 公里内陪跑员还不多",
             detail: detailParts.isEmpty ? nil : detailParts.joined(separator: " · "),
             rope: activityLine(snapshot.activity, separator: " · "),
             tiles: snapshot.city.map { city in
@@ -124,7 +126,7 @@ enum XinghuoCopy {
         let radius = km(nearby.radiusKm)
         var first = nearby.volunteers > 0
             ? "\(radius) 公里内有 \(nearby.volunteers) 位陪跑员\(isVolunteer ? "" : "愿意陪你跑")"
-            : "\(radius) 公里内还没有陪跑员"
+            : "\(radius) 公里内陪跑员还不多"
         if nearby.runners > 0 {
             first += isVolunteer ? "，还有 \(nearby.runners) 位跑者" : "，还有 \(nearby.runners) 位和你一样的跑者"
         }
@@ -247,9 +249,9 @@ enum XinghuoCopy {
     }
 
     static let metersPerDegreeLatitude = 111_320.0
-    /// 后端附近一层的格子边长（米）：0.01°，约 1 公里（契约）。
-    static let nearbyGridMeters = 1000.0
-    /// 「就在你身边」的距离（米）：半个格子对角线，1000 × √2 / 2 ≈ 707 米。
+    /// 后端附近一层的格子边长（米）：0.03°，约 3 公里（后端 #1100 起陪跑员和跑者同一套；此前陪跑员是 0.01°，约 1 公里）。
+    static let nearbyGridMeters = 3000.0
+    /// 「就在你身边」的距离（米）：半个格子对角线，3000 × √2 / 2 ≈ 2121 米。
     /// 你站在一格里的任何位置，离这一格的中心都不超过它。所以最密那一格的中心在这个范围内时，
     /// 你很可能就在那一格里，说「在你东北方向」会说错。
     static let nearbyMeters = nearbyGridMeters * 2.0.squareRoot() / 2

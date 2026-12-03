@@ -87,7 +87,8 @@ enum PrivacyConsentPurpose: String, CaseIterable, Sendable {
         switch self {
         case .appLaunch: return 5
         case .volunteerIdentity: return 1
-        case .blindVisionProfile: return 1
+        // 1 → 2，2026-12-03：补写接收方类别、目的、信息种类（#1094），见下方指纹用例的理由。
+        case .blindVisionProfile: return 2
         case .voiceOrderThirdPartyLLM: return 1
         case .blindLocationTrack: return 1
         case .volunteerLocationTrack: return 1
@@ -161,7 +162,12 @@ enum PrivacyConsentPurpose: String, CaseIterable, Sendable {
                 // 「对个人权益的影响」的**文义推导 + 后端要求**，**不是**查到的官方明确条款要求。
                 // 但事实本身是硬的：`AvailableOrderResponse` 在接单前就下发这两项，
                 // 后端有意如此、不打算改（志愿者要能提前准备），用户有权在同意之前知道。
-                "陪跑员在接单前就能看到这两项，包括最后没有接你单的那些人。这是为了让他到场前能做好准备。",
+                // 2026-12-03（后端 #1094，负责人 12-01 定「按向第三方提供处理」）：按类别写清接收方、目的、信息种类，
+                // 对应 PIPL 第二十三条。隐私政策 §五 表里「候选陪跑员看到」一行：视力状况、牵引方式偏好、是否带导盲犬接单前就下发。
+                // 牵引方式偏好不在这道同意范围内（见上面 `blindVisionProfile` 的说明），但随这两项一起给出，所以如实点名。
+                "这两项会提供给你附近的候选陪跑员，也就是经过实名、活体和人工审核的陪跑员。接单前就会给到，包括最后没有接你单的那些人。",
+                "目的是让对方判断自己能不能胜任，以及到场前该怎么带你。随这两项一起给出的，还有你填的牵引方式偏好。",
+                "具体是哪位陪跑员接了你的单，接单后在订单里看得到。",
                 // 🔴 这一条是本次分层设计对用户的可见承诺，删了它整套设计就退回捆绑同意。
                 // `BlindEscortPreferencesTests` 钉住。
                 "不填也能约跑。你可以只告诉陪跑员希望怎么被引导，那一项不需要单独同意。"

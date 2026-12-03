@@ -4,6 +4,14 @@
 
 合并时没跑真机的改动记在这里。负责人以后统一跑。跑过就删掉那一条，把结果写到对应 PR 的评论里。
 
+### 视力状况同意文案按「向第三方提供」重写、CG-6 改回「牵引方式偏好」、星火页陪跑员格子 3 公里（2026-12-03，backend#1094 #1101）
+
+只跑了编译门禁（`xcodebuild build-for-testing` 通过）。真机当时锁屏，`scripts/device-test.sh` 在探活处失败，一条用例也没跑。
+
+- [ ] 单测 suite：`PrivacyConsentTests`、`DispatchAlgorithmNoticeTests`、`XinghuoSnapshotTests`。`PrivacyConsentTests.testDisclosureFingerprintIsPinnedToItsVersion` 在 main 上本来就是红的（#1074 把「牵引绳」改成「陪跑绳」没更新视力那行指纹），这次一并改成新指纹，Mac 上用同一算法重算过 appLaunch、volunteerIdentity、blindVisionProfile、voiceOrderThirdPartyLLM 四行都对得上。
+- [ ] 截图回帖到 backend#1094：①「我的」→ 个人资料 → 视力状况与导盲犬卡的同意页（上、下两屏）；② 订单匹配中 → 取消匹配 → 匹配规则说明页的「哪些信息不参与排序」一节。
+- [ ] 星火页附近一档在真机上看：陪跑员格子 0 位时标题念「X 公里内陪跑员还不多」；有陪跑员时「在你 X 方向」与「就在你身边」的临界是约 2.1 公里。
+
 ### 星火页 v3 真机四个问题：全国只要中国、所有区都画、可见区域居中、可拖可缩放（2026-11-30，backend#378）
 
 只跑了编译门禁和 Mac 上的纯逻辑检查（真实源码 + XCTest 垫片），没跑真机。
