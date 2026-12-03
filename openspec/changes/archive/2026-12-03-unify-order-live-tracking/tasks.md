@@ -33,5 +33,5 @@
 
 ## 5. 收尾
 
-- [ ] 5.1 负责人真机跑第 1–3 批新增与改动的用例，执行数不为 0
-- [ ] 5.2 全部勾完后归档本变更
+- [x] 5.1 负责人真机跑第 1–3 批新增与改动的用例，执行数不为 0（2026-12-03 iPhone 16 Pro，main 63e1adb9：OrderLiveTrackerTests、OrderLiveTrackerPeerTests、BlindOrderPageAnnouncementTests、VolunteerOrderLiveTrackingTests、BlindVolunteerDistanceTests passed=53 failed=0）
+- [x] 5.2 全部勾完后归档本变更
