@@ -209,6 +209,30 @@ final class LiveActivityPushTokenTests: XCTestCase {
         XCTAssertEqual(recorder.calls.map(\.1), ["blind"])
     }
 
+    /// 登出前发出、登出后才回来的上传不能记成「传过了」：后端随设备解绑删了它，同一账号再登录要重传。
+    func testAnUploadThatLandsAfterLogoutDoesNotCountAsReported() async {
+        final class Gate: @unchecked Sendable {
+            var release: CheckedContinuation<Void, Never>?
+            var uploads = 0
+        }
+        let gate = Gate()
+        let reporter = LiveActivityPushToStartReporter()
+        reporter.context = { self.context(.blind) }
+        reporter.upload = { _, _ in
+            gate.uploads += 1
+            if gate.uploads == 1 { await withCheckedContinuation { gate.release = $0 } }
+        }
+        let first = Task { await reporter.receive(hexToken: "blind", for: .blindOrder) }
+        while gate.release == nil { await Task.yield() }
+
+        reporter.forget()
+        gate.release?.resume()
+        await first.value
+        await reporter.reportIfNeeded()
+
+        XCTAssertEqual(gate.uploads, 2)
+    }
+
     func testUnsetRoleHasNoCardKind() {
         XCTAssertNil(LiveActivityPushToStartReporter.kind(for: .unset))
     }

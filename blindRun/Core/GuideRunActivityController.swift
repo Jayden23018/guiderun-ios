@@ -176,6 +176,12 @@ final class GuideRunActivityController {
             end()
             return
         }
+        // 离开跑不到 30 分钟才约好：不收卡，这张卡直接当第二段（后端推的也是 `preStart`，契约第 4 条），
+        // 接下来 `sync` 原地更新它；收了再起会在锁屏上留两张。
+        if current != nil, let plannedStart = attributes.plannedStart,
+           Date() >= plannedStart.addingTimeInterval(-GuideRunActivityContentBuilder.preStartLeadTime) {
+            return
+        }
         let dismissal = ActivityUIDismissalPolicy.after(Date().addingTimeInterval(GuideRunActivityContentBuilder.bookedLingerTime))
         let booked = ActivityContent(state: GuideRunActivityContentBuilder.bookedState, staleDate: nil)
         if let current, current.attributes == attributes {

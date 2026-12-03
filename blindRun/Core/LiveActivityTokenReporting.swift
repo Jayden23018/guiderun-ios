@@ -121,6 +121,8 @@ final class LiveActivityTokenWatcher<Attributes: ActivityAttributes> {
                 NSLog("[AidRun] 实时活动拿到推送 token（%d 位）", hex.count)
                 await self?.onToken(activity, hex)
             }
+            // 卡结束后序列跟着结束：放掉这一项，不让字典随订单数一直长。
+            self?.tokenTasks[activity.id] = nil
         }
     }
 
@@ -169,6 +171,8 @@ final class LiveActivityPushToStartReporter {
     private var tokens: [CardKind: String] = [:]
     private var reported: (context: Context, token: String)?
     private var inFlight: (context: Context, token: String)?
+    /// `forget` 一次加一。登出前发出、登出后才回来的上传不许记成「传过了」：后端已经删了它。
+    private var generation = 0
     private var observing = false
 
     init() {}
@@ -196,9 +200,10 @@ final class LiveActivityPushToStartReporter {
         if let reported, reported.context == context, reported.token == token { return }
         if let inFlight, inFlight.context == context, inFlight.token == token { return }
         inFlight = (context, token)
+        let startedIn = generation
         do {
             try await upload(context.deviceToken, token)
-            reported = (context, token)
+            if generation == startedIn { reported = (context, token) }
         } catch {
             NSLog("[AidRun] 上传实时活动 push-to-start token 失败：%@", String(describing: error))
         }
@@ -207,6 +212,7 @@ final class LiveActivityPushToStartReporter {
 
     /// 会话结束：后端随设备解绑删了它，下次登录要重传。系统给的 token 本身不变，留着。
     func forget() {
+        generation += 1
         reported = nil
         inFlight = nil
     }
