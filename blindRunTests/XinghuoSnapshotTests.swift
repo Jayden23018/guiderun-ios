@@ -89,11 +89,11 @@ final class XinghuoSnapshotTests: XCTestCase {
         let nearby = snapshot.nearby!
         for role in [UserRole.volunteer, .blind] {
             let text = XinghuoCopy.nearbySummary(snapshot, nearby: nearby, role: role, origin: shenzhenBay)
-            XCTAssertEqual(text, "10 公里内还没有陪跑员。附近人还不多。此刻没有人在同行，今天还没有跑完的。本市还没有陪跑员。", "\(role)")
+            XCTAssertEqual(text, "10 公里内陪跑员还不多。附近人还不多。此刻没有人在同行，今天还没有跑完的。本市还没有陪跑员。", "\(role)")
             XCTAssertFalse(text.contains("0 位"), "\(role)：不念「0 位」")
             let card = XinghuoCopy.nearbyCard(snapshot, nearby: nearby, role: role, origin: shenzhenBay)
             XCTAssertNil(card.number, "\(role)：0 不当主角数字")
-            XCTAssertEqual(card.headline, "10 公里内还没有陪跑员")
+            XCTAssertEqual(card.headline, "10 公里内陪跑员还不多", "附近 0 位可能是后端把不足 3 位的大格压掉了，不说「还没有」")
         }
     }
 
@@ -244,23 +244,23 @@ final class XinghuoSnapshotTests: XCTestCase {
             return XinghuoSnapshot.Area(lat: lat, lng: lng, kind: kind, level: level)
         }
         // 最深的跑者片区在正北，最深的陪跑员片区在正东 —— 说的是陪跑员。
-        let areas = [area(east: 0, north: 2000, kind: .runner, level: 3), area(east: 2000, north: 0, level: 3),
-                     area(east: -2000, north: 0, level: 1)]
+        let areas = [area(east: 0, north: 4000, kind: .runner, level: 3), area(east: 4000, north: 0, level: 3),
+                     area(east: -4000, north: 0, level: 2)]
         XCTAssertEqual(XinghuoCopy.densestDirection(areas, from: shenzhenBay), "在你正东方向")
         XCTAssertEqual(XinghuoCopy.densestDirection([area(east: 100, north: 100, level: 2)], from: shenzhenBay), "就在你身边")
-        XCTAssertNil(XinghuoCopy.densestDirection([area(east: 0, north: 2000, kind: .runner, level: 3)], from: shenzhenBay))
+        XCTAssertNil(XinghuoCopy.densestDirection([area(east: 0, north: 4000, kind: .runner, level: 3)], from: shenzhenBay))
     }
 
-    /// 后端格子约 1 公里：站在最密那一格里的人离格子中心最远约 707 米（半个对角线）。
-    /// 500 米：旧的 300 米阈值会说「在你正东方向」，其实人就在那一格里。800 米已经出了半个对角线，照说方向。
+    /// 后端格子约 3 公里（#1100 起陪跑员和跑者一样）：站在最密那一格里的人离格子中心最远约 2121 米（半个对角线）。
+    /// 1500 米：旧的 1 公里格子阈值（707 米）会说「在你正东方向」，其实人就在那一格里。2500 米已经出了半个对角线，照说方向。
     func testDensestAreaWithinHalfAGridDiagonalIsBesideYou() {
         func east(_ meters: Double) -> [XinghuoSnapshot.Area] {
             let lng = shenzhenBay.longitude + meters / (XinghuoCopy.metersPerDegreeLatitude * cos(shenzhenBay.latitude * .pi / 180))
             return [XinghuoSnapshot.Area(lat: shenzhenBay.latitude, lng: lng, kind: .volunteer, level: 3)]
         }
-        XCTAssertEqual(XinghuoCopy.nearbyMeters, 707, accuracy: 1)
-        XCTAssertEqual(XinghuoCopy.densestDirection(east(500), from: shenzhenBay), "就在你身边")
-        XCTAssertEqual(XinghuoCopy.densestDirection(east(800), from: shenzhenBay), "在你正东方向")
+        XCTAssertEqual(XinghuoCopy.nearbyMeters, 2121, accuracy: 1)
+        XCTAssertEqual(XinghuoCopy.densestDirection(east(1500), from: shenzhenBay), "就在你身边")
+        XCTAssertEqual(XinghuoCopy.densestDirection(east(2500), from: shenzhenBay), "在你正东方向")
     }
 
     // MARK: - 工具

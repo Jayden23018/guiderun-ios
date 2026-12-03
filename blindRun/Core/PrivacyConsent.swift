@@ -87,7 +87,7 @@ enum PrivacyConsentPurpose: String, CaseIterable, Sendable {
         switch self {
         case .appLaunch: return 5
         case .volunteerIdentity: return 1
-        case .blindVisionProfile: return 1
+        case .blindVisionProfile: return 2
         case .voiceOrderThirdPartyLLM: return 1
         case .blindLocationTrack: return 1
         case .volunteerLocationTrack: return 1
@@ -158,8 +158,8 @@ enum PrivacyConsentPurpose: String, CaseIterable, Sendable {
                 // 2026-12-02 按「向第三方提供」处理（后端 Jayden23018/blind-run-backend#394 负责人 12-01 定、#1094 交接）：
                 // 陪跑员不是平台员工，对盲人来说就是平台以外的人，PIPL 第二十三条要求告知接收方。下单时具体是谁定不下来，
                 // 所以按**类别**写清接收方 + 目的 + 信息种类，再加「具体是谁接单，接单后看得到」。
-                // **不 +1 `disclosureVersion`**：下发点、下发内容、接收方范围一个字节没变（接单前就下发给候选陪跑员，
-                // 包括没接单的人，此前就写了），变的只是把接收方的类别和目的说全 —— 负责人定「维持现有单独同意并补足告知」。
+                // 2026-12-03 负责人定 `disclosureVersion` 升到 2（1 → 2）：下发点没变，但告知内容补了接收方类别和目的，
+                // 按规矩重新取得同意；已同意过的人下次打开视力卡会再看到同意页。
                 "你填了之后，这些信息会连同你的牵引方式偏好，提供给你附近的候选陪跑员。他们都经过实名认证、人脸活体核验和人工审核。",
                 // 🚩 后端点名要求写进同意文案的事实（`compliance-gap-20260910.md` CG-2）。
                 // 强度说明：把「会被谁看到、什么阶段看到」写进同意界面，是对 PIPL 第三十条

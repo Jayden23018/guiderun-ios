@@ -351,9 +351,9 @@ final class PrivacyConsentTests: XCTestCase {
             // 依据链见 `docs/research/vision-level-collection-ui-20260910.md`。
             // 属「同一行为换个说法」，不属「行为变了」。
             .volunteerIdentity: (1, 57_319_275),
-            // 2026-12-02 指纹变了而版本号不动（backend#1094）：补足接收方类别与目的，下发点没变，属换说法；
-            // 一并修正 #1074「牵引绳」→「陪跑绳」后没跟着换的旧指纹。
-            .blindVisionProfile: (1, 834_717_668),
+            // 2026-12-02 指纹变了（backend#1094，iOS #1076）：补足接收方类别与目的；一并修正 #1074「牵引绳」→「陪跑绳」后没换的旧指纹。
+            // 2026-12-03 版本号 1 → 2，指纹不变：负责人定升版，告知补了接收方类别和目的，按规矩重新取得同意。
+            .blindVisionProfile: (2, 834_717_668),
             .voiceOrderThirdPartyLLM: (1, 90_249_455),
             // 2026-10-14 新增（#368）。文案与安卓 `ConsentPurpose.kt` 的 BLIND_ / VOLUNTEER_LOCATION_TRACK 逐字一致，
             // 改这两行指纹时，去安卓仓库把同一段文案一起改（这里只拦得住 iOS 一侧单独变动）。
