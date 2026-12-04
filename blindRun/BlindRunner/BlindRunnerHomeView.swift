@@ -300,7 +300,7 @@ final class BlindRunnerHomeViewModel: ObservableObject {
                     plannedEnd: activeOrder.plannedEnd
                 )
             } else {
-                appState.liveEscortCoordinator.clearOwnedOrder()
+                appState.liveEscortCoordinator.releaseVanishedOrder(previousOrderID, orders: orders)
             }
             syncOrderLiveActivityAfterLoad()
             // ponytail: 两个请求先后发，播报多等一次往返；嫌慢时改成与 `/active` 并发。
@@ -938,9 +938,9 @@ private extension BlindRunnerHomeView {
         case .startPlacePicker: BlindHomeStartPlaceRoute(favoritePlaces: favoritePlaces, path: $path)
         case .favoritePlaceList: BlindFavoritePlaceListRoute(favoritePlaces: favoritePlaces, path: $path)
         case .orderStatus(let orderId):
-            BlindOrderStatusView(orderId: orderId, safetyRequest: $viewModel.orderSafetyRequest) { updatedOrder in
-                viewModel.applyOrderDetail(updatedOrder)
-            }
+            // 按单号定身份：求助把栈 `[B]` 换成 `[A]`（同层同路由）时不复用 B 的页面和 VM（`.onAppear` 才会按 A 重新启动）。
+            BlindOrderStatusView(orderId: orderId, safetyRequest: $viewModel.orderSafetyRequest) { viewModel.applyOrderDetail($0) }
+                .id(orderId)
         case .help: BlindRunnerHelpView(isFirstRun: true)
         }
     }

@@ -47,8 +47,8 @@ extension VolunteerHomeViewModel {
                 orderID: activeOrder.orderId, status: activeOrder.status,
                 plannedEnd: activeOrder.plannedEnd
             )
-        } else {
-            appState?.liveEscortCoordinator.clearOwnedOrder()
+        } else if let appState {
+            appState.liveEscortCoordinator.releaseVanishedOrder(previousOrderID, orders: appState.orders)
         }
         // 订单交给协调器之后再判：协调器这时才答得出这一单要不要问同一件事（#420）。
         requestTrackConsentIfStandbyResumesWithoutIt()

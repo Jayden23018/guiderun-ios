@@ -113,7 +113,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     private let motionRecorder: any RunMotionRecording
     private weak var webSocketService: WebSocketService?
     private weak var locationService: LocationService?
-    private var role: UserRole?
+    private(set) var role: UserRole? // `private(set)`：`+PeerLocation.swift` 要读
     private var identityKey: String?
     private var reportTask: Task<Void, Never>?
     private var reconcileTask: Task<Void, Never>?
@@ -143,6 +143,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     private var liveActivityTargetMeters: Int?
     private var lastLiveActivityRefreshAt: Date?
     private var latestTrackStats: TrackStats?
+    var terminatedOrders = TerminatedOrderLedger() // 非 private：`+Release.swift` 的收尾分支也要记终态
     private var liveActivityRefreshTask: Task<Void, Never>?
 
     #if DEBUG
@@ -234,6 +235,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
             ClientFlowDiagnostics.record(event: "coalesced", operation: "escort-session")
             return
         }
+        guard terminatedOrders.admits(orderID: orderID, status: status) else { return }
         BlindMidRunDepartureRecord.shared.observe(orderID: orderID, status: status)
         if let previous = activeOrderID, previous != orderID {
             realtimeCoordinator.unregisterActiveOrder(previous)
@@ -278,21 +280,6 @@ final class LiveEscortSessionCoordinator: ObservableObject {
             role = nil
             locationService = nil
         }
-    }
-
-    func freshPeerCoordinate(now: Date = Date()) -> LocatedCoordinate? {
-        guard let orderID = activeOrderID, let role else { return nil }
-        let peerRole: RealtimePeerRole = role == .blind ? .volunteer : .blind
-        guard let sample = realtimeCoordinator.latestPeerLocation(orderID: orderID, ownerRole: peerRole) else {
-            return nil
-        }
-        let capturedAt = Date(timeIntervalSince1970: TimeInterval(sample.timestampMilliseconds) / 1_000)
-        guard PeerLocationFreshness(threshold: Self.peerFreshness).isFresh(capturedAt: capturedAt, now: now) else { return nil }
-        return BackendCoordinateNormalizer.backend(
-            latitude: sample.latitude,
-            longitude: sample.longitude,
-            capturedAt: capturedAt
-        )
     }
 
     private func bindDependencies() {
