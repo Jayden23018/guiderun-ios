@@ -9,6 +9,7 @@ extension LiveEscortSessionCoordinator {
     /// 订单页 `apply` 已经把新状态交过 `updateOwnedOrder`，终态时不走这里（会多一次登记和换绿卡请求）。
     func releaseOwnedOrder(_ orderID: Int64, status: RunOrderStatus?) {
         realtimeCoordinator.unregisterActiveOrder(orderID)
+        if let status, status.isTerminal { _ = terminatedOrders.admits(orderID: orderID, status: status) }
         if status == .completed, let following = activeOrderID, following != orderID {
             // 协调器正跟着另一单在跑：A 单跑完的消息迟到，不许拆掉 B 单的会话和跑步卡。
             // A 的里程早已随换单清掉，这里也换不出带里程的绿卡，只注销 A。
@@ -48,7 +49,7 @@ extension LiveEscortSessionCoordinator {
     }
 }
 
-/// 本次登录里到过终态（`isTerminal`）的单。订单状态机里终态不会再变回活跃态，所以只增不减，登出时随 `reset` 换新。
+/// 到过终态（`isTerminal`）的单。订单状态机里终态不会再变回活跃态、订单号全局唯一，所以整个进程里只增不减。
 ///
 /// 拦的是终态之后迟到的旧回包：订单页的详情请求发在跑完前、回来在跑完后，内容是 `IN_PROGRESS`。
 /// `OrderStatusReconciler` 在终态时已删掉这一单的记录，拦不住它；不拦的话 `updateOwnedOrder` 会把

@@ -143,7 +143,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     private var liveActivityTargetMeters: Int?
     private var lastLiveActivityRefreshAt: Date?
     private var latestTrackStats: TrackStats?
-    private var terminatedOrders = TerminatedOrderLedger()
+    var terminatedOrders = TerminatedOrderLedger() // 非 private：`+Release.swift` 的收尾分支也要记终态
     private var liveActivityRefreshTask: Task<Void, Never>?
 
     #if DEBUG
@@ -272,7 +272,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
 
     func reset(clearIdentity: Bool = true) {
         clearOwnedOrder()
-        if clearIdentity { declinedTrackConsentKeys = []; terminatedOrders = TerminatedOrderLedger() }
+        if clearIdentity { declinedTrackConsentKeys = [] }
         cancellables.removeAll()
         webSocketService = nil
         if clearIdentity {

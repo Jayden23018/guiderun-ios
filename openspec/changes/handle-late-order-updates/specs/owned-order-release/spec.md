@@ -12,7 +12,7 @@
 - **THEN** 详情回来后不动下一单的会话
 
 ### Requirement: A terminal order does not reopen
-一单到过终态（`COMPLETED`、`CANCELLED`、`NO_VOLUNTEER`）后，同一次登录里再收到它的非终态 SHALL 被忽略，不重开陪跑会话和跑步卡。
+一单到过终态（`COMPLETED`、`CANCELLED`、`NO_VOLUNTEER`）后，同一进程里再收到它的非终态 SHALL 被忽略，不重开陪跑会话和跑步卡。
 
 #### Scenario: Late IN_PROGRESS response after COMPLETED
 - **WHEN** 跑完前发出的订单详情请求在 `COMPLETED` 处理之后才回来，内容是 `IN_PROGRESS`

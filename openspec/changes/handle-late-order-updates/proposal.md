@@ -8,7 +8,7 @@
 
 ## What Changes
 - 协调器加 `releaseVanishedOrder(_:orders:)`：只在正跟着这一单跑（`.inProgress`）时先问一次详情（`GET /api/orders/{id}`，限时 `HomeLoadPolicy.defaultTimeout`），`COMPLETED` 就换绿卡，其余、取不到、超时照原样收会话；没在跑或跟的不是这一单时立即 `clearOwnedOrder()`，与原来一样。等详情期间这一单已被别处收掉或换了单，就什么也不做。两端首页加载路径改调它。
-- `updateOwnedOrder`：本次登录里到过终态（`isTerminal`）的单，再来非终态一律忽略。登出时清空。
+- `updateOwnedOrder`：到过终态（`isTerminal`）的单，再来非终态一律忽略；经 `releaseOwnedOrder` 带终态收尾的也记下。订单号全局唯一，整个进程里只增不减。
 - `releaseOwnedOrder(_, .completed)`：协调器正跟着另一单时只注销这一单，不动正在跑的会话。
 - 不动：取消、转走、结束等待等其余收尾路径；订单页的终态处理；锁屏「约跑进度」卡。
 

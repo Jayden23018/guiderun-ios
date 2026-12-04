@@ -22,7 +22,9 @@ final class LiveEscortLateUpdateTests: XCTestCase {
         coordinator.releaseVanishedOrder(Self.orderId, orders: orders)
         try await waitUntil { coordinator.activeOrderID == nil }
 
-        XCTAssertEqual(controller.eventsForTesting.first, "finish-requested:\(Self.orderId):stats", "\(controller.eventsForTesting)")
+        let events = controller.eventsForTesting
+        XCTAssertTrue(events.contains("finish-requested:\(Self.orderId):stats"), "\(events)")
+        XCTAssertFalse(events.prefix { !$0.hasPrefix("finish-requested") }.contains("end"), "换绿卡之前跑步卡被收掉了：\(events)")
         XCTAssertEqual(orders.callCount("orderDetail(orderId:)"), 1)
     }
 
@@ -36,7 +38,7 @@ final class LiveEscortLateUpdateTests: XCTestCase {
         try await waitUntil { coordinator.activeOrderID == nil }
 
         XCTAssertFalse(controller.eventsForTesting.contains { $0.hasPrefix("finish-requested") }, "\(controller.eventsForTesting)")
-        XCTAssertEqual(controller.eventsForTesting.first, "end")
+        XCTAssertTrue(controller.eventsForTesting.contains("end"), "\(controller.eventsForTesting)")
     }
 
     /// 没在跑（还没出发）的单消失：不问详情，立即收会话，与原来的 `clearOwnedOrder()` 一样。
@@ -53,10 +55,11 @@ final class LiveEscortLateUpdateTests: XCTestCase {
     }
 
     /// 等详情期间推送已经把这一单收掉、又接上了下一单：详情回来后什么也不做，不许拆掉下一单。
+    /// 详情打桩成 `CANCELLED`：打成 `COMPLETED` 时「跟着另一单不拆」那条分支也会保住下一单，删掉守卫也照样绿。
     func testVanishedOrderAnswerArrivingAfterTheSessionMovedOnIsIgnored() async throws {
         let (_, coordinator) = makeRunningSession()
         let orders = FakeOrderService()
-        orders.orderDetailResult = .success(.preview(orderId: Self.orderId, status: .completed))
+        orders.orderDetailResult = .success(.preview(orderId: Self.orderId, status: .cancelled))
 
         coordinator.releaseVanishedOrder(Self.orderId, orders: orders)
         coordinator.updateOwnedOrder(orderID: Self.orderId + 1, status: .driverEnRoute)
@@ -79,14 +82,14 @@ final class LiveEscortLateUpdateTests: XCTestCase {
         XCTAssertFalse(realtime.registeredActiveOrderIDsForTesting.contains(Self.orderId))
     }
 
-    func testLoggingOutForgetsTerminatedOrders() {
+    /// 取消从页面收尾入口走（不经 `updateOwnedOrder`），同样要记下终态。
+    func testStaleInProgressAfterCancellationThroughReleaseDoesNotReopen() {
         let (_, coordinator) = makeRunningSession()
-        coordinator.updateOwnedOrder(orderID: Self.orderId, status: .cancelled)
-        coordinator.reset()
+        coordinator.releaseOwnedOrder(Self.orderId, status: .cancelled)
 
         coordinator.updateOwnedOrder(orderID: Self.orderId, status: .inProgress)
 
-        XCTAssertEqual(coordinator.activeOrderID, Self.orderId)
+        XCTAssertNil(coordinator.activeOrderID)
     }
 
     // MARK: 另一单跑完的消息迟到
@@ -109,6 +112,9 @@ final class LiveEscortLateUpdateTests: XCTestCase {
     private func makeRunningSession() -> (AppRealtimeCoordinator, LiveEscortSessionCoordinator) {
         let realtime = AppRealtimeCoordinator()
         let coordinator = LiveEscortSessionCoordinator(realtimeCoordinator: realtime)
+        // 要配身份和角色：没配时排队的 `evaluateSession` 一跑就 `clearRuntimeSession()`，结束跑步卡、清空里程，
+        // 异步用例等详情的那一下会让它先跑，断言就测不到真东西（生产里两者都有值）。
+        coordinator.configure(identityKey: "late-update-tests", role: .volunteer, webSocketService: nil)
         coordinator.updateOwnedOrder(orderID: Self.orderId, status: .inProgress)
         coordinator.submitTrackStats(Self.stats, orderID: Self.orderId)
         return (realtime, coordinator)
