@@ -30,7 +30,7 @@ extension VolunteerHomeViewModel {
                         plannedEnd: updated.plannedEnd
                     )
                 } else {
-                    self.leaveActiveOrder(updated)
+                    self.dropActiveOrder(updated.orderId, status: updated.status)
                 }
                 self.announceStatusChange(update, status: updated.status)
                 self.dispatchSummaryErrorMessage = nil

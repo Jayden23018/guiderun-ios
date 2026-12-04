@@ -2,25 +2,11 @@ import CoreLocation
 import SwiftUI
 
 extension VolunteerHomeViewModel {
-    /// 「当前订单」不再属于这位陪跑员：状态推送进了非活跃态，或失联事件把它转走了（#456）。
-    func dropActiveOrder(_ orderID: Int64) {
+    /// 「当前订单」不再属于这位陪跑员：状态推送进了非活跃态，或失联事件把它转走了（#456，`status` 传 `nil`）。
+    /// 跑完要换「跑完了」绿卡并保留里程，判据在 `releaseOwnedOrder`（#1081）。
+    func dropActiveOrder(_ orderID: Int64, status: RunOrderStatus? = nil) {
         activeOrder = nil
-        appState?.realtimeCoordinator.unregisterActiveOrder(orderID)
-        appState?.liveEscortCoordinator.clearOwnedOrder()
-    }
-
-    /// 状态推送把「当前订单」推出了活跃态。跑完不走 `dropActiveOrder`，走 `updateOwnedOrder(.completed)`：
-    /// 协调器在收会话之前把跑步卡换成「跑完了」（#1081，同盲人首页 `applyRealtimeStatus`）。
-    /// `clearOwnedOrder()` 会先收掉跑步卡、清空里程；而首页这条订阅排在订单页那条前面，
-    /// 订单页随后换绿卡时就没有里程了。
-    func leaveActiveOrder(_ updated: OrderDetailResponse) {
-        guard updated.status == .completed else {
-            dropActiveOrder(updated.orderId)
-            return
-        }
-        activeOrder = nil
-        appState?.realtimeCoordinator.unregisterActiveOrder(updated.orderId)
-        appState?.liveEscortCoordinator.updateOwnedOrder(orderID: updated.orderId, status: .completed)
+        appState?.liveEscortCoordinator.releaseOwnedOrder(orderID, status: status)
     }
 
     func load(currentLocation: CLLocationCoordinate2D?, locationAuthorized: Bool) async {

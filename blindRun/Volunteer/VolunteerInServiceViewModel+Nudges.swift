@@ -45,8 +45,7 @@ extension VolunteerInServiceViewModel {
         }
         do {
             try await appState.orders.endWaiting(orderId: order.orderId)
-            appState.realtimeCoordinator.unregisterActiveOrder(order.orderId)
-            appState.liveEscortCoordinator.clearOwnedOrder()
+            appState.liveEscortCoordinator.releaseOwnedOrder(order.orderId, status: nil)
             // 手上的订单还停在 `DRIVER_ARRIVED`（宿主直接关页，不再刷新），锁屏卡不会自己走到结束分支。
             if #available(iOS 16.2, *) { GuideRunActivityController.shared.end() }
             stopPolling()
