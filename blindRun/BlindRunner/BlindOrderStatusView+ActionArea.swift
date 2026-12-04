@@ -10,22 +10,12 @@ extension BlindOrderStatusView {
     /// 这直接违反 `docs/research/blind-voice-booking-ia-20260805.md` §4「求助（`IN_PROGRESS` 时）
     /// 必须在首屏两次滑动内可达」。
     ///
-    /// 求助搬走之后这里剩下的两个都是**这一态的状态机动作**：等待中的「取消订单」、
-    /// 终态的「返回首页」。所以同日把整段从第 8 位提到主动作紧后面 —— 一个页面上
-    /// 「此刻能对这一单做的事」应该连在一起，中间不隔着分享和地图。
-    /// `IN_PROGRESS` 时这一段是空的（`canBlindRunnerCancel` 为假，`AGENTS.md` §5
-    /// 明确禁止服务中展示取消），所以那一态的布局不受这次移动影响。
+    /// 这一段只在只读退路 `trackingContent` 里画，而那条退路现在只接 `.unknown`（订单页 v7 / v8 之后，
+    /// 其余各态都有自己的页面，见 `BlindOrderStatusView+Flow.swift` 的 `content`）。
+    /// 原来的「取消订单」按钮因此走不到（`.unknown` 不可取消），2026-12-04 删除；
+    /// 可取消的几态在阶段页「···」菜单里取消（`BlindOrderStage`）。
     func actionSection(_ order: OrderDetailResponse) -> some View {
         VStack(spacing: 14) {
-            if viewModel.canShowCancel {
-                Button("取消订单") {
-                    showCancelConfirmation = true
-                }
-                .buttonStyle(TextButtonStyle(tint: AppColors.destructive, alignment: .center))
-                .accessibilityLabel("取消订单")
-                .accessibilityHint("需要确认后取消")
-            }
-
             if order.status.isTerminal && order.status != .completed {
                 PrimaryButton("返回首页") {
                     dismiss()

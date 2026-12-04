@@ -108,7 +108,7 @@ extension BlindOrderStatusView {
     ///    看不见屏幕的人靠它知道这个按钮存在，那才是它真正的发现路径。
     ///
     /// `buttonShapeOutlineIfNeeded` 不能省：这一段降级后是纯文字按钮，开启「按钮形状」
-    /// 的低视力用户否则看不出它可点（与 `actionSection` 的「取消订单」同一条理由）。
+    /// 的低视力用户否则看不出它可点。
     @ViewBuilder
     func keepWaitingSection(_ order: OrderDetailResponse) -> some View {
         if viewModel.canShowKeepWaiting {

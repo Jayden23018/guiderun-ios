@@ -9,6 +9,20 @@ extension VolunteerHomeViewModel {
         appState?.liveEscortCoordinator.clearOwnedOrder()
     }
 
+    /// 状态推送把「当前订单」推出了活跃态。跑完不走 `dropActiveOrder`，走 `updateOwnedOrder(.completed)`：
+    /// 协调器在收会话之前把跑步卡换成「跑完了」（#1081，同盲人首页 `applyRealtimeStatus`）。
+    /// `clearOwnedOrder()` 会先收掉跑步卡、清空里程；而首页这条订阅排在订单页那条前面，
+    /// 订单页随后换绿卡时就没有里程了。
+    func leaveActiveOrder(_ updated: OrderDetailResponse) {
+        guard updated.status == .completed else {
+            dropActiveOrder(updated.orderId)
+            return
+        }
+        activeOrder = nil
+        appState?.realtimeCoordinator.unregisterActiveOrder(updated.orderId)
+        appState?.liveEscortCoordinator.updateOwnedOrder(orderID: updated.orderId, status: .completed)
+    }
+
     func load(currentLocation: CLLocationCoordinate2D?, locationAuthorized: Bool) async {
         guard let appState else { return }
         if pageRefresh.isRunning {

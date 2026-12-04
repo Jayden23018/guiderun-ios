@@ -268,7 +268,7 @@ final class BlindVolunteerDistanceTests: XCTestCase, BlindRunTestSupport {
         let statusViewModel = BlindOrderStatusViewModel()
         statusViewModel.order = makeOrder(orderId: 1, status: .rematching)
 
-        XCTAssertTrue(statusViewModel.canShowCancel)
+        XCTAssertTrue(statusViewModel.order?.status.canBlindRunnerCancel == true)
 
         let homeViewModel = BlindRunnerHomeViewModel()
         homeViewModel.activeOrder = makeOrder(orderId: 1, status: .rematching)
@@ -294,7 +294,7 @@ final class BlindVolunteerDistanceTests: XCTestCase, BlindRunTestSupport {
         let statusViewModel = BlindOrderStatusViewModel()
         statusViewModel.order = makeOrder(orderId: 1, status: .inProgress)
 
-        XCTAssertFalse(statusViewModel.canShowCancel)
+        XCTAssertFalse(statusViewModel.order?.status.canBlindRunnerCancel == true)
 
         let homeViewModel = BlindRunnerHomeViewModel()
         homeViewModel.activeOrder = makeOrder(orderId: 1, status: .inProgress)

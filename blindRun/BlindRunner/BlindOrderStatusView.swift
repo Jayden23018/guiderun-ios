@@ -246,10 +246,6 @@ final class BlindOrderStatusViewModel: ObservableObject {
         order?.status.canBlindRunnerTriggerEmergency == true
     }
 
-    var canShowCancel: Bool {
-        order?.status.canBlindRunnerCancel == true
-    }
-
     /// 上限到了就把按钮收起来，不留一个必定失败的控件 —— 对盲人来说
     /// 「按了、听到报错、再按、还是报错」比没有按钮更糟。
     ///
