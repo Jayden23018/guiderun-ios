@@ -108,6 +108,10 @@ enum AppConstants {
     enum Timing {
         // 盲人端订单状态轮询间隔
         static let orderPollingInterval: TimeInterval = 5.0
+        /// `GET /api/orders/{id}/track` 的最小间隔。两端订单页与锁屏卡共用这一个数：
+        /// 两端刷新频率不同，两人看到的公里数就会对不上；锁屏卡和订单页对不上，盲人端跑动中会多发请求。
+        /// 10 秒是我们自己定的，不是契约值；后端给了频率约束就按他们的改。
+        nonisolated static let trackRefreshInterval: TimeInterval = 10
         // 预约最少提前时间（分钟）
         static let minimumBookingLeadMinutes: Int = 30
         /// 预约最远提前天数。镜像后端 `app.order.max-lead-days`（默认 7，2026-09-05 随跨天预约上线）。

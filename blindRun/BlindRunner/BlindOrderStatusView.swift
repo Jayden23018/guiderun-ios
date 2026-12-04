@@ -230,7 +230,8 @@ final class BlindOrderStatusViewModel: ObservableObject {
     ///
     /// 🚩 10 秒是**我们自己定的**，不是契约值。后端对这个端点有没有频率约束尚未答复
     /// （`demo/docs/handoff.md` 2026-09-15 那条仍是未答项）。他们给了值就按他们的改。
-    static let trackPollingInterval: TimeInterval = 10
+    /// 两端与锁屏卡共用 `AppConstants.Timing.trackRefreshInterval`，改那里。
+    static let trackPollingInterval: TimeInterval = AppConstants.Timing.trackRefreshInterval
 
     /// 完成态那一次**终值**拉取的限时。
     ///

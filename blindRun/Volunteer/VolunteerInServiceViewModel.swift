@@ -71,16 +71,14 @@ final class VolunteerInServiceViewModel: ObservableObject {
     @Published var weakLocationSince: Date?
     @Published var isTogglingPause = false
     @Published var supportRequestState: VolunteerSupportRequestState = .idle
-    /// 上一次已经播报（或进页时已经跑过）的整公里数。`nil` = 还没拿到过数字，第一次只记不播。
-    private var lastAnnouncedKilometer: Int?
+    /// 每公里播报的基线，与盲人端同一个判定：第一个样本只记不播，整公里数变大才播。
+    private var kilometerMilestones = KilometerMilestoneTracker()
     private let voiceBroadcastEnabled: () -> Bool
     /// 结束等待的请求在路上。那期间收到的 `CANCELLED` 是它自己造成的，不播「跑者取消了」。
     var isEndingWait = false
 
-    /// 轨迹节流。订单每 5 秒轮一次，而三个数字没必要跟得那么紧 ——
-    /// 与盲人端 `BlindOrderStatusViewModel.trackPollingInterval` 取同一个值，
+    /// 轨迹节流到 `AppConstants.Timing.trackRefreshInterval`，与盲人端同一个值：
     /// 两端刷新频率不同会让「他那边已经 3.2 公里，我这边还是 3.1」变成常态。
-    static let trackPollingInterval: TimeInterval = 10
     private var lastTrackFetchAt: Date?
     /// init 时种下的订单还没跑过 `order.didSet`（实时活动同步）。`configure` 拿到 `appState` 后补一次。
     private var seededOrderPendingSideEffects: Bool
@@ -239,7 +237,7 @@ final class VolunteerInServiceViewModel: ObservableObject {
             return
         }
         let now = Date()
-        if let last = lastTrackFetchAt, now.timeIntervalSince(last) < Self.trackPollingInterval { return }
+        if let last = lastTrackFetchAt, now.timeIntervalSince(last) < AppConstants.Timing.trackRefreshInterval { return }
         lastTrackFetchAt = now
         do {
             let track = try await appState.safety.orderTrack(orderId: order.orderId)
@@ -252,11 +250,10 @@ final class VolunteerInServiceViewModel: ObservableObject {
     }
 
     /// 耳机语音播报开着时，每跨过一个整公里念一次（08 §二）。进页时已经跑过的公里不补念。
+    /// 基线先走、再看开关：语音关着时跨过的公里也算「播过」，打开后不补念。
     func announceKilometerIfNeeded(_ stats: TrackStats?) {
-        guard let meters = stats?.distanceMeters, meters >= 0 else { return }
-        let km = Int(meters / 1_000)
-        defer { lastAnnouncedKilometer = max(km, lastAnnouncedKilometer ?? km) }
-        guard let last = lastAnnouncedKilometer, km > last, voiceBroadcastEnabled(),
+        guard let km = kilometerMilestones.milestone(forDistanceMeters: stats?.distanceMeters),
+              voiceBroadcastEnabled(),
               let duration = stats?.durationText else { return }
         speechService?.speak(VolunteerRunCopy.kilometerAnnouncement(km: km, duration: duration), essential: true)
     }
