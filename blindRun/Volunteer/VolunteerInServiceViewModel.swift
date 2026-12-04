@@ -72,6 +72,7 @@ final class VolunteerInServiceViewModel: ObservableObject {
     @Published var isTogglingPause = false
     @Published var supportRequestState: VolunteerSupportRequestState = .idle
     /// 每公里播报的基线，与盲人端同一个判定：第一个样本只记不播，整公里数变大才播。
+    /// 与盲人端不同的是这里从不 `reset()`，沿用改成共用判定之前的行为。
     private var kilometerMilestones = KilometerMilestoneTracker()
     private let voiceBroadcastEnabled: () -> Bool
     /// 结束等待的请求在路上。那期间收到的 `CANCELLED` 是它自己造成的，不播「跑者取消了」。

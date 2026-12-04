@@ -328,8 +328,8 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     // MARK: - Status Copy Mapping (docs/09 section 7)
 
-    /// The blind runner's "status just changed" sentence. It is the same sentence as
-    /// `RunOrderStatus.blindRunnerAnnouncement`, so it forwards to it. Edit the copy there.
+    /// 跑者「状态刚变成这个」那一句。与 `RunOrderStatus.blindRunnerAnnouncement` 是同一句，
+    /// 所以直接转过去，不再各写一份；改文案去那里改。
     static func statusAnnouncement(for status: RunOrderStatus) -> String {
         status.blindRunnerAnnouncement
     }
