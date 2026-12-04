@@ -47,3 +47,25 @@ extension LiveEscortSessionCoordinator {
         }
     }
 }
+
+/// 本次登录里到过终态（`isTerminal`）的单。订单状态机里终态不会再变回活跃态，所以只增不减，登出时随 `reset` 换新。
+///
+/// 拦的是终态之后迟到的旧回包：订单页的详情请求发在跑完前、回来在跑完后，内容是 `IN_PROGRESS`。
+/// `OrderStatusReconciler` 在终态时已删掉这一单的记录，拦不住它；不拦的话 `updateOwnedOrder` 会把
+/// 收掉的会话和跑步卡重新打开，而轮询已停，没有东西再纠正。
+struct TerminatedOrderLedger {
+    private var orderIDs: Set<Int64> = []
+
+    /// 这次状态能不能交给协调器。终态顺便记下来。
+    mutating func admits(orderID: Int64, status: RunOrderStatus) -> Bool {
+        if status.isTerminal {
+            orderIDs.insert(orderID)
+            return true
+        }
+        guard !orderIDs.contains(orderID) else {
+            ClientFlowDiagnostics.record(event: "stale-after-terminal", operation: "escort-session")
+            return false
+        }
+        return true
+    }
+}

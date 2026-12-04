@@ -113,7 +113,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     private let motionRecorder: any RunMotionRecording
     private weak var webSocketService: WebSocketService?
     private weak var locationService: LocationService?
-    private var role: UserRole?
+    private(set) var role: UserRole? // `private(set)`：`+PeerLocation.swift` 要读
     private var identityKey: String?
     private var reportTask: Task<Void, Never>?
     private var reconcileTask: Task<Void, Never>?
@@ -143,8 +143,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     private var liveActivityTargetMeters: Int?
     private var lastLiveActivityRefreshAt: Date?
     private var latestTrackStats: TrackStats?
-    /// 本次登录里到过终态的单。订单状态机里终态不会再变回活跃态，所以只增不减，登出时随 `reset` 清空。
-    private var terminatedOrderIDs: Set<Int64> = []
+    private var terminatedOrders = TerminatedOrderLedger()
     private var liveActivityRefreshTask: Task<Void, Never>?
 
     #if DEBUG
@@ -236,12 +235,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
             ClientFlowDiagnostics.record(event: "coalesced", operation: "escort-session")
             return
         }
-        // 终态之后迟到的旧回包（请求发在跑完前、回来在跑完后）不许把收掉的会话和跑步卡重新打开。
-        if terminatedOrderIDs.contains(orderID), !status.isTerminal {
-            ClientFlowDiagnostics.record(event: "stale-after-terminal", operation: "escort-session")
-            return
-        }
-        if status.isTerminal { terminatedOrderIDs.insert(orderID) }
+        guard terminatedOrders.admits(orderID: orderID, status: status) else { return }
         BlindMidRunDepartureRecord.shared.observe(orderID: orderID, status: status)
         if let previous = activeOrderID, previous != orderID {
             realtimeCoordinator.unregisterActiveOrder(previous)
@@ -278,7 +272,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
 
     func reset(clearIdentity: Bool = true) {
         clearOwnedOrder()
-        if clearIdentity { declinedTrackConsentKeys = []; terminatedOrderIDs = [] }
+        if clearIdentity { declinedTrackConsentKeys = []; terminatedOrders = TerminatedOrderLedger() }
         cancellables.removeAll()
         webSocketService = nil
         if clearIdentity {
@@ -286,21 +280,6 @@ final class LiveEscortSessionCoordinator: ObservableObject {
             role = nil
             locationService = nil
         }
-    }
-
-    func freshPeerCoordinate(now: Date = Date()) -> LocatedCoordinate? {
-        guard let orderID = activeOrderID, let role else { return nil }
-        let peerRole: RealtimePeerRole = role == .blind ? .volunteer : .blind
-        guard let sample = realtimeCoordinator.latestPeerLocation(orderID: orderID, ownerRole: peerRole) else {
-            return nil
-        }
-        let capturedAt = Date(timeIntervalSince1970: TimeInterval(sample.timestampMilliseconds) / 1_000)
-        guard PeerLocationFreshness(threshold: Self.peerFreshness).isFresh(capturedAt: capturedAt, now: now) else { return nil }
-        return BackendCoordinateNormalizer.backend(
-            latitude: sample.latitude,
-            longitude: sample.longitude,
-            capturedAt: capturedAt
-        )
     }
 
     private func bindDependencies() {
