@@ -170,10 +170,18 @@ final class RunLiveActivityController {
     /// 跑完（稿 B9 / 「五」第二段 · 两端）：同一版式换绿底「跑完了」，锁屏留 30 分钟。两端都走这里。
     ///
     /// 只处理**这一单还活着的那张**跑步卡：没跑过（直接从约好取消到完成之类）就没有卡，不为「跑完了」新起一张。
+    ///
+    /// 已经换成「跑完了」的卡不再换第二次（#1081）。同一条 `COMPLETED` 推送，首页和订单页各调一次
+    /// `updateOwnedOrder(.completed)`；后到的那次里程已被清空，而前一次的 `end` 还没落地、系统仍报这张卡活着。
+    /// 不挡的话，后一次会用没有里程的内容再结束一遍。
     func finish(orderID: Int64, stats: TrackStats?, targetDistanceMeters: Int?, now: Date = Date()) {
+        #if DEBUG
+        // 单测里不起真卡，下面的 guard 必然返回；用例靠这一条看「换绿卡时手上有没有里程」。
+        eventsForTesting.append("finish-requested:\(orderID):\(stats == nil ? "no-stats" : "stats")")
+        #endif
         adoptRunningActivityIfNeeded()
         guard let running = Activity<RunLiveActivityAttributes>.activities.first(where: {
-            $0.attributes.orderID == orderID && $0.activityState != .ended
+            $0.attributes.orderID == orderID && $0.activityState != .ended && !lingeringActivityIDs.contains($0.id)
         }) else { return }
         let content = RunLiveActivityContentBuilder.contentState(
             from: stats,
