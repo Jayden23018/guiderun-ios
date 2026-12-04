@@ -143,6 +143,8 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     private var liveActivityTargetMeters: Int?
     private var lastLiveActivityRefreshAt: Date?
     private var latestTrackStats: TrackStats?
+    /// 本次登录里到过终态的单。订单状态机里终态不会再变回活跃态，所以只增不减，登出时随 `reset` 清空。
+    private var terminatedOrderIDs: Set<Int64> = []
     private var liveActivityRefreshTask: Task<Void, Never>?
 
     #if DEBUG
@@ -234,6 +236,12 @@ final class LiveEscortSessionCoordinator: ObservableObject {
             ClientFlowDiagnostics.record(event: "coalesced", operation: "escort-session")
             return
         }
+        // 终态之后迟到的旧回包（请求发在跑完前、回来在跑完后）不许把收掉的会话和跑步卡重新打开。
+        if terminatedOrderIDs.contains(orderID), !status.isTerminal {
+            ClientFlowDiagnostics.record(event: "stale-after-terminal", operation: "escort-session")
+            return
+        }
+        if status.isTerminal { terminatedOrderIDs.insert(orderID) }
         BlindMidRunDepartureRecord.shared.observe(orderID: orderID, status: status)
         if let previous = activeOrderID, previous != orderID {
             realtimeCoordinator.unregisterActiveOrder(previous)
@@ -270,7 +278,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
 
     func reset(clearIdentity: Bool = true) {
         clearOwnedOrder()
-        if clearIdentity { declinedTrackConsentKeys = [] }
+        if clearIdentity { declinedTrackConsentKeys = []; terminatedOrderIDs = [] }
         cancellables.removeAll()
         webSocketService = nil
         if clearIdentity {
