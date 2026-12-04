@@ -47,7 +47,7 @@ extension VolunteerHomeViewModel {
                 guard let self,
                       let current = self.activeOrder,
                       current.status.isTakenAwayWhenVolunteerLost else { return }
-                self.dropActiveOrder(current.orderId)
+                self.dropActiveOrder(current.orderId, status: nil)
             }
     }
 

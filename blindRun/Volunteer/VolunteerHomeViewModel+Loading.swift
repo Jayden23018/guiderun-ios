@@ -4,7 +4,7 @@ import SwiftUI
 extension VolunteerHomeViewModel {
     /// 「当前订单」不再属于这位陪跑员：状态推送进了非活跃态，或失联事件把它转走了（#456，`status` 传 `nil`）。
     /// 跑完要换「跑完了」绿卡并保留里程，判据在 `releaseOwnedOrder`（#1081）。
-    func dropActiveOrder(_ orderID: Int64, status: RunOrderStatus? = nil) {
+    func dropActiveOrder(_ orderID: Int64, status: RunOrderStatus?) {
         activeOrder = nil
         appState?.liveEscortCoordinator.releaseOwnedOrder(orderID, status: status)
     }
