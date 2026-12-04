@@ -110,8 +110,11 @@ extension blindRunUITests {
     }
 
     func cancelCurrentOrder(_ app: XCUIApplication) {
-        let cancelButton = app.buttons["取消订单"].firstMatch
+        // 订单页 v7 起没有「取消订单」按钮了（#1083 删掉的是走不到的旧退路）。刚下的单停在匹配态，
+        // 取消入口是信息列表最后一行「取消匹配」，与 `testBlindOrderStatusMatchingStateOffersCancelAndRuleNoticeInsteadOfKeepWaiting` 同一个控件。
+        let cancelButton = app.descendants(matching: .any)["blindOrderFlowLastRowButton"].firstMatch
         XCTAssertTrue(cancelButton.waitForExistence(timeout: 5), "Cloud smoke test should clean up its pending order")
+        XCTAssertEqual(cancelButton.label, "取消匹配", "Fresh booking should still be in the matching state")
         cancelButton.tap()
 
         // #1035：两步弹层，第一步「仍然取消」，第二步不带原因取消。
