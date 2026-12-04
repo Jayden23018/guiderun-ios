@@ -328,43 +328,10 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     // MARK: - Status Copy Mapping (docs/09 section 7)
 
+    /// 跑者「状态刚变成这个」那一句。与 `RunOrderStatus.blindRunnerAnnouncement` 是同一句，
+    /// 所以直接转过去，不再各写一份；改文案去那里改。
     static func statusAnnouncement(for status: RunOrderStatus) -> String {
-        switch status {
-        case .pendingMatch:
-            return "订单提交成功，系统正在为你派单。"
-        // 与 `RunOrderStatus.blindRunnerAnnouncement` 逐字相同。
-        // 🚨 不提轮次、不提「换了一位」——「无声拒绝」要求盲人无从得知自己被谁拒过。
-        case .pendingIntroCall:
-            return "有陪跑员响应了你的预约，请先与对方通话确认。"
-        // 与 `RunOrderStatus.blindRunnerAnnouncement` 逐字相同（同该文件其余各态的既有写法）。
-        case .scheduledConfirmed:
-            return "预约已确认。计划有变可在出发前打电话给陪跑员。"
-        case .pendingAccept:
-            return "陪跑员已接单，请前往或等待在预约出发地点。"
-        case .driverEnRoute:
-            return "陪跑员已出发，正在前往出发地点。"
-        // 与 `RunOrderStatus.blindRunnerAnnouncement` 同一句（不再叫盲人等对方开始，见那里）。
-        case .driverArrived:
-            return RunOrderStatus.blindRunnerArrivedCopy
-        case .inProgress:
-            return "陪跑已开始。"
-        case .completed:
-            return "陪跑已完成，感谢使用助盲跑。"
-        case .cancelled:
-            return "本次预约已取消。"
-        case .rematching:
-            return BlindRematchCopy.genericAnnouncement
-        // `NO_VOLUNTEER` 是**终态**：后端派单彻底失败时订单已经是
-        // `NO_VOLUNTEER` + `cancelledBy=SYSTEM`，这一单结束了。
-        // 旧文案「暂无可用志愿者，请稍后再试」把它说成还能等 —— 对看不见屏幕的人，
-        // 「被告知继续等一件已经结束的事」不是措辞问题，是事故。必须说出终态与出路。
-        case .noVolunteer:
-            return "没有匹配到陪跑员，本次预约已取消，你可以重新发起一次。"
-        // 后端新增了本客户端不认识的状态。宁可播一句「请刷新」，也不能因为编不出文案就静默 ——
-        // 盲人用户没有别的渠道知道订单变了。
-        case .unknown:
-            return "订单状态有更新，请刷新页面或稍后重试。"
-        }
+        status.blindRunnerAnnouncement
     }
 
     // MARK: - AVSpeechSynthesizerDelegate

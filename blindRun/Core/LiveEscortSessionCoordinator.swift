@@ -55,10 +55,10 @@ final class LiveEscortSessionCoordinator: ObservableObject {
     nonisolated static let peerFreshness: TimeInterval = 15
     nonisolated static let reportInterval: TimeInterval = 5
 
-    /// 锁屏卡刷新的节流间隔。与盲人端 `BlindOrderStatusViewModel.trackPollingInterval` 取同一个数：
+    /// 锁屏卡刷新的节流间隔。与盲人端订单页共用 `AppConstants.Timing.trackRefreshInterval`：
     /// 两边拉的是同一个 `GET /api/orders/{id}/track`，盲人端推过来一次就算一次
     /// （见 `submitTrackStats`），所以盲人端不会因为多了锁屏卡而多发请求。
-    nonisolated static let liveActivityRefreshInterval: TimeInterval = 10
+    nonisolated static let liveActivityRefreshInterval: TimeInterval = AppConstants.Timing.trackRefreshInterval
 
     @Published private(set) var healthState: LiveEscortHealthState = .idle
     @Published private(set) var activeOrderID: Int64?

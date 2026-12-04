@@ -474,10 +474,10 @@ extension RunOrderStatus {
             return "本次预约已取消。"
         case .rematching:
             return BlindRematchCopy.genericAnnouncement
-        // 与 `SpeechService.statusAnnouncement` 逐字相同 —— 两者都是「状态刚变成这个」时的
-        // 独立播报，语境没有区别（同 `.rematching` / `.cancelled` 等状态的既有写法）。
+        // 终态（派单彻底失败，`cancelledBy=SYSTEM`）。说成「请稍后再试」= 叫盲人继续等一件已结束的事，是事故；必须说出终态与出路。
         case .noVolunteer:
             return "没有匹配到陪跑员，本次预约已取消，你可以重新发起一次。"
+        // 不认识的新状态：宁可念「请刷新」也不静默，盲人没有别的渠道知道订单变了。
         case .unknown:
             return "订单状态有更新，请刷新页面或稍后重试。"
         }
