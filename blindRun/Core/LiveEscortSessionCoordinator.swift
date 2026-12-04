@@ -105,7 +105,7 @@ final class LiveEscortSessionCoordinator: ObservableObject {
             && !hasTrackConsent && !hasDeclinedTrackConsentForActiveOrder
     }
 
-    private let realtimeCoordinator: AppRealtimeCoordinator
+    let realtimeCoordinator: AppRealtimeCoordinator // 非 private：`+Release.swift` 的扩展要用（本文件超长，只许变短）
     private let reportInterval: TimeInterval
     private let sendLocation: @MainActor @Sendable (WebSocketService, LocatedCoordinate, RunMotionSnapshot?) async -> Void
     private let batteryLevel: @MainActor () -> Double?

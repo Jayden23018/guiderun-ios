@@ -166,8 +166,7 @@ extension VolunteerInServiceViewModel {
 
     /// 这一单不再归这位陪跑员（自己取消 / 被系统转走）：注销活跃订单、停位置互推、停轮询。
     private func releaseOrder(_ orderID: Int64) {
-        appState?.realtimeCoordinator.unregisterActiveOrder(orderID)
-        appState?.liveEscortCoordinator.clearOwnedOrder()
+        appState?.liveEscortCoordinator.releaseOwnedOrder(orderID, status: nil)
         stopPolling()
     }
 }

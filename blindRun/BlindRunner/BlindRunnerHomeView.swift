@@ -177,14 +177,8 @@ final class BlindRunnerHomeViewModel: ObservableObject {
             )
         } else {
             activeOrder = nil
-            appState?.realtimeCoordinator.unregisterActiveOrder(updated.orderId)
-            if updated.status == .completed {
-                // 跑完走 `updateOwnedOrder`：它在收会话之前把跑步卡换成「跑完了」（稿 B9，锁屏留 30 分钟）。
-                // 直接 `clearOwnedOrder()` 会把跑步卡立刻收掉。
-                appState?.liveEscortCoordinator.updateOwnedOrder(orderID: updated.orderId, status: .completed)
-            } else {
-                appState?.liveEscortCoordinator.clearOwnedOrder()
-            }
+            // 跑完换「跑完了」绿卡（稿 B9，锁屏留 30 分钟），其余收会话：判据在协调器里。
+            appState?.liveEscortCoordinator.releaseOwnedOrder(updated.orderId, status: updated.status)
         }
         // 锁屏「约跑进度」卡（#919）。取消 / 没找到也要喂进去：卡要推完 B11 那一屏再收。
         if #available(iOS 16.2, *) {
@@ -413,8 +407,7 @@ final class BlindRunnerHomeViewModel: ObservableObject {
             let updated = try await appState.orders.orderDetail(orderId: activeOrder.orderId)
             self.activeOrder = updated.status.isActiveForBlindRunner ? updated : nil
             if self.activeOrder == nil {
-                appState.realtimeCoordinator.unregisterActiveOrder(updated.orderId)
-                appState.liveEscortCoordinator.clearOwnedOrder()
+                appState.liveEscortCoordinator.releaseOwnedOrder(updated.orderId, status: updated.status)
             }
             self.speechService?.speakStatusChange(updated.status, text: updated.blindRunnerAnnouncement(), orderID: updated.orderId)
             isPerformingAction = false
