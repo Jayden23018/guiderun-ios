@@ -1139,14 +1139,7 @@ final class VolunteerRegistrationViewModel: ObservableObject {
             if error.endsSession {
                 return true
             }
-            // 409 `ID_CARD_ALREADY_REGISTERED`（后端 #1098）：后端允许一条例外路径（占号的那个账号注销后再轮询即可通过），
-            // 但负责人定的主路径是「用原账号登录」。所以这里仍放掉 certifyId，不留「查询活体认证结果」按钮反复撞 409；
-            // 走例外路径的人重新刷脸即可。
-            if error.errorCode == .idCardAlreadyRegistered {
-                activeCertifyId = nil
-                faceVerifyMessage = nil
-            }
-            errorMessage = error.localizedMessage
+            errorMessage = faceVerifyResultErrorMessage(after: error)
             speechService?.speakError(error.localizedMessage)
             return true
         } catch {
