@@ -142,7 +142,8 @@ extension AccessibilityAuditTests {
         XCTAssertEqual(contactsCard.value as? String, "1 位，主要联系人：张三", "\(variant)：紧急联系人摘要不对")
         XCTAssertGreaterThanOrEqual(contactsCard.frame.height, 63.5, "\(variant)：紧急联系人卡不足 64pt")
         attachScreenshot(app, name: "blind-profile-overview-bottom-\(variant)")
-        try audit(app)
+        // 滚到底后上面几张卡的灰字跨在导航栏下沿上（#1079 第 1 条：元素截图里是被栏的模糊盖住的字，配色是够的）。
+        try audit(app, contentScrolledUnderNavigationBar: true)
         for _ in 0..<6 { app.swipeDown() }
     }
 
