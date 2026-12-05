@@ -79,10 +79,13 @@
 
 ## 2. 二期（需要后端）
 
-- [ ] 2.1 后端聚合端点（需求见 `demo/docs/handoff.md` 2026-09-23 条目）：返回 `XinghuoSnapshot` 同形状 ——
+- [x] 2.1 后端聚合端点（需求见 `demo/docs/handoff.md` 2026-09-23 条目）：返回 `XinghuoSnapshot` 同形状 ——
       `regionName`、四个计数、`todayRuns`、`cells[{center, kind, count}]`；**网格化与 k 阈值在服务端执行**，
       低于阈值的格子归并到更粗一级而不是隐藏；不下发任何个人坐标；动态只给汇总。
-- [ ] 2.2 iOS 接真数据，去掉 `#if DEBUG` 闸与演示数据生成器，正式上线。
+      2026-12-05 核：后端契约已有 `GET /api/xinghuo/snapshot`（`blind-run-backend` origin/main `docs/api_spec.yaml:5964`，限流每账号每小时 60 次）；`Jayden23018/blind-run-backend#378` 已于 2026-11-29 关闭。
+- [x] 2.2 iOS 接真数据，去掉 `#if DEBUG` 闸与演示数据生成器，正式上线。
+      2026-12-05 核：PR #1051（2026-11-30 合并）。两端 tab 无编译闸：`blindRun/BlindRunner/BlindRunnerTabView.swift:59`、`blindRun/Volunteer/VolunteerTabView.swift:80`；
+      请求 `blindRun/Core/Services/XinghuoService.swift:19` `/api/xinghuo/snapshot`；`#if DEBUG` 演示数据生成器已换成只给 Mock、预览与单测用的固定样本 `XinghuoSnapshot+Sample.swift`。
 - [ ] 2.3 送审口径：本页是「以用户所在城市为范围」的局部地图 —— 上线前按 09-21 调研复核是否需要审图号。
 
 ## 3. 另起变更
@@ -98,3 +101,7 @@
 - 2.1 后端聚合端点没有：后端契约里搜不到星火相关端点，需求挂在 `Jayden23018/blind-run-backend#378`（OPEN）。
 - 2.2、2.3 都依赖 2.1。正式上线前还有审图号问题（`Jayden23018/blind-run-backend#382`，OPEN）。
 - 1.6、1.7、1.13、1.15 的人工项与 1.17 的「负责人真机确认手感」也没做，等 2.2 一起验。
+
+## 2026-12-05 更新
+
+2.1、2.2 已做完并勾上（证据在各条下）。仍不归档：2.3 审图号复核要负责人定（PR #1073 记「审图风险没变化」）；1.6、1.7、1.13、1.15、1.17 的人工项仍未做，星火页的真机验收另见 `redesign-xinghuo-presence-map` 第 2 节。
