@@ -12,5 +12,6 @@
 
 - [x] 2.1 单测（迁移去重、迁移失败留本机、离线读缓存、到顶念「先删一个」、请求体字段）已写，未执行
 - [x] 2.2 编译门禁 `build-for-testing` 通过；`validate-spec-coverage.mjs`（补了生成器 `filter.paths` 两行）、`validate-error-codes.mjs` 通过
-- [ ] 2.3 真机跑 `FavoritePlaceStoreTests`、`FavoritePlaceSyncTests`（含换账号三条）、`BlindHomeBelowCardTests`、`NearbyVolunteersTests`、`MockAPIClientErrorCodeTests`（负责人统一真机验收）
+- [x] 2.3 真机跑 `FavoritePlaceStoreTests`、`FavoritePlaceSyncTests`（含换账号三条）、`BlindHomeBelowCardTests`、`NearbyVolunteersTests`、`MockAPIClientErrorCodeTests`（负责人统一真机验收）
+  - 2026-11-30 真机六批单测共 503 passed、0 failed，换账号三条为 passed，除 `NearbyVolunteersTests` 外四个类已在 #1062 B 组勾掉；`NearbyVolunteersTests` 2026-11-27 真机 13 条通过（见 `add-nearby-volunteers-notice` 2.2）
 - [ ] 2.4 真机：旧版本存过收藏的账号升级后进首页，收藏传上云端；删 App 重装登录后收藏还在；飞行模式下收藏、删除念出失败并弹窗（负责人统一真机验收）

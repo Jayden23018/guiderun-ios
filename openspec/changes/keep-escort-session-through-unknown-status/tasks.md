@@ -10,5 +10,6 @@
 
 - [x] 2.1 单测 `LiveEscortUnknownStatusTests`（13 条）已写，未执行
 - [x] 2.2 编译门禁 `build-for-testing` 通过；SwiftLint 棘轮没有新增违规
-- [ ] 2.3 真机跑 `LiveEscortUnknownStatusTests` 与 `EscortBackgroundLocationTests`、`RunRecordTests`、`LiveEscortTrackTests`（负责人统一真机验收）
+- [x] 2.3 真机跑 `LiveEscortUnknownStatusTests` 与 `EscortBackgroundLocationTests`、`RunRecordTests`、`LiveEscortTrackTests`（负责人统一真机验收）
+  - 2026-11-30 真机六批单测共 503 passed、0 failed，#1062 F 组「单测」行已勾（`LiveEscortUnknownStatusTests` 13 条、另含 `EscortPreciseLocationGateTests`）
 - [ ] 2.4 真机两台手机陪跑中注入一个不认识的状态，确认两端位置互推不断、到上限后停（负责人统一真机验收）
