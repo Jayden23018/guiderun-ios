@@ -176,7 +176,7 @@ extension VolunteerHomeViewModel {
             GuideRunActivityController.shared.noteDispatchResponse(
                 action,
                 attributes: GuideRunActivityContentBuilder.attributes(
-                    orderID: order.orderId, startAddress: order.startAddress, plannedStart: order.plannedStart
+                    orderID: order.orderId, startAddress: order.startAreaText, plannedStart: order.plannedStart
                 )
             )
         }

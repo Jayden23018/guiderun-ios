@@ -84,7 +84,7 @@ extension OrderDetailResponse {
         plannedStart: String? = nil,
         requiresIntroCall: Bool = true,
         hasGuideDog: Bool = true,
-        distanceKm: Double? = 3.2,
+        distanceKm: Double? = 3.5,
         paceMinSecondsPerKm: Int? = 390,
         paceMaxSecondsPerKm: Int? = 450,
         plannedDistanceMeters: Int? = 5000
@@ -93,9 +93,10 @@ extension OrderDetailResponse {
             type: "NEW_ORDER",
             timestamp: nil,
             orderId: orderId,
-            startAddress: "深圳湾公园 3 号入口",
-            startLatitude: 22.5210,
-            startLongitude: 113.9350,
+            // 后端接单前的真实形状（#901 F-14）：只有大致区域，坐标恒为 nil。
+            startAddress: "南山区粤海街道",
+            startLatitude: nil,
+            startLongitude: nil,
             distanceKm: distanceKm,
             plannedStart: plannedStart ?? Self.previewTimestamp(daysFromNow: 1, hour: 7),
             plannedEnd: Self.previewTimestamp(daysFromNow: 1, hour: 8),
@@ -106,7 +107,8 @@ extension OrderDetailResponse {
             requiresIntroCall: requiresIntroCall,
             paceMinSecondsPerKm: paceMinSecondsPerKm,
             paceMaxSecondsPerKm: paceMaxSecondsPerKm,
-            plannedDistanceMeters: plannedDistanceMeters
+            plannedDistanceMeters: plannedDistanceMeters,
+            startArea: "南山区粤海街道"
         )
     }
 

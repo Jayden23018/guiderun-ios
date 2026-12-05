@@ -27,9 +27,14 @@ nonisolated struct WSNewOrder: Codable, Sendable {
     let type: String?
     let timestamp: String?
     let orderId: Int64
+    /// 兼容旧客户端的键。2026-12-01 起（后端 #901 F-14）接单前**不再是精确地址**：与 `startArea` 相同，
+    /// 没算出来时是固定文字「具体地点接单后可见」。邀请侧不许读它上屏，读 `startAreaText`。
     let startAddress: String?
+    /// 接单前**恒为 `null`**（键仍在）。不许拿它画起点地图或算距离；精确坐标接单后走 `OrderDetailResponse`。
     let startLatitude: Double?
     let startLongitude: Double?
+    /// 发邀请那一刻存下的粗档位（0.5 公里一档，向上取整，最小 0.5）。位置未知：WS 给 0，待回复列表给 `null`。
+    /// 上屏走 `distanceToStartKm`，不直接读这个原值。
     let distanceKm: Double?
     let plannedStart: String?
     let plannedEnd: String?
@@ -104,6 +109,20 @@ nonisolated struct WSNewOrder: Codable, Sendable {
     var timeFlexible: Bool?
     /// 跑者想几点左右开始，可缺。
     var preferredStartTime: String?
+    /// 起点的大致区域（区县加街道，如「南山区粤海街道」，后端 #901 F-14）。`null` 或缺键 = 没算出来。
+    var startArea: String?
+
+    /// 邀请上起点那一行的文字。`nil` = 这一行不渲染：不退回 `startAddress`（那个键在没算出来时是
+    /// 「具体地点接单后可见」，上屏等于把占位文字当地点），也不编一个。
+    var startAreaText: String? { startArea?.nilIfBlank }
+
+    /// 「离你 X 公里」的值。`nil` = 不显示这一格。
+    /// 契约里 `null`（待回复列表）与 `0`（WS 推送）都是「发邀请时后端不知道你在哪」，**不是 0 公里**；
+    /// 真实值最小是 0.5，所以 `<= 0` 一律当不知道。
+    var distanceToStartKm: Double? {
+        guard let distanceKm, distanceKm > 0 else { return nil }
+        return distanceKm
+    }
 
     /// 收到这条派单时该发的 `action`。「发哪个」只在这里判一次。
     ///

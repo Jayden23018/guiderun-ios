@@ -112,7 +112,7 @@ extension blindRunUITests {
         // 三格数据按「标签，值」念，而不是屏幕上的上下顺序（值在上是为了扫读）。
         // 缺值不画格子，所以它的存在同时证明 `distanceKm` 那条路是通的。
         XCTAssertTrue(
-            app.descendants(matching: .any)["离你，3.2 公里"].firstMatch.exists,
+            app.descendants(matching: .any)["离你，3.5 公里"].firstMatch.exists,
             "三格数据的读屏标签要先说这是什么\n\(app.debugDescription)"
         )
 
