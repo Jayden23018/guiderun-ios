@@ -39,9 +39,9 @@ final class NotificationStatusFrameOrderTests: XCTestCase {
         return (coordinator, service)
     }
 
-    private func notification(_ eventType: String, orderId: Int64? = nil) -> WSAppNotification {
+    private func notification(_ eventType: String, orderId: Int64? = nil, messageId: String? = nil) -> WSAppNotification {
         WSAppNotification(
-            type: WSMessageType.appNotification.rawValue, eventId: nil, messageId: "msg-\(eventType)",
+            type: WSMessageType.appNotification.rawValue, eventId: nil, messageId: messageId ?? "msg-\(eventType)",
             eventType: eventType, title: nil, body: "\(eventType) 正文", ttsText: "\(eventType) 口播",
             priority: "HIGH", timestamp: "2026-12-05T10:00:00", orderId: orderId
         )
@@ -71,14 +71,16 @@ final class NotificationStatusFrameOrderTests: XCTestCase {
     func testNotificationFirstThenStatusFrameIsSuppressedOnce() async {
         for role in [WSRole.blind, .volunteer] {
             for pair in Self.pairs {
+                for envelopeOrderId in [nil, Int64(1)] {
                 let (coordinator, service) = makeCoordinator(role: role)
                 coordinator.registerActiveOrder(1, status: pair.from)
 
-                service.simulateIncomingEventForTesting(.notification(notification(pair.eventType)))
+                service.simulateIncomingEventForTesting(.notification(notification(pair.eventType, orderId: envelopeOrderId)))
                 service.simulateIncomingEventForTesting(.orderStatusChanged(statusFrame(order: 1, from: pair.from, to: pair.to)))
                 await settle()
 
-                assertNothingShown(coordinator, "\(role) \(pair.eventType)：先通知后状态帧，横幅多播了")
+                assertNothingShown(coordinator, "\(role) \(pair.eventType) orderId=\(String(describing: envelopeOrderId))：先通知后状态帧，横幅多播了")
+                }
             }
         }
     }
@@ -87,14 +89,16 @@ final class NotificationStatusFrameOrderTests: XCTestCase {
     func testStatusFrameFirstThenNotificationIsSuppressedOnce() async {
         for role in [WSRole.blind, .volunteer] {
             for pair in Self.pairs {
+                for envelopeOrderId in [nil, Int64(1)] {
                 let (coordinator, service) = makeCoordinator(role: role)
                 coordinator.registerActiveOrder(1, status: pair.from)
 
                 service.simulateIncomingEventForTesting(.orderStatusChanged(statusFrame(order: 1, from: pair.from, to: pair.to)))
-                service.simulateIncomingEventForTesting(.notification(notification(pair.eventType)))
+                service.simulateIncomingEventForTesting(.notification(notification(pair.eventType, orderId: envelopeOrderId)))
                 await settle()
 
-                assertNothingShown(coordinator, "\(role) \(pair.eventType)：先状态帧后通知，横幅多播了")
+                assertNothingShown(coordinator, "\(role) \(pair.eventType) orderId=\(String(describing: envelopeOrderId))：先状态帧后通知，横幅多播了")
+                }
             }
         }
     }
@@ -118,8 +122,8 @@ final class NotificationStatusFrameOrderTests: XCTestCase {
         let (coordinator, service) = makeCoordinator(role: .blind)
         coordinator.registerActiveOrder(1, status: .pendingMatch)
 
-        service.simulateIncomingEventForTesting(.notification(notification("ORDER_AUTO_CANCELLED")))
-        service.simulateIncomingEventForTesting(.notification(notification("ORDER_AUTO_CANCELLED")))
+        service.simulateIncomingEventForTesting(.notification(notification("ORDER_AUTO_CANCELLED", messageId: "msg-a")))
+        service.simulateIncomingEventForTesting(.notification(notification("ORDER_AUTO_CANCELLED", messageId: "msg-b")))
         service.simulateIncomingEventForTesting(.orderStatusChanged(statusFrame(order: 1, from: .pendingMatch, to: .cancelled)))
         await settle()
 

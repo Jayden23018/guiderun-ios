@@ -26,7 +26,7 @@ nonisolated struct VolunteerDepartureResponse: Decodable, Sendable, Identifiable
     /// 离开那一刻订单走到的状态，不是现在的状态。认不出的值落到 `.unknown`。
     let statusAtDeparture: RunOrderStatus
     let departedAt: String
-    /// `true` = 他离开的同一刻订单也结束了（重新找人次数用完）；`false` = 转去重新找人，之后的结果不告诉他。
+    /// `true` = 他离开的同一刻订单也结束了（重派次数用完，或不够一轮通话转为没找到陪跑员；界面不说原因，后端 #1121）；`false` = 转去重新找人，之后的结果不告诉他。
     let orderClosed: Bool
     /// 离开那一刻的计划开跑时间快照，可能为空。
     let plannedStartTime: String?
