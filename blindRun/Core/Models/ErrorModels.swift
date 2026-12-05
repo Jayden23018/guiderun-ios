@@ -292,7 +292,10 @@ enum ErrorCode: String, Codable, Sendable {
             return "服务器内部错误，请稍后重试。"
         case .idInfoInvalid:
             return "身份信息核验未通过，请检查后重试。"
-        case .idCardAlreadyRegistered: return "这个身份证号已注册过陪跑员账号，请用原账号登录；不是你本人注册的请联系客服。"
+        case .idCardAlreadyRegistered:
+            // 2026-12-03 负责人定（backend#1103）：看到它的一定是过了活体的证件本人，客服处理不了，所以不给「联系客服」。
+            // 后端 #1098 起只在活体结果接口返回；step1 不再返回，那条分支保留无害。
+            return "这张身份证已经注册过志愿者账号，请用原账号登录。"
         case .orderInProgress:
             // 后端只在「取消受阻」这一处抛该码（`OrderLifecycleService`），文案跟着这个唯一场景走。
             return "陪跑员已出发或服务进行中，如需取消请联系陪跑员。"
