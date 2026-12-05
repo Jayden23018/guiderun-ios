@@ -28,7 +28,7 @@
 
 #### Scenario: Coarse distance is present
 - **WHEN** `distanceKm` 是 1.5
-- **THEN** 显示「离你 1.5 公里」
+- **THEN** 显示「离你约 1.5 公里」
 
 ### Requirement: Exact address stays behind the accept gate
 接单后（`GET /api/orders/{id}`）与成为通话磨合人后（`GET /api/orders/{id}/intro-call`）的精确地址和坐标 SHALL 照旧显示。通话页眉在有磨合详情时 SHALL 优先用它的地址，没有时才用邀请的 `startArea`。

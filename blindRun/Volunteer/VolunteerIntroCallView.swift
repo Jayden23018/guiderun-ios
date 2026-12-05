@@ -291,7 +291,8 @@ struct VolunteerIntroCallView: View {
         return [IntroCallCopy.volunteerIncomingNumberLine(masked: masked), IntroCallCopy.volunteerSubmitReminder]
     }
 
-    /// 出发地与时间**优先取派单载荷，取不到回落 `IntroCallView`**（两个来源同源，契约逐字）。
+    /// 时间**优先取派单载荷**，取不到回落 `IntroCallView`。出发地**优先取 `IntroCallView` 的精确地址**
+    /// （成了通话磨合人才给），取不到回落派单载荷的大致区域（backend#1106：派单载荷只给区域）。
     /// 距离**没有回落** —— `IntroCallView` 里没有它，而编一个比空着更糟。
     ///
     /// V3 改成安排单里的生效时间与地点（视觉稿「明天 7:30 · 朝阳公园东门」），并且**不再带距离**：
