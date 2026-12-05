@@ -370,8 +370,8 @@ extension MockAPIClient {
             return response
         }
 
-        // 陪跑员锁屏卡的推送 token。Mock 只收下不做事 —— 进程内没有 APNs 可推。
-        if path == "/api/devices/live-activity-token" && method == .post {
+        // 锁屏卡的推送 token 与 push-to-start token（#950）。Mock 只收下不做事 —— 进程内没有 APNs 可推。
+        if method == .post, MockAPIClient.liveActivityTokenPaths.contains(path) {
             guard mockToken != nil else { throw APIError.unauthorized }
             return EmptyResponse()
         }

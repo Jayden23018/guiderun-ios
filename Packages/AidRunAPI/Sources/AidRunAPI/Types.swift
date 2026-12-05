@@ -250,6 +250,37 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /api/devices/apns`.
     /// - Remark: Generated from `#/paths//api/devices/apns/delete(unregisterApnsToken)`.
     func unregisterApnsToken(_ input: Operations.unregisterApnsToken.Input) async throws -> Operations.unregisterApnsToken.Output
+    /// 盲人上传锁屏实时活动的 push token
+    ///
+    /// （2026-11-26 新增，#950）角色 `BLIND`，且必须是这一单的下单人。可传的状态：
+    /// `PENDING_MATCH` / `REMATCHING` / `PENDING_INTRO_CALL` / `SCHEDULED_CONFIRMED` / `PENDING_ACCEPT` / `DRIVER_EN_ROUTE` / `DRIVER_ARRIVED`。
+    /// App 本地起「约跑进度」卡（`BlindOrderActivityAttributes`，`pushType: .token`），或开跑前 30 分钟后端远程起的卡，
+    /// 拿到 `pushTokenUpdates` 的 token 就调本接口；同一单再传一次覆盖。存下后立即按当前状态推一帧
+    /// （已约好、取消、无人接单的单直接 `end`）。
+    ///
+    /// 之后后端在匹配到人、陪跑员交安排单、确认 / 提异议、出发、陪跑员位置变化（距离）、到达时推 `update`；
+    /// 约好、取消、无人接单时 `end`，锁屏留 15 分钟；开跑后 `end`，交给 App 本地的跑步卡。
+    /// update / end 都不带 `alert`：提醒由普通通知负责（会被读屏念出来），卡片只安静换内容。
+    /// content-state 字段与 `phase` 取值见 `docs/live-activity.md`。
+    ///
+    /// token 只存 Redis（12 小时），Redis 不可用时本次不存、锁屏不刷新，App 内不受影响。
+    ///
+    /// - Remark: HTTP `POST /api/devices/blind-live-activity-token`.
+    /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)`.
+    func registerBlindLiveActivityToken(_ input: Operations.registerBlindLiveActivityToken.Input) async throws -> Operations.registerBlindLiveActivityToken.Output
+    /// 上报这台设备的实时活动 push-to-start token（iOS 17.2+）
+    ///
+    /// （2026-11-26 新增，#950）角色 `BLIND` 或 `VOLUNTEER`。App 启动后订阅 `Activity<…>.pushToStartTokenUpdates`，
+    /// 拿到 token（十六进制）就调本接口，token 轮换时再调一次覆盖。盲人传 `BlindOrderActivityAttributes` 的 token，
+    /// 陪跑员传 `GuideRunAttributes` 的。
+    ///
+    /// token 挂在 `deviceToken` 那台设备上（还没上报过会顺带登记，同 `POST /api/devices/apns`），
+    /// 登出时 `DELETE /api/devices/apns` 解绑设备会一起删掉。开跑前 30 分钟，后端给这一单的盲人和陪跑员各远程起一张卡
+    /// （`event: start`，带 `alert`）；某一端已经上传过这一单的 update token（卡已在）就不给那一端起。
+    ///
+    /// - Remark: HTTP `POST /api/devices/live-activity-start-token`.
+    /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)`.
+    func registerLiveActivityStartToken(_ input: Operations.registerLiveActivityStartToken.Input) async throws -> Operations.registerLiveActivityStartToken.Output
     /// 陪跑员上传锁屏实时活动的 push token
     ///
     /// （2026-09-26 新增，陪跑员端订单页 v2；2026-11-26 #950 放宽状态）角色 `VOLUNTEER`，且必须是**这一单眼前的陪跑员**：
@@ -424,7 +455,7 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /api/orders/active`.
     /// - Remark: Generated from `#/paths//api/orders/active/get(activeOrder)`.
     func activeOrder(_ input: Operations.activeOrder.Input) async throws -> Operations.activeOrder.Output
-    /// **此刻派给我、还能回复的单**（按距离升序，最多 20 条）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
+    /// **此刻派给我、还能回复的单**（按发邀请时的距离升序，最多 20 条；距离按 0.5 公里分档、向上取整，#901 F-14）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
     /// 🚩 2026-10-06 起（#392）范围与 `GET /api/volunteer/pending-invites` 是**同一个谓词**：手上有这一单 `PENDING`、
     /// 未过期、当前代次的邀请，且订单仍在派单中。此前这里列的是附近所有待派单（含已被接走的 `PENDING_ACCEPT`），
     /// 而那些单一张都接不了（`ORDER_DISPATCH_MISMATCH`）。列表里的每一单都能直接回复；
@@ -580,7 +611,7 @@ public protocol APIProtocol: Sendable {
     /// 而那期间双方并不需要找到对方。
     ///
     /// **不调用的后果**：距开跑 `app.order.departure-gate-lead-minutes`（默认 60 分钟）时
-    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`。
+    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`；订单直接结束（重派达上限或窗口已关）时改收 `ORDER_VOLUNTEER_RELEASED`（#1109）。
     /// 这不计入接单率、不影响后续派单，只在 `volunteer_profile.scheduled_no_show_count` 记一笔。
     ///
     /// 触发确认请求的通知是 `SCHEDULED_DEPARTURE_CONFIRM_REQUIRED`（HIGH，会补发 APNs），
@@ -1514,8 +1545,8 @@ public protocol APIProtocol: Sendable {
     /// decline 要求二要素必须真的 `APPROVED` —— 这条路径的名字就叫「二要素核验 + 人工审核」，
     /// 少了前半段（活体又被拿掉了），整条路径上没有任何机器核验过这个人是谁。
     ///
-    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，直接调
-    /// `/step3/face-verify/init` 即可，本端点不会把人锁死。
+    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，人工审核通过前直接调
+    /// `/step3/face-verify/init` 即可，本端点不会把人锁死；人工审核通过（`verified=true`）后 init 返回 409（#1098）。
     ///
     /// - Remark: HTTP `POST /api/volunteer/registration/step3/face-verify/decline`.
     /// - Remark: Generated from `#/paths//api/volunteer/registration/step3/face-verify/decline/post(declineFaceVerify)`.
@@ -1977,6 +2008,53 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// 盲人上传锁屏实时活动的 push token
+    ///
+    /// （2026-11-26 新增，#950）角色 `BLIND`，且必须是这一单的下单人。可传的状态：
+    /// `PENDING_MATCH` / `REMATCHING` / `PENDING_INTRO_CALL` / `SCHEDULED_CONFIRMED` / `PENDING_ACCEPT` / `DRIVER_EN_ROUTE` / `DRIVER_ARRIVED`。
+    /// App 本地起「约跑进度」卡（`BlindOrderActivityAttributes`，`pushType: .token`），或开跑前 30 分钟后端远程起的卡，
+    /// 拿到 `pushTokenUpdates` 的 token 就调本接口；同一单再传一次覆盖。存下后立即按当前状态推一帧
+    /// （已约好、取消、无人接单的单直接 `end`）。
+    ///
+    /// 之后后端在匹配到人、陪跑员交安排单、确认 / 提异议、出发、陪跑员位置变化（距离）、到达时推 `update`；
+    /// 约好、取消、无人接单时 `end`，锁屏留 15 分钟；开跑后 `end`，交给 App 本地的跑步卡。
+    /// update / end 都不带 `alert`：提醒由普通通知负责（会被读屏念出来），卡片只安静换内容。
+    /// content-state 字段与 `phase` 取值见 `docs/live-activity.md`。
+    ///
+    /// token 只存 Redis（12 小时），Redis 不可用时本次不存、锁屏不刷新，App 内不受影响。
+    ///
+    /// - Remark: HTTP `POST /api/devices/blind-live-activity-token`.
+    /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)`.
+    public func registerBlindLiveActivityToken(
+        headers: Operations.registerBlindLiveActivityToken.Input.Headers = .init(),
+        body: Operations.registerBlindLiveActivityToken.Input.Body
+    ) async throws -> Operations.registerBlindLiveActivityToken.Output {
+        try await registerBlindLiveActivityToken(Operations.registerBlindLiveActivityToken.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// 上报这台设备的实时活动 push-to-start token（iOS 17.2+）
+    ///
+    /// （2026-11-26 新增，#950）角色 `BLIND` 或 `VOLUNTEER`。App 启动后订阅 `Activity<…>.pushToStartTokenUpdates`，
+    /// 拿到 token（十六进制）就调本接口，token 轮换时再调一次覆盖。盲人传 `BlindOrderActivityAttributes` 的 token，
+    /// 陪跑员传 `GuideRunAttributes` 的。
+    ///
+    /// token 挂在 `deviceToken` 那台设备上（还没上报过会顺带登记，同 `POST /api/devices/apns`），
+    /// 登出时 `DELETE /api/devices/apns` 解绑设备会一起删掉。开跑前 30 分钟，后端给这一单的盲人和陪跑员各远程起一张卡
+    /// （`event: start`，带 `alert`）；某一端已经上传过这一单的 update token（卡已在）就不给那一端起。
+    ///
+    /// - Remark: HTTP `POST /api/devices/live-activity-start-token`.
+    /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)`.
+    public func registerLiveActivityStartToken(
+        headers: Operations.registerLiveActivityStartToken.Input.Headers = .init(),
+        body: Operations.registerLiveActivityStartToken.Input.Body
+    ) async throws -> Operations.registerLiveActivityStartToken.Output {
+        try await registerLiveActivityStartToken(Operations.registerLiveActivityStartToken.Input(
+            headers: headers,
+            body: body
+        ))
+    }
     /// 陪跑员上传锁屏实时活动的 push token
     ///
     /// （2026-09-26 新增，陪跑员端订单页 v2；2026-11-26 #950 放宽状态）角色 `VOLUNTEER`，且必须是**这一单眼前的陪跑员**：
@@ -2215,7 +2293,7 @@ extension APIProtocol {
     public func activeOrder(headers: Operations.activeOrder.Input.Headers = .init()) async throws -> Operations.activeOrder.Output {
         try await activeOrder(Operations.activeOrder.Input(headers: headers))
     }
-    /// **此刻派给我、还能回复的单**（按距离升序，最多 20 条）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
+    /// **此刻派给我、还能回复的单**（按发邀请时的距离升序，最多 20 条；距离按 0.5 公里分档、向上取整，#901 F-14）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
     /// 🚩 2026-10-06 起（#392）范围与 `GET /api/volunteer/pending-invites` 是**同一个谓词**：手上有这一单 `PENDING`、
     /// 未过期、当前代次的邀请，且订单仍在派单中。此前这里列的是附近所有待派单（含已被接走的 `PENDING_ACCEPT`），
     /// 而那些单一张都接不了（`ORDER_DISPATCH_MISMATCH`）。列表里的每一单都能直接回复；
@@ -2455,7 +2533,7 @@ extension APIProtocol {
     /// 而那期间双方并不需要找到对方。
     ///
     /// **不调用的后果**：距开跑 `app.order.departure-gate-lead-minutes`（默认 60 分钟）时
-    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`。
+    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`；订单直接结束（重派达上限或窗口已关）时改收 `ORDER_VOLUNTEER_RELEASED`（#1109）。
     /// 这不计入接单率、不影响后续派单，只在 `volunteer_profile.scheduled_no_show_count` 记一笔。
     ///
     /// 触发确认请求的通知是 `SCHEDULED_DEPARTURE_CONFIRM_REQUIRED`（HIGH，会补发 APNs），
@@ -3809,8 +3887,8 @@ extension APIProtocol {
     /// decline 要求二要素必须真的 `APPROVED` —— 这条路径的名字就叫「二要素核验 + 人工审核」，
     /// 少了前半段（活体又被拿掉了），整条路径上没有任何机器核验过这个人是谁。
     ///
-    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，直接调
-    /// `/step3/face-verify/init` 即可，本端点不会把人锁死。
+    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，人工审核通过前直接调
+    /// `/step3/face-verify/init` 即可，本端点不会把人锁死；人工审核通过（`verified=true`）后 init 返回 409（#1098）。
     ///
     /// - Remark: HTTP `POST /api/volunteer/registration/step3/face-verify/decline`.
     /// - Remark: Generated from `#/paths//api/volunteer/registration/step3/face-verify/decline/post(declineFaceVerify)`.
@@ -5686,7 +5764,7 @@ public enum Components {
                 case iosUpdateUrl
             }
         }
-        /// 附近可接订单摘要（接单前可见面）。刻意不含 specialNotes / routeNotes —— 这份数据会下发给还没接单、可能最终拒单的志愿者。
+        /// 附近可接订单摘要（接单前可见面）。起点只给大致区域不给精确地址和坐标，刻意不含 specialNotes / routeNotes —— 这份数据会下发给还没接单、可能最终拒单的志愿者。
         ///
         /// - Remark: Generated from `#/components/schemas/AvailableOrderResponse`.
         public struct AvailableOrderResponse: Codable, Hashable, Sendable {
@@ -5785,7 +5863,7 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/AvailableOrderResponse/completedTogetherCount`.
             public var completedTogetherCount: Swift.Int64?
-            /// 志愿者当前位置到起点的距离（公里，保留 1 位小数）
+            /// **发邀请那一刻**陪跑员位置到起点的距离（公里），**按 0.5 公里分档、向上取整**（最小 0.5）。2026-12-01 起（#901 F-14）不再按当前位置重算，之后走远了也不变
             ///
             /// - Remark: Generated from `#/components/schemas/AvailableOrderResponse/distanceKm`.
             public var distanceKm: Swift.Double?
@@ -5963,8 +6041,17 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/AvailableOrderResponse/routePreference`.
             public var routePreference: Components.Schemas.AvailableOrderResponse.routePreferencePayload?
+            /// （2026-12-01 起，#901 F-14）**起点的大致区域，不是精确地址**：有区域时与 `startArea` 相同；
+            /// 区域没算出来时是固定文字「具体地点接单后可见」，不会是 null。
+            /// 精确集合点要等成了通话磨合人或接单之后才给。保留这个键只为兼容旧客户端，新代码读 `startArea`。
+            ///
             /// - Remark: Generated from `#/components/schemas/AvailableOrderResponse/startAddress`.
             public var startAddress: Swift.String?
+            /// （2026-12-01 新增，#901 F-14）**起点的大致区域**：区县 + 乡镇街道，如「南山区粤海街道」。
+            /// `null` = 区域没算出来，这一行不显示。
+            ///
+            /// - Remark: Generated from `#/components/schemas/AvailableOrderResponse/startArea`.
+            public var startArea: Swift.String?
             /// **起点到终点**的直线距离（公里，保留 1 位小数），即「这一单要跑多远」—— 注意与上面的 distanceKm 语义不同，那是志愿者当前位置到起点的距离。 null = 该单没有终点坐标（未指定，或只有地址没坐标）。 接单前刻意只给距离、不给终点地址：起点 + 终点 + 时间三件套 = 可跟踪的行踪信息， 而这份数据会下发给可能最终拒单的志愿者。
             ///
             /// - Remark: Generated from `#/components/schemas/AvailableOrderResponse/startToEndDistanceKm`.
@@ -6131,7 +6218,7 @@ public enum Components {
             ///   - blindUserPhone: 盲人手机号，已掩码（前 3 后 4，中间 `****`）
             ///   - chatPreference: 路上想不想聊天（盲人**档案级**的长期偏好）。**2026-09-18 新增，接单前即下发**，
             ///   - completedTogetherCount: **你和这一单的盲人一起跑完过几单**（`status = COMPLETED`）。`0` = 从没一起跑过。
-            ///   - distanceKm: 志愿者当前位置到起点的距离（公里，保留 1 位小数）
+            ///   - distanceKm: **发邀请那一刻**陪跑员位置到起点的距离（公里），**按 0.5 公里分档、向上取整**（最小 0.5）。2026-12-01 起（#901 F-14）不再按当前位置重算，之后走远了也不变
             ///   - expectedDurationMinutes:
             ///   - hasGuideDogThisRun:
             ///   - orderId:
@@ -6144,7 +6231,8 @@ public enum Components {
             ///   - preferredStartTime: （2026-11-06 新增，#932）跑者想几点左右开始（只在时段单上可能有值）。卡片上念「跑者想 8:30 左右」，并用来预填见面安排单的开跑时间
             ///   - requiresIntroCall: **这一单要不要先通电话磨合**（迁移 `0031`，2026-08-22 新增）。
             ///   - routePreference: 想跑什么样的路（**本单**的偏好，存在订单上，不是档案上）。**2026-09-18 新增**。
-            ///   - startAddress:
+            ///   - startAddress: （2026-12-01 起，#901 F-14）**起点的大致区域，不是精确地址**：有区域时与 `startArea` 相同；
+            ///   - startArea: （2026-12-01 新增，#901 F-14）**起点的大致区域**：区县 + 乡镇街道，如「南山区粤海街道」。
             ///   - startToEndDistanceKm: **起点到终点**的直线距离（公里，保留 1 位小数），即「这一单要跑多远」—— 注意与上面的 distanceKm 语义不同，那是志愿者当前位置到起点的距离。 null = 该单没有终点坐标（未指定，或只有地址没坐标）。 接单前刻意只给距离、不给终点地址：起点 + 终点 + 时间三件套 = 可跟踪的行踪信息， 而这份数据会下发给可能最终拒单的志愿者。
             ///   - tetherPreference: 牵引方式偏好。**2026-08-14 新增，接单前即下发**，理由同 `visionLevel` ——
             ///   - timeFlexible: （2026-11-06 新增，#932）**时段待定**。`true` = `plannedStart` / `plannedEnd` 是盲人选的一个时段，
@@ -6167,6 +6255,7 @@ public enum Components {
                 requiresIntroCall: Swift.Bool? = nil,
                 routePreference: Components.Schemas.AvailableOrderResponse.routePreferencePayload? = nil,
                 startAddress: Swift.String? = nil,
+                startArea: Swift.String? = nil,
                 startToEndDistanceKm: Swift.Double? = nil,
                 tetherPreference: Components.Schemas.AvailableOrderResponse.tetherPreferencePayload? = nil,
                 timeFlexible: Swift.Bool,
@@ -6189,6 +6278,7 @@ public enum Components {
                 self.requiresIntroCall = requiresIntroCall
                 self.routePreference = routePreference
                 self.startAddress = startAddress
+                self.startArea = startArea
                 self.startToEndDistanceKm = startToEndDistanceKm
                 self.tetherPreference = tetherPreference
                 self.timeFlexible = timeFlexible
@@ -6212,13 +6302,14 @@ public enum Components {
                 case requiresIntroCall
                 case routePreference
                 case startAddress
+                case startArea
                 case startToEndDistanceKm
                 case tetherPreference
                 case timeFlexible
                 case visionLevel
             }
         }
-        /// 志愿者基本信息（Step 1）。提交时自动触发阿里云 Id2Meta 二要素核验（idCardName + idCardNumber）。 核验通过则推进到 Step 3 动作活体认证；核验未通过则保持 STEP_1_BASIC_INFO 并返回 HTTP 400 加 errorCode ID_INFO_INVALID（前端停留 Step1 引导修改）。后端自动 trim 并将 身份证号末位 X 统一大写。身份证号已被另一个志愿者账号实名通过时返回 409 `ID_CARD_ALREADY_REGISTERED`（#924，一证一个志愿者）。原 Step 2 身份证照片上传已下线。
+        /// 志愿者基本信息（Step 1）。提交时自动触发阿里云 Id2Meta 二要素核验（idCardName + idCardNumber）。 核验通过则推进到 Step 3 动作活体认证；核验未通过则保持 STEP_1_BASIC_INFO 并返回 HTTP 400 加 errorCode ID_INFO_INVALID（前端停留 Step1 引导修改）。后端自动 trim 并将 身份证号末位 X 统一大写。一证一个志愿者（#924）不在本接口判（#1098）：本接口不再返回 `ID_CARD_ALREADY_REGISTERED`，改在活体结果接口判。原 Step 2 身份证照片上传已下线。
         ///
         /// - Remark: Generated from `#/components/schemas/BasicInfoRequest`.
         public struct BasicInfoRequest: Codable, Hashable, Sendable {
@@ -9434,6 +9525,33 @@ public enum Components {
                 case userAgreementUrl
             }
         }
+        /// - Remark: Generated from `#/components/schemas/LiveActivityStartTokenRequest`.
+        public struct LiveActivityStartTokenRequest: Codable, Hashable, Sendable {
+            /// 这台设备的 APNs device token（hex，同 `POST /api/devices/apns`）。还没上报过会顺带登记
+            ///
+            /// - Remark: Generated from `#/components/schemas/LiveActivityStartTokenRequest/deviceToken`.
+            public var deviceToken: Swift.String
+            /// `Activity<…>.pushToStartTokenUpdates` 拿到的 token（hex）。盲人传 `BlindOrderActivityAttributes` 的，陪跑员传 `GuideRunAttributes` 的
+            ///
+            /// - Remark: Generated from `#/components/schemas/LiveActivityStartTokenRequest/pushToStartToken`.
+            public var pushToStartToken: Swift.String
+            /// Creates a new `LiveActivityStartTokenRequest`.
+            ///
+            /// - Parameters:
+            ///   - deviceToken: 这台设备的 APNs device token（hex，同 `POST /api/devices/apns`）。还没上报过会顺带登记
+            ///   - pushToStartToken: `Activity<…>.pushToStartTokenUpdates` 拿到的 token（hex）。盲人传 `BlindOrderActivityAttributes` 的，陪跑员传 `GuideRunAttributes` 的
+            public init(
+                deviceToken: Swift.String,
+                pushToStartToken: Swift.String
+            ) {
+                self.deviceToken = deviceToken
+                self.pushToStartToken = pushToStartToken
+            }
+            public enum CodingKeys: String, CodingKey {
+                case deviceToken
+                case pushToStartToken
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/LiveActivityTokenRequest`.
         public struct LiveActivityTokenRequest: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LiveActivityTokenRequest/orderId`.
@@ -12561,8 +12679,8 @@ public enum Components {
             }
         }
         /// 一条待回复的派单邀请。字段 = WS `NEW_ORDER` 载荷的全部业务字段 + `sentAt`（WS 里没有）。
-        /// **没有任何手机号，不含 specialNotes / routeNotes**：这份数据发给还没接单、可能最终拒单的陪跑员，
-        /// 要拨号走接单之后的订单详情。
+        /// **没有任何手机号，不含 specialNotes / routeNotes，起点只给大致区域不给坐标**：这份数据发给还没接单、
+        /// 可能最终拒单的陪跑员，要拨号、要精确集合点走通话页或接单之后的订单详情。
         ///
         /// **可空的字段（null = 后端没给，不是「没有」）**：与 WS 的「有值才放」口径一致 —— WS 里这些键直接缺席，
         /// 这里是 `null`。例外：`requiresIntroCall`、`completedTogetherCount` 与 `timeFlexible` 永远有值（缺了客户端不知道该发什么 / 分不清「没一起跑过」和「没给」）。
@@ -12637,10 +12755,10 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PendingInviteItem/dispatchTimeoutSeconds`.
             public var dispatchTimeoutSeconds: Swift.Int64
-            /// 陪跑员**当前位置**到起点的距离（公里，保留 1 位小数）。
-            /// 🚨 **null = 后端此刻不知道你在哪**（位置已过期且兜底也查不到），**不是 0 公里**。
-            /// null 时不要显示距离，更不要显示「距你 0 公里」。WS 推送那一路没有这个例外（取不到时仍给 0），
-            /// 所以以这里为准刷新卡片上的距离。
+            /// **发邀请那一刻**陪跑员位置到起点的距离（公里），**按 0.5 公里分档、向上取整**（最小 0.5）。
+            /// 2026-12-01 起（#901 F-14）存在邀请上，之后不按当前位置重算，走远了也不变；分档是为了不让几个距离拼出起点位置。
+            /// 🚨 **null = 发邀请时后端不知道你在哪**，**不是 0 公里**。
+            /// null 时不要显示距离，更不要显示「距你 0 公里」。WS 推送那一路没有这个例外（取不到时仍给 0）。
             ///
             /// - Remark: Generated from `#/components/schemas/PendingInviteItem/distanceKm`.
             public var distanceKm: Swift.Double?
@@ -12818,15 +12936,26 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PendingInviteItem/sentAt`.
             public var sentAt: Swift.String
-            /// 起跑点文字地址
+            /// （2026-12-01 起，#901 F-14）**起点的大致区域，不是精确地址**：有区域时与 `startArea` 相同；
+            /// 区域没算出来时是固定文字「具体地点接单后可见」，**不会是 null**。
+            /// 接单前只给到区县 + 街道，精确集合点要等你成了这一单的通话磨合人（`GET /api/orders/{id}/intro-call`）
+            /// 或接单之后（`GET /api/orders/{id}`）才给。保留这个键只为让旧客户端的卡片照样有字可显示；新代码读 `startArea`。
             ///
             /// - Remark: Generated from `#/components/schemas/PendingInviteItem/startAddress`.
             public var startAddress: Swift.String?
-            /// 起跑点纬度
+            /// （2026-12-01 新增，#901 F-14）**起点的大致区域**：区县 + 乡镇街道，如「南山区粤海街道」；
+            /// 不设区的城市是城市名 + 街道（「东莞市南城街道」），高德没给街道时只有区县。
+            /// 这份数据发给还没接单、可能最终拒单的陪跑员，所以不给精确地址。
+            /// `null` = 区域没算出来（高德失败或还没算），卡片上这一行不显示。
+            ///
+            /// - Remark: Generated from `#/components/schemas/PendingInviteItem/startArea`.
+            public var startArea: Swift.String?
+            /// **恒为 `null`**（2026-12-01 起，#901 F-14）：接单前不给起点坐标。到起点有多远看 `distanceKm`，
+            /// 它由后端用精确坐标算好。键保留只为兼容旧客户端的解码。
             ///
             /// - Remark: Generated from `#/components/schemas/PendingInviteItem/startLatitude`.
             public var startLatitude: Swift.Double?
-            /// 起跑点经度
+            /// **恒为 `null`**（2026-12-01 起，#901 F-14），理由同 `startLatitude`
             ///
             /// - Remark: Generated from `#/components/schemas/PendingInviteItem/startLongitude`.
             public var startLongitude: Swift.Double?
@@ -12958,7 +13087,7 @@ public enum Components {
             ///   - chatPreference:
             ///   - completedTogetherCount: 和这位盲人**一起跑完过**几单（`COMPLETED`，接了又取消的不算）。**`0` 照常下发** =「第一次一起跑」，
             ///   - dispatchTimeoutSeconds: `expiresAt − sentAt` 的秒数（旧客户端画进度条用）。**不是**「从现在起还剩多少秒」
-            ///   - distanceKm: 陪跑员**当前位置**到起点的距离（公里，保留 1 位小数）。
+            ///   - distanceKm: **发邀请那一刻**陪跑员位置到起点的距离（公里），**按 0.5 公里分档、向上取整**（最小 0.5）。
             ///   - expectedDurationMinutes: 预计时长（分钟）
             ///   - expiresAt: **回复期限的权威时刻**（整秒，无时区）。过了它接单会得到 409 `ORDER_DISPATCH_MISMATCH`，
             ///   - hasGuideDog: 本次是否带导盲犬。**只有 `true` 或 null**：不带时 WS 里这个键直接缺席，这里是 null，两者都等于「没说带」
@@ -12975,9 +13104,10 @@ public enum Components {
             ///   - requiresIntroCall: 🚨 **这一单要不要先通电话**，客户端按它决定 `/respond` 发哪个 action：
             ///   - routePreference:
             ///   - sentAt: 邀请发出的时刻（LocalDateTime，无时区）。WS 的 `NEW_ORDER` 没有这个字段
-            ///   - startAddress: 起跑点文字地址
-            ///   - startLatitude: 起跑点纬度
-            ///   - startLongitude: 起跑点经度
+            ///   - startAddress: （2026-12-01 起，#901 F-14）**起点的大致区域，不是精确地址**：有区域时与 `startArea` 相同；
+            ///   - startArea: （2026-12-01 新增，#901 F-14）**起点的大致区域**：区县 + 乡镇街道，如「南山区粤海街道」；
+            ///   - startLatitude: **恒为 `null`**（2026-12-01 起，#901 F-14）：接单前不给起点坐标。到起点有多远看 `distanceKm`，
+            ///   - startLongitude: **恒为 `null`**（2026-12-01 起，#901 F-14），理由同 `startLatitude`
             ///   - tetherPreference:
             ///   - timeFlexible: （2026-11-06 新增，#932）**时段待定**。`true` = `plannedStart` / `plannedEnd` 是盲人选的一个时段，
             ///   - visionLevel: 盲人视障程度。盲人档案缺失时为 null，**别脑补成全盲**
@@ -13004,6 +13134,7 @@ public enum Components {
                 routePreference: Components.Schemas.PendingInviteItem.routePreferencePayload? = nil,
                 sentAt: Swift.String,
                 startAddress: Swift.String? = nil,
+                startArea: Swift.String? = nil,
                 startLatitude: Swift.Double? = nil,
                 startLongitude: Swift.Double? = nil,
                 tetherPreference: Components.Schemas.PendingInviteItem.tetherPreferencePayload? = nil,
@@ -13032,6 +13163,7 @@ public enum Components {
                 self.routePreference = routePreference
                 self.sentAt = sentAt
                 self.startAddress = startAddress
+                self.startArea = startArea
                 self.startLatitude = startLatitude
                 self.startLongitude = startLongitude
                 self.tetherPreference = tetherPreference
@@ -13061,6 +13193,7 @@ public enum Components {
                 case routePreference
                 case sentAt
                 case startAddress
+                case startArea
                 case startLatitude
                 case startLongitude
                 case tetherPreference
@@ -21742,6 +21875,511 @@ public enum Operations {
             }
         }
     }
+    /// 盲人上传锁屏实时活动的 push token
+    ///
+    /// （2026-11-26 新增，#950）角色 `BLIND`，且必须是这一单的下单人。可传的状态：
+    /// `PENDING_MATCH` / `REMATCHING` / `PENDING_INTRO_CALL` / `SCHEDULED_CONFIRMED` / `PENDING_ACCEPT` / `DRIVER_EN_ROUTE` / `DRIVER_ARRIVED`。
+    /// App 本地起「约跑进度」卡（`BlindOrderActivityAttributes`，`pushType: .token`），或开跑前 30 分钟后端远程起的卡，
+    /// 拿到 `pushTokenUpdates` 的 token 就调本接口；同一单再传一次覆盖。存下后立即按当前状态推一帧
+    /// （已约好、取消、无人接单的单直接 `end`）。
+    ///
+    /// 之后后端在匹配到人、陪跑员交安排单、确认 / 提异议、出发、陪跑员位置变化（距离）、到达时推 `update`；
+    /// 约好、取消、无人接单时 `end`，锁屏留 15 分钟；开跑后 `end`，交给 App 本地的跑步卡。
+    /// update / end 都不带 `alert`：提醒由普通通知负责（会被读屏念出来），卡片只安静换内容。
+    /// content-state 字段与 `phase` 取值见 `docs/live-activity.md`。
+    ///
+    /// token 只存 Redis（12 小时），Redis 不可用时本次不存、锁屏不刷新，App 内不受影响。
+    ///
+    /// - Remark: HTTP `POST /api/devices/blind-live-activity-token`.
+    /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)`.
+    public enum registerBlindLiveActivityToken {
+        public static let id: Swift.String = "registerBlindLiveActivityToken"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.registerBlindLiveActivityToken.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.registerBlindLiveActivityToken.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.registerBlindLiveActivityToken.Input.Headers
+            /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.LiveActivityTokenRequest)
+            }
+            public var body: Operations.registerBlindLiveActivityToken.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            ///   - body:
+            public init(
+                headers: Operations.registerBlindLiveActivityToken.Input.Headers = .init(),
+                body: Operations.registerBlindLiveActivityToken.Input.Body
+            ) {
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ApiResponseVoid)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiResponseVoid {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.registerBlindLiveActivityToken.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.registerBlindLiveActivityToken.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.registerBlindLiveActivityToken.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.registerBlindLiveActivityToken.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct BadRequest: Sendable, Hashable {
+                /// Creates a new `BadRequest`.
+                public init() {}
+            }
+            /// orderId / pushToken 缺失或格式不对（`VALIDATION_ERROR`）
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            case badRequest(Operations.registerBlindLiveActivityToken.Output.BadRequest)
+            /// orderId / pushToken 缺失或格式不对（`VALIDATION_ERROR`）
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            public static var badRequest: Self {
+                .badRequest(.init())
+            }
+            /// The associated value of the enum case if `self` is `.badRequest`.
+            ///
+            /// - Throws: An error if `self` is not `.badRequest`.
+            /// - SeeAlso: `.badRequest`.
+            public var badRequest: Operations.registerBlindLiveActivityToken.Output.BadRequest {
+                get throws {
+                    switch self {
+                    case let .badRequest(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "badRequest",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Forbidden: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/responses/403/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/responses/403/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.registerBlindLiveActivityToken.Output.Forbidden.Body
+                /// Creates a new `Forbidden`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.registerBlindLiveActivityToken.Output.Forbidden.Body) {
+                    self.body = body
+                }
+            }
+            /// 非盲人角色，或不是这一单的下单人（`NOT_ORDER_PARTICIPANT`）
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)/responses/403`.
+            ///
+            /// HTTP response code: `403 forbidden`.
+            case forbidden(Operations.registerBlindLiveActivityToken.Output.Forbidden)
+            /// The associated value of the enum case if `self` is `.forbidden`.
+            ///
+            /// - Throws: An error if `self` is not `.forbidden`.
+            /// - SeeAlso: `.forbidden`.
+            public var forbidden: Operations.registerBlindLiveActivityToken.Output.Forbidden {
+                get throws {
+                    switch self {
+                    case let .forbidden(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "forbidden",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct NotFound: Sendable, Hashable {
+                /// Creates a new `NotFound`.
+                public init() {}
+            }
+            /// 订单不存在
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Operations.registerBlindLiveActivityToken.Output.NotFound)
+            /// 订单不存在
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            public static var notFound: Self {
+                .notFound(.init())
+            }
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Operations.registerBlindLiveActivityToken.Output.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Conflict: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/responses/409/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/devices/blind-live-activity-token/POST/responses/409/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.registerBlindLiveActivityToken.Output.Conflict.Body
+                /// Creates a new `Conflict`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.registerBlindLiveActivityToken.Output.Conflict.Body) {
+                    self.body = body
+                }
+            }
+            /// 订单不在上面列的状态（`ORDER_STATUS_NOT_ALLOWED`）
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Operations.registerBlindLiveActivityToken.Output.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Operations.registerBlindLiveActivityToken.Output.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// 上报这台设备的实时活动 push-to-start token（iOS 17.2+）
+    ///
+    /// （2026-11-26 新增，#950）角色 `BLIND` 或 `VOLUNTEER`。App 启动后订阅 `Activity<…>.pushToStartTokenUpdates`，
+    /// 拿到 token（十六进制）就调本接口，token 轮换时再调一次覆盖。盲人传 `BlindOrderActivityAttributes` 的 token，
+    /// 陪跑员传 `GuideRunAttributes` 的。
+    ///
+    /// token 挂在 `deviceToken` 那台设备上（还没上报过会顺带登记，同 `POST /api/devices/apns`），
+    /// 登出时 `DELETE /api/devices/apns` 解绑设备会一起删掉。开跑前 30 分钟，后端给这一单的盲人和陪跑员各远程起一张卡
+    /// （`event: start`，带 `alert`）；某一端已经上传过这一单的 update token（卡已在）就不给那一端起。
+    ///
+    /// - Remark: HTTP `POST /api/devices/live-activity-start-token`.
+    /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)`.
+    public enum registerLiveActivityStartToken {
+        public static let id: Swift.String = "registerLiveActivityStartToken"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/api/devices/live-activity-start-token/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.registerLiveActivityStartToken.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.registerLiveActivityStartToken.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.registerLiveActivityStartToken.Input.Headers
+            /// - Remark: Generated from `#/paths/api/devices/live-activity-start-token/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/devices/live-activity-start-token/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.LiveActivityStartTokenRequest)
+            }
+            public var body: Operations.registerLiveActivityStartToken.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - headers:
+            ///   - body:
+            public init(
+                headers: Operations.registerLiveActivityStartToken.Input.Headers = .init(),
+                body: Operations.registerLiveActivityStartToken.Input.Body
+            ) {
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/devices/live-activity-start-token/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/devices/live-activity-start-token/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ApiResponseVoid)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiResponseVoid {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.registerLiveActivityStartToken.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.registerLiveActivityStartToken.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// OK
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.registerLiveActivityStartToken.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.registerLiveActivityStartToken.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct BadRequest: Sendable, Hashable {
+                /// Creates a new `BadRequest`.
+                public init() {}
+            }
+            /// deviceToken / pushToStartToken 缺失或格式不对（`VALIDATION_ERROR`）
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            case badRequest(Operations.registerLiveActivityStartToken.Output.BadRequest)
+            /// deviceToken / pushToStartToken 缺失或格式不对（`VALIDATION_ERROR`）
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            public static var badRequest: Self {
+                .badRequest(.init())
+            }
+            /// The associated value of the enum case if `self` is `.badRequest`.
+            ///
+            /// - Throws: An error if `self` is not `.badRequest`.
+            /// - SeeAlso: `.badRequest`.
+            public var badRequest: Operations.registerLiveActivityStartToken.Output.BadRequest {
+                get throws {
+                    switch self {
+                    case let .badRequest(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "badRequest",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Forbidden: Sendable, Hashable {
+                /// Creates a new `Forbidden`.
+                public init() {}
+            }
+            /// 非 BLIND / VOLUNTEER 角色
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)/responses/403`.
+            ///
+            /// HTTP response code: `403 forbidden`.
+            case forbidden(Operations.registerLiveActivityStartToken.Output.Forbidden)
+            /// 非 BLIND / VOLUNTEER 角色
+            ///
+            /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)/responses/403`.
+            ///
+            /// HTTP response code: `403 forbidden`.
+            public static var forbidden: Self {
+                .forbidden(.init())
+            }
+            /// The associated value of the enum case if `self` is `.forbidden`.
+            ///
+            /// - Throws: An error if `self` is not `.forbidden`.
+            /// - SeeAlso: `.forbidden`.
+            public var forbidden: Operations.registerLiveActivityStartToken.Output.Forbidden {
+                get throws {
+                    switch self {
+                    case let .forbidden(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "forbidden",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Undocumented response.
+            ///
+            /// A response with a code that is not documented in the OpenAPI document.
+            case undocumented(statusCode: Swift.Int, OpenAPIRuntime.UndocumentedPayload)
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// 陪跑员上传锁屏实时活动的 push token
     ///
     /// （2026-09-26 新增，陪跑员端订单页 v2；2026-11-26 #950 放宽状态）角色 `VOLUNTEER`，且必须是**这一单眼前的陪跑员**：
@@ -23979,7 +24617,7 @@ public enum Operations {
             }
         }
     }
-    /// **此刻派给我、还能回复的单**（按距离升序，最多 20 条）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
+    /// **此刻派给我、还能回复的单**（按发邀请时的距离升序，最多 20 条；距离按 0.5 公里分档、向上取整，#901 F-14）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
     /// 🚩 2026-10-06 起（#392）范围与 `GET /api/volunteer/pending-invites` 是**同一个谓词**：手上有这一单 `PENDING`、
     /// 未过期、当前代次的邀请，且订单仍在派单中。此前这里列的是附近所有待派单（含已被接走的 `PENDING_ACCEPT`），
     /// 而那些单一张都接不了（`ORDER_DISPATCH_MISMATCH`）。列表里的每一单都能直接回复；
@@ -25970,7 +26608,7 @@ public enum Operations {
     /// 而那期间双方并不需要找到对方。
     ///
     /// **不调用的后果**：距开跑 `app.order.departure-gate-lead-minutes`（默认 60 分钟）时
-    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`。
+    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`；订单直接结束（重派达上限或窗口已关）时改收 `ORDER_VOLUNTEER_RELEASED`（#1109）。
     /// 这不计入接单率、不影响后续派单，只在 `volunteer_profile.scheduled_no_show_count` 记一笔。
     ///
     /// 触发确认请求的通知是 `SCHEDULED_DEPARTURE_CONFIRM_REQUIRED`（HIGH，会补发 APNs），
@@ -39862,7 +40500,7 @@ public enum Operations {
                     self.body = body
                 }
             }
-            /// 身份证号已被另一个志愿者账号实名通过（errorCode `ID_CARD_ALREADY_REGISTERED`，#924 一证一个志愿者，不调阿里云、不扣核验次数）；或当前步骤不允许提交（`REGISTRATION_STEP_INVALID`）
+            /// 当前步骤不允许提交（`REGISTRATION_STEP_INVALID`）。一证一个志愿者不在本接口判（#1098），见活体结果接口
             ///
             /// - Remark: Generated from `#/paths//api/volunteer/registration/step1/post(submitBasicInfo)/responses/409`.
             ///
@@ -39992,8 +40630,8 @@ public enum Operations {
     /// decline 要求二要素必须真的 `APPROVED` —— 这条路径的名字就叫「二要素核验 + 人工审核」，
     /// 少了前半段（活体又被拿掉了），整条路径上没有任何机器核验过这个人是谁。
     ///
-    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，直接调
-    /// `/step3/face-verify/init` 即可，本端点不会把人锁死。
+    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，人工审核通过前直接调
+    /// `/step3/face-verify/init` 即可，本端点不会把人锁死；人工审核通过（`verified=true`）后 init 返回 409（#1098）。
     ///
     /// - Remark: HTTP `POST /api/volunteer/registration/step3/face-verify/decline`.
     /// - Remark: Generated from `#/paths//api/volunteer/registration/step3/face-verify/decline/post(declineFaceVerify)`.
@@ -40195,6 +40833,57 @@ public enum Operations {
                     }
                 }
             }
+            public struct Conflict: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/volunteer/registration/step3/face-verify/init/POST/responses/409/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/volunteer/registration/step3/face-verify/init/POST/responses/409/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.initFaceVerify.Output.Conflict.Body
+                /// Creates a new `Conflict`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.initFaceVerify.Output.Conflict.Body) {
+                    self.body = body
+                }
+            }
+            /// 已通过人工审核（`verified=true` 且 `faceVerifyStatus=DECLINED`）的账号不能再发起活体（#1098）；或当前步骤不允许发起（`REGISTRATION_STEP_INVALID`）
+            ///
+            /// - Remark: Generated from `#/paths//api/volunteer/registration/step3/face-verify/init/post(initFaceVerify)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Operations.initFaceVerify.Output.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Operations.initFaceVerify.Output.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
             /// Undocumented response.
             ///
             /// A response with a code that is not documented in the OpenAPI document.
@@ -40313,6 +41002,57 @@ public enum Operations {
                     default:
                         try throwUnexpectedResponseStatus(
                             expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            public struct Conflict: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/api/volunteer/registration/step3/face-verify/result/POST/responses/409/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/api/volunteer/registration/step3/face-verify/result/POST/responses/409/content/application\/json`.
+                    case json(Components.Schemas.ApiErrorResponse)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ApiErrorResponse {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.queryFaceVerifyResult.Output.Conflict.Body
+                /// Creates a new `Conflict`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.queryFaceVerifyResult.Output.Conflict.Body) {
+                    self.body = body
+                }
+            }
+            /// 活体通过，但这张身份证已被另一个志愿者账号先通过活体（errorCode `ID_CARD_ALREADY_REGISTERED`，#1098 一证一个志愿者）。不写活体通过、不回退步骤；提示用原账号登录，客户端应停止轮询
+            ///
+            /// - Remark: Generated from `#/paths//api/volunteer/registration/step3/face-verify/result/post(queryFaceVerifyResult)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Operations.queryFaceVerifyResult.Output.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Operations.queryFaceVerifyResult.Output.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
                             response: self
                         )
                     }

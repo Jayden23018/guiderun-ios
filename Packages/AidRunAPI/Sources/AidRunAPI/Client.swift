@@ -1622,6 +1622,217 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// 盲人上传锁屏实时活动的 push token
+    ///
+    /// （2026-11-26 新增，#950）角色 `BLIND`，且必须是这一单的下单人。可传的状态：
+    /// `PENDING_MATCH` / `REMATCHING` / `PENDING_INTRO_CALL` / `SCHEDULED_CONFIRMED` / `PENDING_ACCEPT` / `DRIVER_EN_ROUTE` / `DRIVER_ARRIVED`。
+    /// App 本地起「约跑进度」卡（`BlindOrderActivityAttributes`，`pushType: .token`），或开跑前 30 分钟后端远程起的卡，
+    /// 拿到 `pushTokenUpdates` 的 token 就调本接口；同一单再传一次覆盖。存下后立即按当前状态推一帧
+    /// （已约好、取消、无人接单的单直接 `end`）。
+    ///
+    /// 之后后端在匹配到人、陪跑员交安排单、确认 / 提异议、出发、陪跑员位置变化（距离）、到达时推 `update`；
+    /// 约好、取消、无人接单时 `end`，锁屏留 15 分钟；开跑后 `end`，交给 App 本地的跑步卡。
+    /// update / end 都不带 `alert`：提醒由普通通知负责（会被读屏念出来），卡片只安静换内容。
+    /// content-state 字段与 `phase` 取值见 `docs/live-activity.md`。
+    ///
+    /// token 只存 Redis（12 小时），Redis 不可用时本次不存、锁屏不刷新，App 内不受影响。
+    ///
+    /// - Remark: HTTP `POST /api/devices/blind-live-activity-token`.
+    /// - Remark: Generated from `#/paths//api/devices/blind-live-activity-token/post(registerBlindLiveActivityToken)`.
+    public func registerBlindLiveActivityToken(_ input: Operations.registerBlindLiveActivityToken.Input) async throws -> Operations.registerBlindLiveActivityToken.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.registerBlindLiveActivityToken.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/devices/blind-live-activity-token",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.registerBlindLiveActivityToken.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiResponseVoid.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 400:
+                    return .badRequest(.init())
+                case 403:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.registerBlindLiveActivityToken.Output.Forbidden.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .forbidden(.init(body: body))
+                case 404:
+                    return .notFound(.init())
+                case 409:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.registerBlindLiveActivityToken.Output.Conflict.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .conflict(.init(body: body))
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
+    /// 上报这台设备的实时活动 push-to-start token（iOS 17.2+）
+    ///
+    /// （2026-11-26 新增，#950）角色 `BLIND` 或 `VOLUNTEER`。App 启动后订阅 `Activity<…>.pushToStartTokenUpdates`，
+    /// 拿到 token（十六进制）就调本接口，token 轮换时再调一次覆盖。盲人传 `BlindOrderActivityAttributes` 的 token，
+    /// 陪跑员传 `GuideRunAttributes` 的。
+    ///
+    /// token 挂在 `deviceToken` 那台设备上（还没上报过会顺带登记，同 `POST /api/devices/apns`），
+    /// 登出时 `DELETE /api/devices/apns` 解绑设备会一起删掉。开跑前 30 分钟，后端给这一单的盲人和陪跑员各远程起一张卡
+    /// （`event: start`，带 `alert`）；某一端已经上传过这一单的 update token（卡已在）就不给那一端起。
+    ///
+    /// - Remark: HTTP `POST /api/devices/live-activity-start-token`.
+    /// - Remark: Generated from `#/paths//api/devices/live-activity-start-token/post(registerLiveActivityStartToken)`.
+    public func registerLiveActivityStartToken(_ input: Operations.registerLiveActivityStartToken.Input) async throws -> Operations.registerLiveActivityStartToken.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.registerLiveActivityStartToken.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/api/devices/live-activity-start-token",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.registerLiveActivityStartToken.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiResponseVoid.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 400:
+                    return .badRequest(.init())
+                case 403:
+                    return .forbidden(.init())
+                default:
+                    return .undocumented(
+                        statusCode: response.status.code,
+                        .init(
+                            headerFields: response.headerFields,
+                            body: responseBody
+                        )
+                    )
+                }
+            }
+        )
+    }
     /// 陪跑员上传锁屏实时活动的 push token
     ///
     /// （2026-09-26 新增，陪跑员端订单页 v2；2026-11-26 #950 放宽状态）角色 `VOLUNTEER`，且必须是**这一单眼前的陪跑员**：
@@ -2576,7 +2787,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// **此刻派给我、还能回复的单**（按距离升序，最多 20 条）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
+    /// **此刻派给我、还能回复的单**（按发邀请时的距离升序，最多 20 条；距离按 0.5 公里分档、向上取整，#901 F-14）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
     /// 🚩 2026-10-06 起（#392）范围与 `GET /api/volunteer/pending-invites` 是**同一个谓词**：手上有这一单 `PENDING`、
     /// 未过期、当前代次的邀请，且订单仍在派单中。此前这里列的是附近所有待派单（含已被接走的 `PENDING_ACCEPT`），
     /// 而那些单一张都接不了（`ORDER_DISPATCH_MISMATCH`）。列表里的每一单都能直接回复；
@@ -3586,7 +3797,7 @@ public struct Client: APIProtocol {
     /// 而那期间双方并不需要找到对方。
     ///
     /// **不调用的后果**：距开跑 `app.order.departure-gate-lead-minutes`（默认 60 分钟）时
-    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`。
+    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`；订单直接结束（重派达上限或窗口已关）时改收 `ORDER_VOLUNTEER_RELEASED`（#1109）。
     /// 这不计入接单率、不影响后续派单，只在 `volunteer_profile.scheduled_no_show_count` 记一笔。
     ///
     /// 触发确认请求的通知是 `SCHEDULED_DEPARTURE_CONFIRM_REQUIRED`（HIGH，会补发 APNs），
@@ -9882,8 +10093,8 @@ public struct Client: APIProtocol {
     /// decline 要求二要素必须真的 `APPROVED` —— 这条路径的名字就叫「二要素核验 + 人工审核」，
     /// 少了前半段（活体又被拿掉了），整条路径上没有任何机器核验过这个人是谁。
     ///
-    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，直接调
-    /// `/step3/face-verify/init` 即可，本端点不会把人锁死。
+    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，人工审核通过前直接调
+    /// `/step3/face-verify/init` 即可，本端点不会把人锁死；人工审核通过（`verified=true`）后 init 返回 409（#1098）。
     ///
     /// - Remark: HTTP `POST /api/volunteer/registration/step3/face-verify/decline`.
     /// - Remark: Generated from `#/paths//api/volunteer/registration/step3/face-verify/decline/post(declineFaceVerify)`.
@@ -10002,6 +10213,28 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .ok(.init(body: body))
+                case 409:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.initFaceVerify.Output.Conflict.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .conflict(.init(body: body))
                 default:
                     return .undocumented(
                         statusCode: response.status.code,
@@ -10073,6 +10306,28 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .ok(.init(body: body))
+                case 409:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.queryFaceVerifyResult.Output.Conflict.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .conflict(.init(body: body))
                 default:
                     return .undocumented(
                         statusCode: response.status.code,

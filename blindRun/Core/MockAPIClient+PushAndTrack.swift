@@ -118,3 +118,12 @@ extension MockAPIClient {
         )
     }
 }
+
+extension MockAPIClient {
+    /// Mock 里只收下、不做事的三个 token 端点（进程内没有 APNs 可推）。
+    static let liveActivityTokenPaths: Set<String> = [
+        "/api/devices/live-activity-token",
+        "/api/devices/blind-live-activity-token",
+        "/api/devices/live-activity-start-token",
+    ]
+}

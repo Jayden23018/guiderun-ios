@@ -58,8 +58,11 @@ enum OrderEndpoint {
     /// 反方向：跑者让陪跑员的手机响（后端 #1046）。`DRIVER_ARRIVED` / `IN_PROGRESS` 可按，`DRIVER_EN_ROUTE` 409。
     case ringVolunteer(orderId: Int64)
     case endWaiting(orderId: Int64)
-    /// 陪跑员出发 / 汇合锁屏卡的推送 token（只在 `DRIVER_EN_ROUTE` / `DRIVER_ARRIVED` 收，其余 409）。
+    /// 陪跑员锁屏卡的推送 token（`PENDING_INTRO_CALL` / `SCHEDULED_CONFIRMED` / `PENDING_ACCEPT` /
+    /// `DRIVER_EN_ROUTE` / `DRIVER_ARRIVED` 收，其余 409；backend#950 放宽）。
     case liveActivityToken
+    /// 盲人「约跑进度」锁屏卡的推送 token（backend#950）。没走完的单里除了 `IN_PROGRESS` 都收，其余 409。
+    case blindLiveActivityToken
     /// 跑者给陪跑员留一句话（**PUT**，覆盖写）。
     case runnerMessage(orderId: Int64)
 
@@ -137,6 +140,8 @@ enum OrderEndpoint {
             return EndpointRequest(.post, "/api/orders/\(orderId)/end-waiting")
         case .liveActivityToken:
             return EndpointRequest(.post, "/api/devices/live-activity-token")
+        case .blindLiveActivityToken:
+            return EndpointRequest(.post, "/api/devices/blind-live-activity-token")
         case .runnerMessage(let orderId):
             return EndpointRequest(.put, "/api/orders/\(orderId)/runner-message")
         case .pauseRun(let orderId):

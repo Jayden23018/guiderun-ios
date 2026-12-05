@@ -45,6 +45,8 @@ filter:
     - /api/config/rules
     - /api/devices/apns
     - /api/devices/live-activity-token
+    - /api/devices/blind-live-activity-token
+    - /api/devices/live-activity-start-token
     - /api/emergency/active
     - /api/emergency/trigger
     - /api/emergency/{eventId}/cancel

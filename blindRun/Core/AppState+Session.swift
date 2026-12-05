@@ -169,7 +169,14 @@ extension AppState {
         tokenRefresher.clearCredential()
         disconnectWebSocket()
         // 盲人端「约跑进度」锁屏卡（#919）不挂在同行会话上，退出登录要单独收：锁屏谁都看得见，卡上有见面地点。
-        if #available(iOS 16.2, *) { BlindOrderActivityController.shared.endAll() }
+        if #available(iOS 16.2, *) {
+            BlindOrderActivityController.shared.endAll()
+            // 陪跑员的卡同理（backend#950：登出收起这个账号在所有设备上的卡，本机不等推送先收）。
+            GuideRunActivityController.shared.end()
+            GuideRunActivityController.shared.forgetTokensAfterLogout()
+        }
+        // push-to-start token 随设备解绑在后端删了，下次登录要重传。
+        LiveActivityPushToStartReporter.shared.forget()
         // 连续拒绝次数按账号记（#552），要在 `userId = nil` 之前清：清的是这个账号的键。
         VolunteerDeclineStreak.clearStoredCounts(for: userId, in: persistence)
         accessToken = nil

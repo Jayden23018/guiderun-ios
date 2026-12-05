@@ -8,16 +8,13 @@ import Foundation
 // - **第一段**（V1 商量见面 → V2 已交安排单 → V3 已约好）：响应派单成功时本地起
 //   （`noteDispatchResponse`），通话页每拉到一次 `IntroCallView` 就本地更新（`showFirstSegment`），
 //   成单推 V3 后收卡、锁屏留 15 分钟，没成直接收（`finishFirstSegment`）。
-//   后端不为这三屏推送、也不收这段的 token ⇒ App 退到后台后卡停在最后一屏（倒计时照走）。
 // - **第二段**（V4 开跑前 30 分钟 → V5 出发 → V6 已到达）：由手上的订单驱动（`sync(order:)`），
 //   首页「即将开跑」列表与订单页都会喂。离开这几态就收卡；开跑后跑步卡（`RunLiveActivity*`）接上。
-//   ActivityKit 不许后台本地起卡 ⇒ V4 只在开跑前 30 分钟内打开过 App 才会出现，
-//   补全要后端 push-to-start（见 PR 描述的交接）。
+//   App 不在前台时由后端在开跑前 30 分钟远程起（push-to-start，`LiveActivityPushToStartReporter`）。
 //
-// 出发 / 到达两态的更新有两条路，**后一条是兜底不是主路**：
-// 1. 后端经 APNs 推 `update` / `end`（`pushType: .token`，token 由这里上传 —— 只在这两态传，
-//    后端其余状态答 409）；
-// 2. App 在前台时，订单页每拿到一份新订单就本地更新一次。
+// 两段的更新都有两条路（backend#950）：
+// 1. 后端经 APNs 推 `update` / `end`（`pushType: .token`，token 由这里上传，`LiveActivityUpdateTokenReporter`）；
+// 2. App 在前台时本地更新。后端已收下 token 时本地不许往回改（`LiveActivityLocalUpdatePolicy`）。
 
 @available(iOS 16.2, *)
 @MainActor
@@ -25,14 +22,22 @@ final class GuideRunActivityController {
     static let shared = GuideRunActivityController()
 
     /// 上传 push token。由 `AppState` 装配时注入（环境可以在运行时切换，必须打当下那一个）。
-    var tokenUploader: (@MainActor @Sendable (_ orderID: Int64, _ hexToken: String) async throws -> Void)?
+    var tokenUploader: LiveActivityUpdateTokenReporter.Upload? {
+        get { tokens.upload }
+        set { tokens.upload = newValue }
+    }
 
     private var activity: Activity<GuideRunAttributes>?
     private var lastContent: GuideRunAttributes.ContentState?
-    private var tokenTask: Task<Void, Never>?
-    /// 系统给的最新 token（十六进制）。V4 就拿到了，但要等出发才许传。
-    private var pendingToken: String?
-    private var uploadedToken: String?
+    private let tokens = LiveActivityUpdateTokenReporter()
+    private lazy var watcher = LiveActivityTokenWatcher<GuideRunAttributes> { [weak self] activity, hex in
+        await self?.tokens.receive(
+            hexToken: hex,
+            activityID: activity.id,
+            orderID: activity.attributes.orderID,
+            acceptsNow: activity.content.state.phase.acceptsPushToken
+        )
+    }
 
     #if DEBUG
     private(set) var eventsForTesting: [String] = []
@@ -40,6 +45,17 @@ final class GuideRunActivityController {
     #endif
 
     private init() {}
+
+    /// App 启动时调一次：盯住已在锁屏上的卡和之后新起的卡（含后端远程起的），拿到 token 就传。
+    func startWatchingSystem() {
+        guard !Self.isRunningUnderTests else { return }
+        watcher.watchSystem()
+    }
+
+    /// 退出登录：卡由 `end()` 收，后端的 token 已随登出作废，本地记忆一起清。
+    func forgetTokensAfterLogout() {
+        tokens.forgetAll()
+    }
 
     /// 单测与 UI 测试里**都不起真卡**。
     ///
@@ -60,26 +76,26 @@ final class GuideRunActivityController {
             return
         }
         adoptRunningActivityIfNeeded()
-        if let activity, activity.attributes.orderID == order.orderId, lastContent?.phase.isFirstSegment != true {
+        if let activity, activity.attributes.orderID == order.orderId,
+           lastContent?.phase.isFirstSegment != true
+            || activity.attributes == GuideRunActivityContentBuilder.attributes(from: order) {
+            // 同一单第一段的卡升到第二段：attributes 没变就原地更新，不另起一张（契约：开跑前不到 30 分钟才约好的单，
+            // 第一段那张卡后端推的是 `preStart`，要把它认作第二段）。
             update(activity, to: content, orderID: order.orderId)
-            uploadPendingTokenIfAllowed()
             return
         }
         // 别的单已经出发 / 到了：首页为下一单起 V4 不许把它挤掉（两单连着跑时会遇到）。
         if let activity, activity.attributes.orderID != order.orderId,
-           lastContent?.phase.acceptsPushToken == true, content.phase == .preStart {
+           lastContent.map({ [.departed, .late, .arrived].contains($0.phase) }) == true, content.phase == .preStart {
             #if DEBUG
             eventsForTesting.append("skipped:other-order-en-route")
             #endif
             return
         }
-        // 同一单从第一段的卡升级上来时也重起：第一段的卡没要推送 token，留着它出发后后端就推不到。
+        // 同一单从第一段升上来、attributes 变了（时段单的开跑时刻在安排单里才定，#806）：重起。
+        // 新卡的 token 传上去会覆盖后端存的旧卡那个。
         end()
-        start(
-            attributes: GuideRunActivityContentBuilder.attributes(from: order),
-            content: content,
-            wantsPushToken: true
-        )
+        start(attributes: GuideRunActivityContentBuilder.attributes(from: order), content: content)
     }
 
     /// 手上的订单不该有第二段的卡：只收**这一单**的第二段卡。
@@ -138,7 +154,7 @@ final class GuideRunActivityController {
             }
         }
         end()
-        start(attributes: attributes, content: content, wantsPushToken: false)
+        start(attributes: attributes, content: content)
     }
 
     /// 第一段收卡。`bookedAs` 有值 = 已约好：推 V3 那一屏后结束，锁屏留 15 分钟；
@@ -160,6 +176,12 @@ final class GuideRunActivityController {
             end()
             return
         }
+        // 离开跑不到 30 分钟才约好：不收卡，这张卡直接当第二段（后端推的也是 `preStart`，契约第 4 条），
+        // 接下来 `sync` 原地更新它；收了再起会在锁屏上留两张。
+        if current != nil, let plannedStart = attributes.plannedStart,
+           Date() >= plannedStart.addingTimeInterval(-GuideRunActivityContentBuilder.preStartLeadTime) {
+            return
+        }
         let dismissal = ActivityUIDismissalPolicy.after(Date().addingTimeInterval(GuideRunActivityContentBuilder.bookedLingerTime))
         let booked = ActivityContent(state: GuideRunActivityContentBuilder.bookedState, staleDate: nil)
         if let current, current.attributes == attributes {
@@ -170,6 +192,7 @@ final class GuideRunActivityController {
         end()
         guard !Self.isRunningUnderTests, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         do {
+            // 起了马上结束，只为在锁屏上留一屏「已约好」，收不到推送，不要 token。
             let fresh = try Activity.request(attributes: attributes, content: booked, pushType: nil)
             Task { await fresh.end(booked, dismissalPolicy: dismissal) }
         } catch {
@@ -194,6 +217,7 @@ final class GuideRunActivityController {
         // 而这个 Task 要等调用方返回后才跑 —— 在 Task 里读 `activities` 会把刚起的新卡一起结束。
         let running = Self.runningActivities()
         guard !running.isEmpty else { return }
+        for card in running { forgetToken(of: card) }
         Task {
             for card in running {
                 await card.end(nil, dismissalPolicy: .immediate)
@@ -202,12 +226,14 @@ final class GuideRunActivityController {
     }
 
     private func forget() {
-        tokenTask?.cancel()
-        tokenTask = nil
+        if let activity { forgetToken(of: activity) }
         activity = nil
         lastContent = nil
-        pendingToken = nil
-        uploadedToken = nil
+    }
+
+    private func forgetToken(of card: Activity<GuideRunAttributes>) {
+        watcher.stop(activityID: card.id)
+        tokens.forget(activityID: card.id)
     }
 
     private static func runningActivities() -> [Activity<GuideRunAttributes>] {
@@ -215,7 +241,18 @@ final class GuideRunActivityController {
     }
 
     private func update(_ activity: Activity<GuideRunAttributes>, to content: GuideRunAttributes.ContentState, orderID: Int64) {
+        defer { retryTokenUpload() }
         guard content != lastContent else { return }
+        guard LiveActivityLocalUpdatePolicy.allows(
+            currentRank: lastContent?.phase.flowRank,
+            proposedRank: content.phase.flowRank,
+            pushDriven: tokens.isPushDriven(activityID: activity.id)
+        ) else {
+            #if DEBUG
+            eventsForTesting.append("skipped:behind-push:\(orderID):\(content.phase.rawValue)")
+            #endif
+            return
+        }
         lastContent = content
         let staleDate = GuideRunActivityContentBuilder.staleDate(for: content)
         Task { await activity.update(ActivityContent(state: content, staleDate: staleDate)) }
@@ -224,21 +261,41 @@ final class GuideRunActivityController {
         #endif
     }
 
+    /// 卡活在系统进程里，后端的推送会改它、`end` 推送会结束它。所以每次都对一遍：
+    /// 手上的那张已经结束了就放掉；卡上那一屏以系统为准（推送可能已经把它推到下一屏）。
     private func adoptRunningActivityIfNeeded() {
-        guard activity == nil, let running = Self.runningActivities().first else { return }
+        if let held = activity {
+            if held.activityState == .active || held.activityState == .stale {
+                lastContent = held.content.state
+                endDuplicates(of: held)
+                return
+            }
+            forget()
+        }
+        guard let running = Self.runningActivities().first else { return }
         activity = running
         lastContent = running.content.state
-        observePushToken(of: running)
+        watcher.watch(running)
+        endDuplicates(of: running)
         #if DEBUG
         eventsForTesting.append("adopt:\(running.attributes.orderID)")
         #endif
     }
 
-    private func start(
-        attributes: GuideRunAttributes,
-        content: GuideRunAttributes.ContentState,
-        wantsPushToken: Bool
-    ) {
+    /// 同一单有两张（App 本地起的那一刻后端也远程起了）：留手上这张，其余收掉，并把留下那张的 token 再传一次
+    /// （后端存的可能是被收掉那张的）。
+    private func endDuplicates(of kept: Activity<GuideRunAttributes>) {
+        let extras = Self.runningActivities().filter { $0.id != kept.id && $0.attributes.orderID == kept.attributes.orderID }
+        guard !extras.isEmpty else { return }
+        for card in extras { forgetToken(of: card) }
+        tokens.markNeedsResend(activityID: kept.id)
+        Task { for card in extras { await card.end(nil, dismissalPolicy: .immediate) } }
+        #if DEBUG
+        eventsForTesting.append("dedupe:\(kept.attributes.orderID)")
+        #endif
+    }
+
+    private func start(attributes: GuideRunAttributes, content: GuideRunAttributes.ContentState) {
         guard !Self.isRunningUnderTests else {
             #if DEBUG
             eventsForTesting.append("skipped:tests")
@@ -249,11 +306,10 @@ final class GuideRunActivityController {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
         let initial = ActivityContent(state: content, staleDate: GuideRunActivityContentBuilder.staleDate(for: content))
         do {
-            activity = try wantsPushToken
-                ? Self.requestWithPushToken(attributes: attributes, content: initial)
-                : Activity.request(attributes: attributes, content: initial, pushType: nil)
+            let started = try Self.requestWithPushToken(attributes: attributes, content: initial)
+            activity = started
             lastContent = content
-            if let activity, wantsPushToken { observePushToken(of: activity) }
+            watcher.watch(started)
         } catch {
             NSLog("[AidRun] 陪跑员实时活动启动失败：%@", String(describing: error))
         }
@@ -272,36 +328,13 @@ final class GuideRunActivityController {
         }
     }
 
-    /// token 到了先存；轮换了就换新的。真正上传在 `uploadPendingTokenIfAllowed`。
-    private func observePushToken(of activity: Activity<GuideRunAttributes>) {
-        tokenTask?.cancel()
-        tokenTask = Task { [weak self] in
-            for await token in activity.pushTokenUpdates {
-                let hex = GuideRunActivityContentBuilder.hexString(token)
-                NSLog("[AidRun] 陪跑员实时活动拿到推送 token（%d 位）", hex.count)
-                self?.pendingToken = hex
-                self?.uploadPendingTokenIfAllowed()
-            }
-        }
-    }
-
-    /// 只在出发 / 到达两态传（后端其余状态答 409）。上传失败只留日志、下次 `sync` 再试 ——
-    /// 后果只是锁屏不随后端刷新，App 内不受影响。
-    private func uploadPendingTokenIfAllowed() {
-        guard let activity,
-              let token = pendingToken, token != uploadedToken,
-              lastContent?.phase.acceptsPushToken == true,
-              let uploader = tokenUploader else { return }
-        let orderID = activity.attributes.orderID
-        uploadedToken = token
-        Task { [weak self] in
-            do {
-                try await uploader(orderID, token)
-            } catch {
-                NSLog("[AidRun] 上传实时活动推送 token 失败：%@", String(describing: error))
-                if self?.uploadedToken == token { self?.uploadedToken = nil }
-            }
-        }
+    /// 本地每更新一次就补传一次：卡到了后端收 token 的那一屏、或上次没传成。
+    private func retryTokenUpload() {
+        guard let activity else { return }
+        let id = activity.id
+        // 用本地刚写的那一屏：`activity.update` 是异步的，这时系统里的可能还是上一屏。
+        let accepts = (lastContent ?? activity.content.state).phase.acceptsPushToken
+        Task { await tokens.retry(activityID: id, acceptsNow: accepts) }
     }
 }
 

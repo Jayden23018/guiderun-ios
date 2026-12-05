@@ -13,7 +13,8 @@ import SwiftUI
 // - 第一段：响应派单成功本地起 → V1 商量见面 → V2 已交安排单 → V3 已约好（推这一屏后收卡）；
 // - 第二段：开跑前 30 分钟起 → V4 待出发 → V5 出发 → V6 已到达；开跑时收卡，跑步卡（V7）由
 //   `RunLiveActivity*` 接上。
-// 出发 / 到达两态还由后端经 APNs 推 `update` / `end`（`pushType: .token`，后端 `docs/live-activity.md`）。
+// 两段都由后端经 APNs 推 `update` / `end`（`pushType: .token`，后端 `docs/live-activity.md`，backend#950），
+// App 在前台时也本地更新；两路怎么不打架见 `Phase.flowRank`。
 
 @available(iOS 16.2, *)
 struct GuideRunAttributes: ActivityAttributes, Hashable {
@@ -35,8 +36,8 @@ struct GuideRunAttributes: ActivityAttributes, Hashable {
         /// 只在汇合时有值，开放枚举（`WITHIN_10` / `WITHIN_50` / `WITHIN_100` / `FAR` / `UNKNOWN`）。
         var distanceBucket: String?
 
-        // ⚠️ 以下三项**只由 App 本地填**（后端推送里没有），一律可选 + 默认 `nil`：
-        // 后端推送不带它们照样能解，既有构造点也不必改。
+        // ⚠️ 以下三项 backend#950 起后端也推（第一段 `deadline`、V4 `leaveBy` / `travelMinutes`），
+        // 一律可选 + 默认 `nil`：老推送不带它们照样能解，既有构造点也不必改。
 
         /// V1 商量见面的截止时刻（`IntroCallView.windowEndsAt`）。卡上系统自走倒计时，也是 staleDate。
         var deadline: Date? = nil
@@ -49,7 +50,7 @@ struct GuideRunAttributes: ActivityAttributes, Hashable {
     /// **响应向开放枚举**：后端加了新值时不许整条更新解码失败（那等于锁屏卡冻住），
     /// 不认识的一律按 `departed` 画 —— 「正在赶去」对任何未知的在途状态都不说错话。
     enum Phase: String, Codable, Hashable {
-        // 第一段（App 本地，后端从不推这四个值）。
+        // 第一段（App 本地起；backend#950 起后端也推这几个值）。
         /// V1 商量见面安排（`PENDING_INTRO_CALL`，还没交安排单）。
         case introCall
         /// V2 已交安排单，等跑者确认。
@@ -81,10 +82,25 @@ struct GuideRunAttributes: ActivityAttributes, Hashable {
             self == .introCall || self == .planSubmitted || self == .scheduled
         }
 
-        /// 后端 `/api/devices/live-activity-token` 只在 `DRIVER_EN_ROUTE` / `DRIVER_ARRIVED` 收 token
-        /// （其余状态 409 `ORDER_STATUS_NOT_ALLOWED`）。V4 就起的卡先存 token，到这三个值再传。
+        /// 后端 `/api/devices/live-activity-token` 收 token 的状态（backend#950 放宽）：
+        /// `PENDING_INTRO_CALL`（V1 / V2）、`SCHEDULED_CONFIRMED` / `PENDING_ACCEPT`（V4）、出发 / 到达。
+        /// 「已约好」「已结束」是收卡的最后一屏，卡已结束，不传。
         var acceptsPushToken: Bool {
-            self == .departed || self == .late || self == .arrived
+            self != .scheduled && self != .ended
+        }
+
+        /// 流程里的先后。后端已收下这张卡的 token 时，App 本地更新**不许往回改**（例如手上的订单是几秒前拉的，
+        /// 后端已经推了下一屏）：真的往回走（换人、退回派单）后端会推，交给推送。`nil` = 收卡的那一屏，不比。
+        var flowRank: Int? {
+            switch self {
+            case .introCall: return 0
+            case .planSubmitted: return 1
+            case .scheduled: return 2
+            case .preStart: return 3
+            case .departed, .late: return 4
+            case .arrived: return 5
+            case .ended: return nil
+            }
         }
     }
 

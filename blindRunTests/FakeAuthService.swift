@@ -37,6 +37,7 @@ final class FakeAuthService: AuthServing, @unchecked Sendable {
     var accountDeletionOrderPreflightResult: Result<PagedOrderResponse, Error> = .failure(NotStubbed(method: "accountDeletionOrderPreflight"))
     var registerDeviceTokenResult: Result<Void, Error> = .failure(NotStubbed(method: "registerDeviceToken"))
     var unregisterDeviceTokenResult: Result<Void, Error> = .failure(NotStubbed(method: "unregisterDeviceToken"))
+    var liveActivityStartTokenResult: Result<Void, Error> = .failure(NotStubbed(method: "registerLiveActivityStartToken"))
 
     /// 最后一次收到的参数。断言「传下去的是哪个值」用，不参与任何判定。
     private(set) var lastPhone: String?
@@ -125,5 +126,11 @@ final class FakeAuthService: AuthServing, @unchecked Sendable {
         record()
         lastDeviceToken = token
         return try unregisterDeviceTokenResult.get()
+    }
+
+    func registerLiveActivityStartToken(deviceToken: String, pushToStartToken: String) async throws {
+        record()
+        lastDeviceToken = deviceToken
+        return try liveActivityStartTokenResult.get()
     }
 }
