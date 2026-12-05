@@ -257,12 +257,13 @@ final class ScreenTourTests: XCTestCase {
     @MainActor private func launchBlind(
         emptyOrders: Bool = true,
         seed: String? = nil,
-        env: [String: String] = [:]
+        env: [String: String] = [:],
+        arguments: [String] = []
     ) -> XCUIApplication {
         var base = ["AIDRUN_UI_TEST_PRESEEDED_BLIND_PROFILE": "1"]
         if emptyOrders { base["AIDRUN_UI_TEST_EMPTY_MOCK_ORDERS"] = "1" }
         if let seed { base["AIDRUN_UI_TEST_SEED_ORDER_STATUS"] = seed }
-        return launch(role: "blind_runner", token: "mock_jwt_token_for_testing", env: base.merging(env) { _, new in new })
+        return launch(role: "blind_runner", token: "mock_jwt_token_for_testing", env: base.merging(env) { _, new in new }, arguments: arguments)
     }
 
     @MainActor func launchVolunteer(available: Bool = true, seed: String? = nil, env: [String: String] = [:], arguments: [String] = []) -> XCUIApplication {
@@ -294,13 +295,33 @@ final class ScreenTourTests: XCTestCase {
         for (key, value) in env where value == "0" { base.removeValue(forKey: key) }
         for (key, value) in env where value != "0" { base[key] = value }
         app.launchEnvironment = base
-        app.launchArguments += arguments
+        app.launchArguments += Self.applyTourContentSize(to: arguments)
         app.launch()
         dismissSystemAlerts()
         return app
     }
 
     // MARK: - 小工具
+
+    /// 三档字号对照（#790）：`TEST_RUNNER_AIDRUN_TOUR_CONTENT_SIZE=<UICTContentSizeCategory…>` 设了，
+    /// runner 里就看得到 `AIDRUN_TOUR_CONTENT_SIZE`，同一批巡游用例换字号重跑。没设则原样返回。
+    /// 值必须是真常量名（AX3 = `UICTContentSizeCategoryAccessibilityXL`），打错 UIKit 静默忽略，
+    /// 所以要看截图确认字号真的变了（记忆 `ui-test-launch-arg-typo-passes-silently`）。
+    /// 用例自带的字号参数（如 V09 的 AX5）会被换掉，不然三档里有一档恒为 AX5。
+    private static func applyTourContentSize(to arguments: [String]) -> [String] {
+        guard let size = ProcessInfo.processInfo.environment["AIDRUN_TOUR_CONTENT_SIZE"], !size.isEmpty else {
+            return arguments
+        }
+        let key = "-UIPreferredContentSizeCategoryName"
+        var result: [String] = []
+        var index = 0
+        while index < arguments.count {
+            if arguments[index] == key { index += 2; continue }
+            result.append(arguments[index])
+            index += 1
+        }
+        return result + [key, size]
+    }
 
     /// 系统权限弹窗属于 SpringBoard，不在 App 的树里。只点「允许」一类按钮，不碰 App 本身。
     @MainActor private func dismissSystemAlerts() {
