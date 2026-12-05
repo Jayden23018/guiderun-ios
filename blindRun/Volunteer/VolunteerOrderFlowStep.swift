@@ -674,7 +674,7 @@ struct VolunteerOrderFlowPresentation: Equatable {
         )
 
         var subtitleParts: [String] = []
-        if let address = dispatch.startAddress?.nilIfBlank { subtitleParts.append(address) }
+        if let address = dispatch.inviteStartPlace { subtitleParts.append(address) }
         if let km = dispatch.distanceKm {
             subtitleParts.append(VolunteerOrderFlowCopy.distanceToStart(kilometers: km))
         }

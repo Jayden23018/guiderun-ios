@@ -1139,6 +1139,12 @@ final class VolunteerRegistrationViewModel: ObservableObject {
             if error.endsSession {
                 return true
             }
+            // 409 `ID_CARD_ALREADY_REGISTERED`（后端 #1098）：这次活体已经定论，不会再变。放掉 certifyId，
+            // 不然页面上还挂着「查询活体认证结果」按钮，点了只会再撞一次 409。
+            if error.errorCode == .idCardAlreadyRegistered {
+                activeCertifyId = nil
+                faceVerifyMessage = nil
+            }
             errorMessage = error.localizedMessage
             speechService?.speakError(error.localizedMessage)
             return true

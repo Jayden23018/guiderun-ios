@@ -86,6 +86,11 @@ extension AppRealtimeCoordinator {
     ///   失联或迟迟不到，订单转 `REMATCHING`。**双方各收一条、文案不同**。
     ///   🚨 不是 `ORDER_DEPARTURE_STALLED`（他根本没出发）或 `REMATCHING_MID_RUN`（他主动取消）的同义词，
     ///   别合并分支 —— 原因不同、文案不同。
+    /// - `ORDER_VOLUNTEER_RELEASED`（后端 #1109，2026-12-04，只发陪跑员）—— 系统把他摘掉、订单没有转给任何人而是直接结束
+    ///   （重派次数用完被自动取消，或预约单闸门判未确认时通话窗口已关）。正文「不用再前往集合点」可能正好对着一个
+    ///   已在路上的人，所以按安全提醒呈现，并且他关了语音也要念（`keepsVolunteerSpeech` 随这张表）。
+    ///   🚨 不是 `ORDER_VOLUNTEER_LOST`（那条说「已转给其他陪跑员」）的同义词，别合并分支：这里没有转给任何人。
+    ///   它和 `ORDER_STATUS_CHANGED`（→`CANCELLED` / `NO_VOLUNTEER`）同时到，所以同样不许进 `lifecycleStatus` 那张表。
     ///
     /// - `EMERGENCY_CONTACT_RECEIPT_TIMEOUT`（后端 #898，本仓库 #663）—— 联系人短信发出约 3 分钟仍无运营商回执。
     ///   形状与 `EMERGENCY_UNATTENDED` 相同：催办，不是新事实，**不走 `emergencyKind`**，求助状态不动。
@@ -103,6 +108,7 @@ extension AppRealtimeCoordinator {
              "ORDER_DEPARTURE_STALLED",
              "ORDER_ARRIVAL_STALLED",
              "ORDER_VOLUNTEER_LOST",
+             "ORDER_VOLUNTEER_RELEASED",
              "EMERGENCY_UNATTENDED",
              "EMERGENCY_CONTACT_RECEIPT_TIMEOUT",
              // 跑者此刻多半手机在臂包里、不在订单页：按安全提醒抢占播报（#1016）。不进生命周期那张表，理由见上。

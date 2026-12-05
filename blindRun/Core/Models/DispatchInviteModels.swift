@@ -30,6 +30,10 @@ nonisolated struct WSNewOrder: Codable, Sendable {
     let startAddress: String?
     let startLatitude: Double?
     let startLongitude: Double?
+    /// 起点的大致区域（区县 + 街道，如「南山区粤海街道」），后端 #1105（2026-12-01 起，#901 F-14）。
+    /// `null` / 缺键 = 没算出来，那一行不显示。`var` 只为让 memberwise init 给 nil 默认值。
+    var startArea: String?
+    /// 发邀请那一刻存下的粗档位（0.5 公里一档向上取整），不随志愿者移动变化；待回复列表里可能是 `null`。
     let distanceKm: Double?
     let plannedStart: String?
     let plannedEnd: String?
@@ -104,6 +108,24 @@ nonisolated struct WSNewOrder: Codable, Sendable {
     var timeFlexible: Bool?
     /// 跑者想几点左右开始，可缺。
     var preferredStartTime: String?
+
+    /// 接单前邀请上「起点」那一行显示什么；`nil` = 整行不渲染。
+    ///
+    /// 🚨 后端 #1105 起接单前不再给精确起点：`startLatitude` / `startLongitude` 恒为 `null`，`startAddress` 与
+    /// `startArea` 相同，没算出来时是固定文字「具体地点接单后可见」。所以这里读 `startArea`，不读 `startAddress`，
+    /// 也不许拿坐标画地图或算距离。精确集合点要等成了通话磨合人（`intro-call`）或接单（订单详情）之后才给。
+    ///
+    /// ponytail: 旧后端（#1105 还没上线）没有 `startArea` 键，退回 `startAddress`，行为同改前。
+    /// 新后端 `startArea` 为 null 时 `startAddress` 是那句固定文字，要滤掉，否则「没算出来」会被当成地点显示。
+    /// 旧后端全部换成新后端之后，删掉退回那一支。
+    var inviteStartPlace: String? {
+        if let area = startArea?.nilIfBlank { return area }
+        guard let address = startAddress?.nilIfBlank, address != Self.undisclosedStartPlaceholder else { return nil }
+        return address
+    }
+
+    /// 后端在算不出区域时放进 `startAddress` 的固定文字（后端 #1105，`PendingInviteItem` / `AvailableOrderResponse`）。
+    static let undisclosedStartPlaceholder = "具体地点接单后可见"
 
     /// 收到这条派单时该发的 `action`。「发哪个」只在这里判一次。
     ///

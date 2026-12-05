@@ -291,7 +291,8 @@ struct VolunteerIntroCallView: View {
         return [IntroCallCopy.volunteerIncomingNumberLine(masked: masked), IntroCallCopy.volunteerSubmitReminder]
     }
 
-    /// 出发地与时间**优先取派单载荷，取不到回落 `IntroCallView`**（两个来源同源，契约逐字）。
+    /// 时间优先取派单载荷，取不到回落 `IntroCallView`（同源，契约逐字）。出发地反过来：**优先取 `IntroCallView` 的精确集合点**，
+    /// 取不到才用派单载荷里的大致区域（后端 #1105 起两者不再同源，载荷里只有区域）。
     /// 距离**没有回落** —— `IntroCallView` 里没有它，而编一个比空着更糟。
     ///
     /// V3 改成安排单里的生效时间与地点（视觉稿「明天 7:30 · 朝阳公园东门」），并且**不再带距离**：
@@ -305,7 +306,8 @@ struct VolunteerIntroCallView: View {
         }
         return IntroCallCopy.eyebrow(
             plannedStart: dispatchOrder?.plannedStart?.nilIfBlank ?? shownIntroCall?.plannedStartTime,
-            address: dispatchOrder?.startAddress?.nilIfBlank ?? shownIntroCall?.startAddress,
+            // 通话磨合人已经拿到精确集合点，优先它；派单载荷里只有大致区域（后端 #1105）。
+            address: shownIntroCall?.startAddress?.nilIfBlank ?? dispatchOrder?.inviteStartPlace,
             distanceKm: dispatchOrder?.distanceKm
         )
     }
