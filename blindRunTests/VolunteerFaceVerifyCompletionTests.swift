@@ -73,6 +73,38 @@ final class VolunteerFaceVerifyCompletionTests: XCTestCase, BlindRunTestSupport 
         XCTAssertTrue(appState.isVolunteerProfileApproved, "根路由靠它切到首页")
     }
 
+    /// 后端 #1098：活体结果接口返回 409 `ID_CARD_ALREADY_REGISTERED` 时，停止轮询、放掉 certifyId，
+    /// 提示「请用原账号登录」，且不给「联系客服」（负责人 2026-12-03 定：能走到这里的一定是证件本人，客服处理不了）。
+    func testVolunteerFaceVerifyResult409IdCardAlreadyRegisteredStopsPollingWithoutSupportEntry() async {
+        let appState = AppState()
+        appState.currentEnvironment = .mock
+        let speechService = SpeechService()
+        let client = FaceVerifyFlowAPIClient(
+            initResponse: FaceVerifyInitResponse(certifyId: "cert-1", status: "PENDING", message: nil),
+            resultError: .serverError(ErrorResponse(code: "ID_CARD_ALREADY_REGISTERED", message: "该身份证号已注册")),
+            resultResponses: []
+        )
+        let viewModel = VolunteerRegistrationViewModel(
+            apiClient: client,
+            metaInfoProvider: FixedCloudAuthMetaInfoProvider(metaInfo: #"{"device":"test"}"#),
+            cloudAuthVerifier: CloudAuthVerifierSpy(outcome: .submitted)
+        )
+        viewModel.configure(appState: appState, speechService: speechService)
+        viewModel.applyRegistrationStatus(VolunteerRegistrationStatus(currentStepCode: "STEP_3_FACE_VERIFY", step1Completed: true))
+
+        await viewModel.startFaceVerify()
+
+        let expected = "这张身份证已经注册过志愿者账号，请用原账号登录。"
+        XCTAssertEqual(client.resultCount, 1, "收到 409 就停，不能再轮询")
+        XCTAssertNil(viewModel.activeCertifyId, "这次活体已经定论，不留「查询活体认证结果」入口")
+        XCTAssertNil(viewModel.faceVerifyMessage)
+        XCTAssertEqual(viewModel.errorMessage, expected)
+        XCTAssertEqual(speechService.lastSpokenText, expected)
+        XCTAssertFalse(expected.contains("客服"))
+        XCTAssertFalse(viewModel.isRegistrationCompleted)
+        XCTAssertFalse(viewModel.isPollingFaceResult)
+    }
+
     func testVolunteerFaceVerifySDKFailureClearsCertifyIdAndAllowsRetry() async {
         let appState = AppState()
         appState.currentEnvironment = .mock

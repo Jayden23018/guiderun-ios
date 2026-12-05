@@ -80,8 +80,9 @@ final class CancelReasonAndDepartureTests: XCTestCase {
     }
 
     func testClosedOrderSaysItWasCancelledNotHandedOver() {
-        XCTAssertTrue(VolunteerDepartureCopy.outcome(orderClosed: true).contains("已经取消"))
+        XCTAssertEqual(VolunteerDepartureCopy.outcome(orderClosed: true), "这一单已经结束，不用你再陪跑了。")
+        XCTAssertFalse(VolunteerDepartureCopy.outcome(orderClosed: true).contains("取消"), "orderClosed 有两种成因，不说原因（后端 #1121）")
         XCTAssertFalse(VolunteerDepartureCopy.outcome(orderClosed: true).contains("重新找陪跑员"))
-        XCTAssertEqual(VolunteerDepartureCopy.shortOutcome(orderClosed: true), "这一单已取消")
+        XCTAssertEqual(VolunteerDepartureCopy.shortOutcome(orderClosed: true), "这一单已结束")
     }
 }

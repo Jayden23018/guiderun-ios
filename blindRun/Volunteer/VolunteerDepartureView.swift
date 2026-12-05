@@ -40,14 +40,16 @@ enum VolunteerDepartureCopy {
     }
 
     /// 这一单当时去了哪（`orderClosed`）。之后的结果后端不告诉他，所以只说那一刻。
+    /// `orderClosed == true` 有两种成因（重新匹配次数用完被取消；离开时已不够一轮通话而结束成无人接单，后端 #1121），
+    /// 契约要求客户端不据此说原因，所以只说「已结束」。
     static func outcome(orderClosed: Bool) -> String {
         orderClosed
-            ? "重新找人的次数已经用完，这一单已经取消。"
+            ? "这一单已经结束，不用你再陪跑了。"
             : "系统已为跑者重新找陪跑员，之后的结果不会再通知你。"
     }
 
     static func shortOutcome(orderClosed: Bool) -> String {
-        orderClosed ? "这一单已取消" : "已转给别人"
+        orderClosed ? "这一单已结束" : "已转给别人"
     }
 }
 

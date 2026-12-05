@@ -349,7 +349,7 @@ struct VolunteerInviteCard: View {
             .foregroundColor(AppColors.Flow.primaryText)
             .fixedSize(horizontal: false, vertical: true)
 
-        if let meetingPoint = invite.order.startAddress?.nilIfBlank {
+        if let meetingPoint = invite.order.inviteStartPlace {
             Text(meetingPoint)
                 .flowFont(FlowFonts.invitePlace())
                 .foregroundColor(AppColors.Flow.secondaryText)
@@ -571,7 +571,7 @@ struct VolunteerInviteCard: View {
     }
 
     private var acceptedDetailLine: String {
-        [presentation.title, invite.order.startAddress?.nilIfBlank]
+        [presentation.title, invite.order.inviteStartPlace]
             .compactMap { $0 }
             .joined(separator: "　")
     }
@@ -667,7 +667,7 @@ struct VolunteerInviteBanner: View {
             supplement: invite.supplement
         ).title
         // 地点拿不到就只说时间 —— 不占位、不编一个集合点。
-        guard let place = invite.order.startAddress?.nilIfBlank else { return time }
+        guard let place = invite.order.inviteStartPlace else { return time }
         return "\(time) · \(place)"
     }
 
