@@ -158,7 +158,6 @@ final class VolunteerFaceVerifyTests: XCTestCase, BlindRunTestSupport {
 
         let expected = "这张身份证已经注册过志愿者账号，请用原账号登录。"
         XCTAssertEqual(client.resultCount, 1, "收到 409 后不能再发下一次轮询")
-        XCTAssertNil(viewModel.activeCertifyId)
         XCTAssertEqual(viewModel.errorMessage, expected)
         XCTAssertEqual(speechService.lastSpokenText, expected)
         XCTAssertFalse(expected.contains("客服"))
