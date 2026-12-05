@@ -176,4 +176,80 @@ extension AccessibilityAuditTests {
             third.frame.minY, first.frame.maxY, "「\(third.label)」和「\(first.label)」还在同一行：钟点胶囊没改成 2 列"
         )
     }
+
+    // MARK: - 常用地点两页的整页审计（#1062 B 组：此前两条用例只断言功能）
+
+    /// 亮 / 暗 / 最大字号三档。盲人端要测最大字号；暗色看灰字，最大字号看裁切。
+    private static let favoritePlaceVariants: [(name: String, environment: [String: String], arguments: [String])] = [
+        ("light", ["AIDRUN_UI_TEST_COLOR_SCHEME": "light"], []),
+        ("dark", ["AIDRUN_UI_TEST_COLOR_SCHEME": "dark"], []),
+        ("ax5-light", ["AIDRUN_UI_TEST_COLOR_SCHEME": "light"],
+         ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+    ]
+
+    /// 首页「出发地点」行 → 出发地点面板，两页共用的前半段。
+    private func openStartPlacePanel(_ app: XCUIApplication, variant: String) {
+        let row = element(app, "blindHomeStartPlaceRow")
+        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "\(variant)：首页没有出发地点行")
+        row.tap()
+    }
+
+    /// 添加常用地点页（#807）：「使用当前定位 + 搜索 + 最近跑过的地点」。
+    func testBlindHomeAddFavoritePlacePagePassesAudit() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit 需要 iOS 17") }
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        for variant in Self.favoritePlaceVariants {
+            let app = launchBlindHome(
+                emptyOrders: false,
+                extraEnvironment: variant.environment.merging(
+                    ["AIDRUN_UI_TEST_SEED_HOME_HISTORY": "this", "AIDRUN_UI_TEST_SEED_HOME_FAVORITE": "1"]
+                ) { current, _ in current },
+                extraArguments: variant.arguments
+            )
+            openStartPlacePanel(app, variant: variant.name)
+            let add = element(app, "blindHomeAddFavoritePlace")
+            for _ in 0..<6 where !(add.exists && add.isHittable) { app.swipeUp() }
+            XCTAssertTrue(add.waitForExistence(timeout: 10), "\(variant.name)：面板里没有「添加常用地点」")
+            add.tap()
+            XCTAssertTrue(app.navigationBars["添加常用地点"].waitForExistence(timeout: 10), "\(variant.name)：没进添加常用地点页")
+            XCTAssertTrue(
+                element(app, "blindFavoritePlaceUseCurrentLocation").waitForExistence(timeout: 5),
+                "\(variant.name)：没有「使用当前定位」"
+            )
+            waitUntilSettled(element(app, "blindFavoritePlaceUseCurrentLocation"))
+            keepScreenshot(app, "favorite-place-add-\(variant.name)")
+            try audit(app)
+            app.terminate()
+        }
+    }
+
+    /// 常用地点列表页（#817）。
+    func testBlindHomeFavoritePlacesListPagePassesAudit() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit 需要 iOS 17") }
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        for variant in Self.favoritePlaceVariants {
+            let app = launchBlindHome(
+                emptyOrders: false,
+                extraEnvironment: variant.environment.merging(
+                    ["AIDRUN_UI_TEST_SEED_HOME_HISTORY": "this", "AIDRUN_UI_TEST_SEED_HOME_FAVORITE": "1"]
+                ) { current, _ in current },
+                extraArguments: variant.arguments
+            )
+            openStartPlacePanel(app, variant: variant.name)
+            let all = element(app, "blindStartPlaceAllFavorites")
+            for _ in 0..<6 where !(all.exists && all.isHittable) { app.swipeUp() }
+            XCTAssertTrue(all.waitForExistence(timeout: 10), "\(variant.name)：有收藏时没有「全部 N 个常用地点」")
+            all.tap()
+            XCTAssertTrue(app.navigationBars["常用地点"].waitForExistence(timeout: 10), "\(variant.name)：没进常用地点列表页")
+            let favorite = element(app, "blindFavoritePlaceListRow_0")
+            XCTAssertTrue(favorite.waitForExistence(timeout: 5), "\(variant.name)：列表里没有第一行")
+            waitUntilSettled(favorite)
+            keepScreenshot(app, "favorite-place-list-\(variant.name)")
+            try audit(app)
+            app.terminate()
+        }
+    }
 }

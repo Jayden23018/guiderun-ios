@@ -30,6 +30,30 @@ extension AccessibilityAuditTests {
         }
     }
 
+    /// 改昵称页（#796 语音输入框，#1062 C 组：功能用例 `testBlindProfileNicknameEditRejectsEmptyAndSavesNewName` 不审计）。
+    /// 只审进页后的样子，不点麦克风、不输入。
+    @MainActor
+    func testBlindProfileNicknameEditPagePassesAudit() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("performAccessibilityAudit 需要 iOS 17") }
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        for variant in blindProfileVariants {
+            let app = launchBlindHome(extraEnvironment: variant.environment, extraArguments: variant.arguments)
+            openProfileOverview(app, variant: variant.name)
+            for _ in 0..<6 { app.swipeDown() }
+            let row = app.descendants(matching: .any)["blindProfileNicknameRow"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 8), "\(variant.name)：资料页没有「修改昵称」")
+            row.tap()
+            XCTAssertTrue(app.navigationBars["昵称"].waitForExistence(timeout: 10), "\(variant.name)：没进昵称编辑页")
+            let field = app.textFields["昵称，必填"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 8), "\(variant.name)：昵称页没有输入框")
+            waitUntilSettled(field)
+            attachScreenshot(app, name: "blind-profile-nickname-\(variant.name)")
+            try audit(app)
+            app.terminate()
+        }
+    }
+
     // MARK: - 分步检查
 
     @MainActor
