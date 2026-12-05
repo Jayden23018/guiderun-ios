@@ -2787,7 +2787,7 @@ public struct Client: APIProtocol {
             }
         )
     }
-    /// **此刻派给我、还能回复的单**（按距离升序，最多 20 条）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
+    /// **此刻派给我、还能回复的单**（按发邀请时的距离升序，最多 20 条；距离按 0.5 公里分档、向上取整，#901 F-14）。志愿者需先上报位置（WS `LOCATION_UPDATE`）， 无位置时返回空数组。
     /// 🚩 2026-10-06 起（#392）范围与 `GET /api/volunteer/pending-invites` 是**同一个谓词**：手上有这一单 `PENDING`、
     /// 未过期、当前代次的邀请，且订单仍在派单中。此前这里列的是附近所有待派单（含已被接走的 `PENDING_ACCEPT`），
     /// 而那些单一张都接不了（`ORDER_DISPATCH_MISMATCH`）。列表里的每一单都能直接回复；
@@ -3797,7 +3797,7 @@ public struct Client: APIProtocol {
     /// 而那期间双方并不需要找到对方。
     ///
     /// **不调用的后果**：距开跑 `app.order.departure-gate-lead-minutes`（默认 60 分钟）时
-    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`。
+    /// 订单被自动退回 `REMATCHING` 重新派单，志愿者收到 `SCHEDULED_DEPARTURE_GATE_MISSED`；订单直接结束（重派达上限或窗口已关）时改收 `ORDER_VOLUNTEER_RELEASED`（#1109）。
     /// 这不计入接单率、不影响后续派单，只在 `volunteer_profile.scheduled_no_show_count` 记一笔。
     ///
     /// 触发确认请求的通知是 `SCHEDULED_DEPARTURE_CONFIRM_REQUIRED`（HIGH，会补发 APNs），
@@ -10093,8 +10093,8 @@ public struct Client: APIProtocol {
     /// decline 要求二要素必须真的 `APPROVED` —— 这条路径的名字就叫「二要素核验 + 人工审核」，
     /// 少了前半段（活体又被拿掉了），整条路径上没有任何机器核验过这个人是谁。
     ///
-    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，直接调
-    /// `/step3/face-verify/init` 即可，本端点不会把人锁死。
+    /// ⚠️ 幂等性：已经是 `DECLINED` 时重复调用不报错。改主意想做人脸的，人工审核通过前直接调
+    /// `/step3/face-verify/init` 即可，本端点不会把人锁死；人工审核通过（`verified=true`）后 init 返回 409（#1098）。
     ///
     /// - Remark: HTTP `POST /api/volunteer/registration/step3/face-verify/decline`.
     /// - Remark: Generated from `#/paths//api/volunteer/registration/step3/face-verify/decline/post(declineFaceVerify)`.
@@ -10213,6 +10213,28 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .ok(.init(body: body))
+                case 409:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.initFaceVerify.Output.Conflict.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .conflict(.init(body: body))
                 default:
                     return .undocumented(
                         statusCode: response.status.code,
@@ -10284,6 +10306,28 @@ public struct Client: APIProtocol {
                         preconditionFailure("bestContentType chose an invalid content type.")
                     }
                     return .ok(.init(body: body))
+                case 409:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.queryFaceVerifyResult.Output.Conflict.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ApiErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .conflict(.init(body: body))
                 default:
                     return .undocumented(
                         statusCode: response.status.code,
