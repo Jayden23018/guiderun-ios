@@ -44,7 +44,7 @@ nonisolated struct IntroCallView: Decodable, Sendable, Equatable {
     let windowEndsAt: String?
 
     /// 起跑点文字地址。**双方角色都给** —— 契约逐字：「它是『这一单的信息』不是『对方的信息』」，
-    /// 与 `NEW_ORDER` 推送的 `startAddress` 同源，暴露面为零。
+    /// 这里是精确地址（成了通话磨合人才给）；`NEW_ORDER` 的 `startAddress` 自 2026-12-01 起只给大致区域。
     ///
     /// 🚨 **它存在的理由就是冷启动恢复**：志愿者在这一态读不到订单详情
     /// （`order.volunteer` 还是 null ⇒ `GET /api/orders/{id}` 恒 403），杀掉 App 再打开时

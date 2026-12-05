@@ -305,8 +305,8 @@ struct VolunteerIntroCallView: View {
         }
         return IntroCallCopy.eyebrow(
             plannedStart: dispatchOrder?.plannedStart?.nilIfBlank ?? shownIntroCall?.plannedStartTime,
-            address: dispatchOrder?.startAddress?.nilIfBlank ?? shownIntroCall?.startAddress,
-            distanceKm: dispatchOrder?.distanceKm
+            address: shownIntroCall?.startAddress?.nilIfBlank ?? dispatchOrder?.startAreaText,
+            distanceKm: dispatchOrder?.distanceToStartKm
         )
     }
 

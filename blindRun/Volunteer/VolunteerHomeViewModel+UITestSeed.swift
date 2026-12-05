@@ -48,10 +48,11 @@ extension VolunteerHomeViewModel {
             type: "NEW_ORDER",
             timestamp: nil,
             orderId: orderId,
-            startAddress: "深圳湾公园 3 号入口",
+            // 后端接单前的真实形状（#901 F-14）：区县加街道，坐标恒为 nil，距离是 0.5 公里一档。
+            startAddress: "南山区粤海街道",
             startLatitude: nil,
             startLongitude: nil,
-            distanceKm: 3.2,
+            distanceKm: 3.5,
             // 🔴 **不能是 nil。** `RunPlanFormat.shortStart(nil)` 返回 nil ⇒ 那行大字退回
             // fallback「新的陪跑邀请」，于是调试预置永远看不到真实版式（28pt 的「明天 7:00」），
             // 而那正是这张卡的主角。2026-09-18 项目负责人的截图就是这么来的。
@@ -65,7 +66,8 @@ extension VolunteerHomeViewModel {
             paceMinSecondsPerKm: 390,
             paceMaxSecondsPerKm: 450,
             plannedDistanceMeters: 5_000,
-            blindName: "李*"  // 后端恒下发掩码名（#357）；种子带上它，UI 用例才验得到读屏去星号（#339）
+            blindName: "李*",  // 后端恒下发掩码名（#357）；种子带上它，UI 用例才验得到读屏去星号（#339）
+            startArea: "南山区粤海街道"
         )
     }
 
