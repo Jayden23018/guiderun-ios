@@ -135,4 +135,32 @@ final class VolunteerFaceVerifyTests: XCTestCase, BlindRunTestSupport {
         XCTAssertTrue(viewModel.canStartFaceVerify)
         XCTAssertEqual(viewModel.errorMessage, "认证未通过")
     }
+
+    /// backend#1098 / #1103：活体通过但证件已被别的账号占用 → 409，停止轮询，文案不带「联系客服」。
+    func testVolunteerFaceVerifyIdCardAlreadyRegisteredStopsPollingWithoutCustomerService() async {
+        let appState = AppState()
+        appState.currentEnvironment = .mock
+        let speechService = SpeechService()
+        let client = FaceVerifyFlowAPIClient(
+            initResponse: FaceVerifyInitResponse(certifyId: "cert-1", status: "PENDING", message: nil),
+            resultError: APIError.serverError(ErrorResponse(code: "ID_CARD_ALREADY_REGISTERED", message: "该身份证号已注册")),
+            resultResponses: []
+        )
+        let viewModel = VolunteerRegistrationViewModel(
+            apiClient: client,
+            metaInfoProvider: FixedCloudAuthMetaInfoProvider(metaInfo: #"{"device":"test"}"#)
+        )
+        viewModel.configure(appState: appState, speechService: speechService)
+        viewModel.applyRegistrationStatus(VolunteerRegistrationStatus(currentStepCode: "STEP_3_FACE_VERIFY", step1Completed: true))
+
+        viewModel.activeCertifyId = "cert-1"
+        await viewModel.pollFaceVerifyResultUntilFinished(maxAttempts: 5)
+
+        let expected = "这张身份证已经注册过志愿者账号，请用原账号登录。"
+        XCTAssertEqual(client.resultCount, 1, "收到 409 后不能再发下一次轮询")
+        XCTAssertNil(viewModel.activeCertifyId)
+        XCTAssertEqual(viewModel.errorMessage, expected)
+        XCTAssertEqual(speechService.lastSpokenText, expected)
+        XCTAssertFalse(expected.contains("客服"))
+    }
 }

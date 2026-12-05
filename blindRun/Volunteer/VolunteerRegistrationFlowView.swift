@@ -1139,6 +1139,11 @@ final class VolunteerRegistrationViewModel: ObservableObject {
             if error.endsSession {
                 return true
             }
+            // 409 ID_CARD_ALREADY_REGISTERED（backend#1098）：重试只会再得 409，丢掉 certifyId 让轮询不再继续。
+            if case .serverError(let response) = error, response.errorCode == .idCardAlreadyRegistered {
+                activeCertifyId = nil
+                faceVerifyMessage = nil
+            }
             errorMessage = error.localizedMessage
             speechService?.speakError(error.localizedMessage)
             return true

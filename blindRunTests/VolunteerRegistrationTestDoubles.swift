@@ -73,6 +73,7 @@ final class CloudAuthVerifierSpy: CloudAuthVerifying, @unchecked Sendable {
 final class FaceVerifyFlowAPIClient: APIClientProtocol, @unchecked Sendable {
     private let initResponse: FaceVerifyInitResponse
     private let initError: APIError?
+    private let resultError: APIError?
     private var resultResponses: [FaceVerifyResponse]
     private let status: VolunteerRegistrationStatus
     private(set) var capturedMetaInfo: String?
@@ -84,11 +85,13 @@ final class FaceVerifyFlowAPIClient: APIClientProtocol, @unchecked Sendable {
     init(
         initResponse: FaceVerifyInitResponse,
         initError: APIError? = nil,
+        resultError: APIError? = nil,
         resultResponses: [FaceVerifyResponse],
         status: VolunteerRegistrationStatus = VolunteerRegistrationStatus(currentStepCode: "STEP_3_FACE_VERIFY", step1Completed: true)
     ) {
         self.initResponse = initResponse
         self.initError = initError
+        self.resultError = resultError
         self.resultResponses = resultResponses
         self.status = status
     }
@@ -115,6 +118,9 @@ final class FaceVerifyFlowAPIClient: APIClientProtocol, @unchecked Sendable {
         }
         if method == .post, path == "/api/volunteer/registration/step3/face-verify/result" {
             resultCount += 1
+            if let resultError {
+                throw resultError
+            }
             guard let response = (resultResponses.isEmpty ? FaceVerifyResponse(passed: false, status: "PENDING", message: nil) : resultResponses.removeFirst()) as? T else {
                 throw APIError.invalidURL
             }
