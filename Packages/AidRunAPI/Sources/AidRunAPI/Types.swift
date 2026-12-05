@@ -585,6 +585,10 @@ public protocol APIProtocol: Sendable {
     /// - Remark: Generated from `#/paths//api/orders/voice/resolve-address/post(resolveAddress)`.
     @available(*, deprecated)
     func resolveAddress(_ input: Operations.resolveAddress.Input) async throws -> Operations.resolveAddress.Output
+    /// 订单详情
+    ///
+    /// 订单双方都能读：下单的盲人本人，和订单上的陪跑员（`volunteer` 是本人）。权限只看这两个人，**不看订单状态**。跑完（`COMPLETED`）后 `volunteer` 不清空，所以原陪跑员读已完成的单返回 200（#1122）。中途离开的陪跑员已不在订单上，读不到，改用 `GET /api/orders/{id}/departure`。其他人：订单存在时 403（`errorCode=ORDER_PERMISSION_DENIED`），不存在时 404。
+    ///
     /// - Remark: HTTP `GET /api/orders/{id}`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/get(getOrder)`.
     func getOrder(_ input: Operations.getOrder.Input) async throws -> Operations.getOrder.Output
@@ -2481,6 +2485,10 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// 订单详情
+    ///
+    /// 订单双方都能读：下单的盲人本人，和订单上的陪跑员（`volunteer` 是本人）。权限只看这两个人，**不看订单状态**。跑完（`COMPLETED`）后 `volunteer` 不清空，所以原陪跑员读已完成的单返回 200（#1122）。中途离开的陪跑员已不在订单上，读不到，改用 `GET /api/orders/{id}/departure`。其他人：订单存在时 403（`errorCode=ORDER_PERMISSION_DENIED`），不存在时 404。
+    ///
     /// - Remark: HTTP `GET /api/orders/{id}`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/get(getOrder)`.
     public func getOrder(
@@ -17257,7 +17265,7 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/departedAt`.
             public var departedAt: Swift.String
-            /// 他离开的同一刻订单是不是也结束了。`true` = 这一单重新匹配的次数已经用完，没有再转给别人，直接取消了；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
+            /// 他离开的同一刻订单是不是也结束了。`true` = 订单当场结束、没有再转给别人：重新匹配的次数已经用完（取消），或离开跑已不够一轮通话（没找到陪跑员，#1121）。客户端不要据此说结束原因；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
             ///
             /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/orderClosed`.
             public var orderClosed: Swift.Bool
@@ -17414,7 +17422,7 @@ public enum Components {
             ///
             /// - Parameters:
             ///   - departedAt: 离开的时刻
-            ///   - orderClosed: 他离开的同一刻订单是不是也结束了。`true` = 这一单重新匹配的次数已经用完，没有再转给别人，直接取消了；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
+            ///   - orderClosed: 他离开的同一刻订单是不是也结束了。`true` = 订单当场结束、没有再转给别人：重新匹配的次数已经用完（取消），或离开跑已不够一轮通话（没找到陪跑员，#1121）。客户端不要据此说结束原因；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
             ///   - orderId: 订单 id
             ///   - plannedStartTime: 离开那一刻订单的计划开跑时间（当时的快照），用来说「哪一单」。之后订单改了时间这里不变
             ///   - reason: 陪跑员为什么离开了这一单（2026-11-25 新增，#1045）。
@@ -26102,6 +26110,10 @@ public enum Operations {
             }
         }
     }
+    /// 订单详情
+    ///
+    /// 订单双方都能读：下单的盲人本人，和订单上的陪跑员（`volunteer` 是本人）。权限只看这两个人，**不看订单状态**。跑完（`COMPLETED`）后 `volunteer` 不清空，所以原陪跑员读已完成的单返回 200（#1122）。中途离开的陪跑员已不在订单上，读不到，改用 `GET /api/orders/{id}/departure`。其他人：订单存在时 403（`errorCode=ORDER_PERMISSION_DENIED`），不存在时 404。
+    ///
     /// - Remark: HTTP `GET /api/orders/{id}`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/get(getOrder)`.
     public enum getOrder {

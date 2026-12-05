@@ -3545,6 +3545,10 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// 订单详情
+    ///
+    /// 订单双方都能读：下单的盲人本人，和订单上的陪跑员（`volunteer` 是本人）。权限只看这两个人，**不看订单状态**。跑完（`COMPLETED`）后 `volunteer` 不清空，所以原陪跑员读已完成的单返回 200（#1122）。中途离开的陪跑员已不在订单上，读不到，改用 `GET /api/orders/{id}/departure`。其他人：订单存在时 403（`errorCode=ORDER_PERMISSION_DENIED`），不存在时 404。
+    ///
     /// - Remark: HTTP `GET /api/orders/{id}`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/get(getOrder)`.
     public func getOrder(_ input: Operations.getOrder.Input) async throws -> Operations.getOrder.Output {
