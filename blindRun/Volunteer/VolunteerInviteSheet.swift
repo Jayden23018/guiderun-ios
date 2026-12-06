@@ -418,7 +418,7 @@ struct VolunteerInviteCard: View {
     @ViewBuilder
     private var metrics: some View {
         let tiles: [MetricTile] = [
-            invite.order.distanceKm.map {
+            invite.order.distanceToStartKm.map {
                 MetricTile(
                     label: VolunteerInviteCopy.distanceToStartLabel,
                     value: RunPlanFormat.kilometresValue($0),

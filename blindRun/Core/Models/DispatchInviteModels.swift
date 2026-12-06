@@ -124,6 +124,13 @@ nonisolated struct WSNewOrder: Codable, Sendable {
         return address
     }
 
+    /// 界面上显示的「离你多远」。后端在 WS 拿不到陪跑员位置时给 `0`（`websocket-protocol.md` NEW_ORDER，后端 #1105），
+    /// 那是「不知道」而不是「就在起点」，显示「离你 0 公里」会误导人，所以 `<= 0` 与 `null` 一样不显示。
+    var distanceToStartKm: Double? {
+        guard let distanceKm, distanceKm > 0 else { return nil }
+        return distanceKm
+    }
+
     /// 后端在算不出区域时放进 `startAddress` 的固定文字（后端 #1105，`PendingInviteItem` / `AvailableOrderResponse`）。
     static let undisclosedStartPlaceholder = "具体地点接单后可见"
 

@@ -78,4 +78,16 @@ final class InviteStartAreaTests: XCTestCase {
         XCTAssertEqual(subtitleWithout, "离你约 0.5 公里")
         XCTAssertFalse(subtitleWithout.contains("接单后可见"))
     }
+
+    /// 后端在 WS 拿不到陪跑员位置时 `distanceKm` 给 `0`：那是「不知道」，邀请卡不能显示「离你 0 公里」。
+    func testZeroDistanceMeansUnknownAndShowsNoDistanceTile() throws {
+        let unknown = try decode(#"{"orderId":11,"startArea":"南山区粤海街道","distanceKm":0}"#)
+        let known = try decode(#"{"orderId":12,"startArea":"南山区粤海街道","distanceKm":0.5}"#)
+
+        let unknownLabels = VolunteerOrderMetric.invite(unknown).map(\.label)
+        let knownLabels = VolunteerOrderMetric.invite(known).map(\.label)
+
+        XCTAssertFalse(unknownLabels.contains("离你"), "distanceKm 为 0 时不该画「离你」一格")
+        XCTAssertTrue(knownLabels.contains("离你"), "0.5 公里是真实档位，要显示")
+    }
 }

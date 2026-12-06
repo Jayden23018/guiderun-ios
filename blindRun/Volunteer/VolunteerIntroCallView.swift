@@ -308,7 +308,7 @@ struct VolunteerIntroCallView: View {
             plannedStart: dispatchOrder?.plannedStart?.nilIfBlank ?? shownIntroCall?.plannedStartTime,
             // 通话磨合人已经拿到精确集合点，优先它；派单载荷里只有大致区域（后端 #1105）。
             address: shownIntroCall?.startAddress?.nilIfBlank ?? dispatchOrder?.inviteStartPlace,
-            distanceKm: dispatchOrder?.distanceKm
+            distanceKm: dispatchOrder?.distanceToStartKm
         )
     }
 
