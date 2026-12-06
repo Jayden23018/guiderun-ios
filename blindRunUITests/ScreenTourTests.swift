@@ -257,12 +257,13 @@ final class ScreenTourTests: XCTestCase {
     @MainActor private func launchBlind(
         emptyOrders: Bool = true,
         seed: String? = nil,
-        env: [String: String] = [:]
+        env: [String: String] = [:],
+        arguments: [String] = []
     ) -> XCUIApplication {
         var base = ["AIDRUN_UI_TEST_PRESEEDED_BLIND_PROFILE": "1"]
         if emptyOrders { base["AIDRUN_UI_TEST_EMPTY_MOCK_ORDERS"] = "1" }
         if let seed { base["AIDRUN_UI_TEST_SEED_ORDER_STATUS"] = seed }
-        return launch(role: "blind_runner", token: "mock_jwt_token_for_testing", env: base.merging(env) { _, new in new })
+        return launch(role: "blind_runner", token: "mock_jwt_token_for_testing", env: base.merging(env) { _, new in new }, arguments: arguments)
     }
 
     @MainActor func launchVolunteer(available: Bool = true, seed: String? = nil, env: [String: String] = [:], arguments: [String] = []) -> XCUIApplication {
@@ -294,7 +295,7 @@ final class ScreenTourTests: XCTestCase {
         for (key, value) in env where value == "0" { base.removeValue(forKey: key) }
         for (key, value) in env where value != "0" { base[key] = value }
         app.launchEnvironment = base
-        app.launchArguments += arguments
+        app.launchArguments += Self.applyTourContentSize(to: arguments) // 字号开关见 ScreenTourTests+ContentSize.swift
         app.launch()
         dismissSystemAlerts()
         return app
