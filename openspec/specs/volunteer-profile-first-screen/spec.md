@@ -39,16 +39,16 @@
 - **THEN** 整份响应照常解码，进度按 `blockedBy` 为 null 时显示
 
 ### Requirement: Scheduled order card matches the order page's agreed screen
-The volunteer home's scheduled order card SHALL use the same components as the order page v2 "agreed" screen: a raised primary action button for confirming departure and a neutral text button for releasing the order. Both buttons SHALL have a touch target of at least 64pt. Releasing the order SHALL require confirmation through the same bottom sheet the order page uses.
+The volunteer home's scheduled order card SHALL use the same components as the order page v2 "agreed" screen: a raised primary action button for confirming departure. The button SHALL have a touch target of at least 64pt. The card SHALL NOT show a "我去不了" button (owner decision 2026-12-06: a release button on every home card invites the volunteer to drop the order). Releasing the order SHALL stay on the order page.
 
-#### Scenario: Releasing from the home card
-- **WHEN** the volunteer taps "我去不了" on a scheduled card
-- **THEN** the order page's cancel confirmation sheet SHALL appear
-- **AND** the order SHALL be released only after the volunteer chooses to cancel in that sheet
+#### Scenario: No release button on the home card
+- **WHEN** a scheduled card is shown on the volunteer home
+- **THEN** the card SHALL NOT show "我去不了"
+- **AND** the volunteer SHALL still be able to release the order from the order page
 
 #### Scenario: Touch targets
 - **WHEN** the scheduled card is shown at any Dynamic Type size
-- **THEN** both the confirm button and the "我去不了" button SHALL be at least 64pt tall
+- **THEN** the confirm button SHALL be at least 64pt tall
 
 ### Requirement: 首页只放「我做过什么」，接单内容在接单页
 志愿者首页 SHALL 按顺序显示：「需要你处理」（有事时）→ 陪伴时长卡 → 连续陪跑与评分两张半宽卡 → 最近陪跑 → 徽章，全部为白色圆角卡片。首页 SHALL NOT 显示派单状态与定位摘要；它们 SHALL 显示在接单页顶部的状态卡里。卡片 SHALL 只在有去处时画箭头：陪伴时长去服务成就，有连续周数的连续陪跑卡去「连续陪跑」跑步数据页，没有连续周数时退成的「固定搭档 N 位」卡去固定搭档，最近陪跑去跑后详情；评分卡没有去处，SHALL NOT 画箭头。无障碍字号下两张半宽卡 SHALL 改为上下排。

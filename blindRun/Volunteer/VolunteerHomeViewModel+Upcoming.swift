@@ -104,22 +104,8 @@ extension VolunteerHomeViewModel {
         acceptedDispatchOrderId = order.orderId
     }
 
-    /// 「我去不了」（走取消端点，订单转 `REMATCHING` 回到派单池）。
-    ///
-    /// 与确认共用同一条提交路径，**刻意不做得更难** —— 释放做得难只会把 no-show 从
-    /// 「提前告知」变成「当天失联」，那对盲人差得多（`docs/research/volunteer-scheduled-order-confirm-ui-20260906.md` §二.1）。
-    /// 二次确认在 View 上（`confirmationDialog`），因为它不可逆：抢不回同一个盲人。
-    func releaseScheduledOrder(orderID: Int64, reason: OrderCancelReason? = nil) async {
-        // 🚩 **不说「会转给其他志愿者」**：后端 `enterRematching` 在重匹次数达上限时是直接
-        // 置 `CANCELLED` 而不是重派（`OrderLifecycleService`），那时这句话就是假的。
-        // 只说他自己那一半 —— 那一半永远为真。
-        _ = await submitScheduled(orderID: orderID, successSpeech: "已回复去不了，此订单已解除。") { orders in
-            // 「已记一次临时取消」以响应为准（后端 #361）。这条路径没有 WebSocket 抢先播报，直接接在成功那一句后面。
-            VolunteerCancelAnnouncement.suffix(for: try await orders.cancel(orderId: orderID, reason: reason))
-        }
-    }
-
-    /// 两个动作共用的提交路径。返回**这次提交是不是真的成功了**（调用方据此决定要不要导航）。
+    /// 预约卡上动作的提交路径。返回**这次提交是不是真的成功了**（调用方据此决定要不要导航）。
+    /// 首页卡上的「我去不了」2026-12-06 已删（负责人拍板），退单只走订单页的取消入口。
     ///
     /// 成功与 409 都从列表移除：两种情况下这一单都不再是「待你确认的预约」。
     ///

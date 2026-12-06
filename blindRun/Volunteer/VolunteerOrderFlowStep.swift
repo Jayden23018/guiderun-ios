@@ -355,7 +355,7 @@ struct VolunteerCancelAnnouncement: Equatable {
     static let lateCancelRecorded = "已记一次临时取消。"
 
     /// 取消那一句。**只说陪跑员自己那一半**：「系统将为跑者重新匹配」在后端重匹次数到上限时不成立
-    /// （那时订单直接转 `CANCELLED`，见 `VolunteerHomeViewModel.releaseScheduledOrder` 的注释），
+    /// （那时订单直接转 `CANCELLED`，后端 `enterRematching` 在重匹次数达上限时直接置 `CANCELLED`），
     /// 而「这一单不在你名下了」两种结局下都为真。只在这台手机上按了取消时念（#477）。
     static let cancelledByVolunteer = "订单已取消。"
 

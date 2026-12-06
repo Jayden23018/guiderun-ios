@@ -43,11 +43,7 @@ extension VolunteerProfileFirstScreen {
                     onConfirm: { orderID in
                         Task { await viewModel.confirmScheduledDeparture(orderID: orderID) }
                     },
-                    onRelease: { orderID, reason in
-                        Task { await viewModel.releaseScheduledOrder(orderID: orderID, reason: reason) }
-                    },
-                    onOpen: { order in viewModel.openUpcomingOrder(order) },
-                    lateCancelWindowHours: appState.ruleParams.lateCancelWindowHours
+                    onOpen: { order in viewModel.openUpcomingOrder(order) }
                 )
 
                 if let warning = viewModel.locationDispatchWarning {
