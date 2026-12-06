@@ -297,7 +297,7 @@ enum BlindStartPlaceCopy {
     static func listHeader(count: Int) -> String {
         count > FavoritePlaceStore.capacity ? "\(count) 个" : "\(count) 个，最多 \(FavoritePlaceStore.capacity) 个"
     }
-    static let listFootnote = "点一行设为默认出发地点。向左滑可以删除；读屏用户上下轻扫选「删除」操作。删掉的是默认地点时，自动改回当前定位并朗读。"
+    static let listFootnote = "点一行设为默认出发地点。向左滑可以删除；读屏用户上下轻扫选删除操作。删掉默认地点后，自动改回当前定位并朗读。"
     static let listEmpty = "还没有常用地点。"
     static let delete = "删除"
     static func deleted(_ title: String, wasDefault: Bool) -> String {

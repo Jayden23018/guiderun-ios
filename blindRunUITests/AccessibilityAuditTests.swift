@@ -1083,7 +1083,11 @@ final class AccessibilityAuditTests: XCTestCase {
             // 种子单的开跑时间已过，启动时会先自动进订单页（三岔路），退回首页才看得到预约区块。
             let orderPage = app.descendants(matching: .any)["volunteerOrderFlowStatusCard"].firstMatch
             if orderPage.waitForExistence(timeout: 20) {
-                let back = app.buttons["返回"].firstMatch
+                // 等订单页滑进来停稳再点返回：页面还在从右边滑入时，顶栏的「···」会经过返回键的位置，
+                // 点下去打开「我去不了」菜单、再点中第一项，取消确认层就盖满了首页（#1079 第 3 条，AX5 下滑入更慢）。
+                waitUntilSettled(orderPage)
+                let back = app.buttons["volunteerOrderNavBackButton"].firstMatch
+                waitUntilSettled(back)
                 if back.exists { back.tap() } else { app.navigationBars.firstMatch.buttons.firstMatch.tap() }
             }
             let confirm = app.buttons["volunteerScheduledConfirm-1"].firstMatch

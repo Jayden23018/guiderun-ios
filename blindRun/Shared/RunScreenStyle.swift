@@ -32,8 +32,10 @@ enum RunScreenPalette {
     /// 圆键亮起（播报已开、正在响）：实心蓝底白图标，同 App 主按钮的蓝（`ButtonPalette.primaryFillTone`）。
     static let keyOnTone = AppColors.ButtonPalette.primaryFillTone
     /// 中间大键（长按结束、继续），上面是白色图标。亮色是订单流程主按钮的藏青（`Flow.navyTone`）；
-    /// 暗色藏青压黑底只有 1.80:1，整个键会化进页底，换 App 主按钮的暗色蓝（`ButtonPalette.primaryFillTone`，压黑 4.36、白图标 4.81）。
-    static let mainKeyTone = Tone(light: AppColors.Flow.navyTone.light, dark: AppColors.ButtonPalette.primaryFillTone.dark)
+    /// 暗色藏青压黑底只有 1.80:1，整个键会化进页底，换一档暗色蓝。不直接用 `ButtonPalette.primaryFillTone`（压黑 4.36）：
+    /// 真机审计比的是面积最大的两种颜色（黑页底与这枚圆），4.36 不到 4.5 报 Contrast（#1079 / #959，12-06）。
+    /// `#0A73E6` 压黑 4.61、白图标 4.56，两头都过 4.5；亮色不变。
+    static let mainKeyTone = Tone(light: AppColors.Flow.navyTone.light, dark: 0x0A73E6)
     /// 进度条的槽（`ButtonPalette.neutralFillTone`）。纯装饰：进度另有一行字。
     static let trackTone = AppColors.ButtonPalette.neutralFillTone
 
