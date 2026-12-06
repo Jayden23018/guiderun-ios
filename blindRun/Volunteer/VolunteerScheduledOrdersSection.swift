@@ -18,22 +18,17 @@ enum VolunteerScheduledOrderCopy {
 ///
 /// 确认按钮直接摆在卡上、**不进二级页也不进溢出菜单** —— Rover 把改期藏进三点菜单、
 /// 把接受放在会话线程里，是本轮调研里唯一被点名的反面教材。
+///
+/// 🚩 **卡上没有「我去不了」**（负责人 2026-12-06 拍板）：首页每张卡都挂一个「我去不了」，
+/// 等于每次打开首页都在邀请他退掉这一单。要退的人进订单页退 —— 订单页的取消入口照旧在，
+/// 接单页的「下一单」卡也能点进订单页。
 struct VolunteerScheduledOrdersSection: View {
     let orders: [OrderDetailResponse]
     let submittingOrderID: Int64?
     let message: String?
     let onConfirm: (Int64) -> Void
-    /// 第二个参数是取消原因，`nil` = 不说原因（#1035）。
-    let onRelease: (Int64, OrderCancelReason?) -> Void
     /// `PENDING_ACCEPT` 的卡：打开这一单的订单页（`CardAction.openOrder`）。
     let onOpen: (OrderDetailResponse) -> Void
-    /// 「我去不了」确认层里「会记一次临时取消」那句的窗口，取自 `AppState.ruleParams`。
-    /// **不给默认值**，理由同 `VolunteerOrderFlowCopy.cancelSheet`。
-    let lateCancelWindowHours: Int
-
-    /// 要释放的那一单。二次确认是因为释放不可逆 —— 订单回派单池，抢不回同一个盲人
-    /// （负责人 2026-10-17：保留二次确认，不跟邀请卡的「5 秒撤销」，#463）。
-    @State private var pendingReleaseOrder: OrderDetailResponse?
 
     var body: some View {
         // `message` 非空时即使没有卡片也要渲染：加载失败而列表恰好为空是最需要说话的一刻，
@@ -60,25 +55,6 @@ struct VolunteerScheduledOrdersSection: View {
                     }
                 }
             }
-            // 与订单页「约好」屏同一个确认层（`VolunteerCancelSheet`，#463）：
-            // 默认动作是黄色的「保留这次陪跑」，「仍然取消」是一行灰字，不用红色。
-            .sheet(item: $pendingReleaseOrder) { order in
-                VolunteerCancelSheet(
-                    copy: VolunteerOrderFlowCopy.cancelSheet(
-                        for: order.status,
-                        plannedStart: order.plannedStart?.nilIfBlank?.backendTimestamp,
-                        lateCancelWindowHours: lateCancelWindowHours
-                    ),
-                    isSubmitting: submittingOrderID == order.orderId,
-                    onKeep: { pendingReleaseOrder = nil },
-                    onCancelOrder: { reason in
-                        pendingReleaseOrder = nil
-                        onRelease(order.orderId, reason)
-                    }
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-            }
         }
     }
 
@@ -103,13 +79,11 @@ struct VolunteerScheduledOrdersSection: View {
     }
 
     /// 一张预约卡。整块 `children: .contain` —— 容器上的无障碍设置会向下盖掉子元素，
-    /// 而这张卡上的两个按钮必须各自可被读屏聚焦、也必须能被 UI 测试分别找到。
+    /// 而卡上的按钮必须可被读屏单独聚焦、也必须能被 UI 测试找到。
     ///
     /// 🎨 **照订单页 v2「约好」屏做**（负责人 2026-10-17 拍板，#463；`docs/ui/mockups/INDEX.md`）：
-    /// 卡片是订单页行卡的底、圆角与阴影；按钮是那一屏底部同一组 —— 黄色主按钮
-    /// `FlowActionButton(.raisedPrimary)` + 灰字 `FlowTextButton`；时刻小字也同样摆在主按钮正上方。
-    /// 唯一不同：「我去不了」可点区撑到 64pt —— 44pt 只是订单页的例外（`design-direction.md` §6.1），首页不在其内。
-    /// 读屏顺序就是视觉顺序：时间 → 跑者 · 地点 → 主按钮（时刻在它的提示里）→「我去不了」。
+    /// 卡片是订单页行卡的底、圆角与阴影；主按钮 `FlowActionButton(.raisedPrimary)`，时刻小字摆在它正上方。
+    /// 读屏顺序就是视觉顺序：时间 → 跑者 · 地点 → 主按钮（时刻在它的提示里）。
     private func card(_ order: OrderDetailResponse, now: Date) -> some View {
         let isSubmitting = submittingOrderID == order.orderId
         let anySubmitting = submittingOrderID != nil
@@ -166,16 +140,6 @@ struct VolunteerScheduledOrdersSection: View {
                     )
                     .accessibilityIdentifier("volunteerScheduledOpen-\(order.orderId)")
                 }
-
-                FlowTextButton(
-                    title: VolunteerServiceActionKind.releaseScheduled.title,
-                    tone: .neutral,
-                    accessibilityHint: "此订单将转给其他陪跑员，需要确认后释放",
-                    minHeight: AppTouchTarget.blindPrimary,
-                    action: { pendingReleaseOrder = order }
-                )
-                .disabled(anySubmitting)
-                .accessibilityIdentifier("volunteerScheduledRelease-\(order.orderId)")
             }
         }
         .padding(FlowMetrics.v2CardPadding)

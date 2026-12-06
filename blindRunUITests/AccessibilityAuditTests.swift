@@ -1057,9 +1057,9 @@ final class AccessibilityAuditTests: XCTestCase {
 
     // MARK: 陪跑员首页「我的预约」卡（#463）
 
-    /// 首页预约卡的前后对比图：亮 / 暗、默认字号 / 最大字号，各截卡片本身与「我去不了」的确认层。
+    /// 首页预约卡的对比图：亮 / 暗、默认字号 / 最大字号。
     /// 种子订单 `earliestDepartureAt` 在 90 分钟后，所以截到的是「确认我还会去」锁着、带时刻小字的样子。
-    /// 末尾断言两枚按钮都够 64pt（#463 要求；改前的「我去不了」是 52pt）。
+    /// 断言主按钮够 64pt（#463），且卡上没有「我去不了」（负责人 2026-12-06：退单只在订单页）。
     @MainActor
     func testVolunteerScheduledCardScreenshotsInLightDarkAndLargestText() throws {
         let variants: [(name: String, environment: [String: String], arguments: [String])] = [
@@ -1089,27 +1089,15 @@ final class AccessibilityAuditTests: XCTestCase {
             let confirm = app.buttons["volunteerScheduledConfirm-1"].firstMatch
             XCTAssertTrue(confirm.waitForExistence(timeout: 20), "\(variant.name)：首页没有预约卡")
             for _ in 0..<8 where !confirm.isHittable { app.swipeUp() }
-            let release = app.buttons["volunteerScheduledRelease-1"].firstMatch
-            for _ in 0..<4 where !release.isHittable { app.swipeUp() }
             sleep(1)
             attachScreenshot(app, name: "scheduled-card-\(variant.name)")
 
             let confirmHeight = confirm.frame.height
-            let releaseHeight = release.frame.height
-            release.tap()
-            sleep(2)
-            attachScreenshot(app, name: "scheduled-card-release-confirm-\(variant.name)")
-            // 确认层的默认动作必须够得到：最大字号下半屏弹层曾把它挤到下沿外（#463）。
-            let keep = app.buttons["volunteerCancelSheetKeep"].firstMatch
-            XCTAssertTrue(keep.waitForExistence(timeout: 5), "\(variant.name)：「我去不了」没弹出确认层")
-            for _ in 0..<4 where !keep.isHittable { app.swipeUp() }
-            let keepReachable = keep.isHittable
-            attachScreenshot(app, name: "scheduled-card-release-keep-\(variant.name)")
+            let releaseOnCard = app.buttons["volunteerScheduledRelease-1"].exists
             app.terminate()
-            XCTAssertTrue(keepReachable, "\(variant.name)：「保留这次陪跑」够不到")
 
             XCTAssertGreaterThanOrEqual(confirmHeight, 63.99, "\(variant.name)：「确认我还会去」只有 \(confirmHeight)pt")
-            XCTAssertGreaterThanOrEqual(releaseHeight, 63.99, "\(variant.name)：「我去不了」只有 \(releaseHeight)pt")
+            XCTAssertFalse(releaseOnCard, "\(variant.name)：首页预约卡上又出现了「我去不了」")
         }
     }
 
