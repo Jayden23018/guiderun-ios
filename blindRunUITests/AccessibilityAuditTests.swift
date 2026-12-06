@@ -1078,7 +1078,8 @@ final class AccessibilityAuditTests: XCTestCase {
                 extraEnvironment: variant.environment.merging(
                     ["AIDRUN_UI_TEST_SEED_EARLIEST_DEPARTURE_MINUTES": "90"]
                 ) { _, new in new },
-                extraArguments: variant.arguments
+                extraArguments: variant.arguments,
+                tapsAfterLaunch: false
             )
             // 种子单的开跑时间已过，启动时会先自动进订单页（三岔路），退回首页才看得到预约区块。
             let orderPage = app.descendants(matching: .any)["volunteerOrderFlowStatusCard"].firstMatch
@@ -1091,7 +1092,14 @@ final class AccessibilityAuditTests: XCTestCase {
                 if back.exists { back.tap() } else { app.navigationBars.firstMatch.buttons.firstMatch.tap() }
             }
             let confirm = app.buttons["volunteerScheduledConfirm-1"].firstMatch
-            XCTAssertTrue(confirm.waitForExistence(timeout: 20), "\(variant.name)：首页没有预约卡")
+            if !confirm.waitForExistence(timeout: 20) {
+                let tree = XCTAttachment(string: app.debugDescription)
+                tree.name = "no-scheduled-card-\(variant.name)-tree"
+                tree.lifetime = .keepAlways
+                add(tree)
+                attachScreenshot(app, name: "no-scheduled-card-\(variant.name)")
+            }
+            XCTAssertTrue(confirm.exists, "\(variant.name)：首页没有预约卡")
             for _ in 0..<8 where !confirm.isHittable { app.swipeUp() }
             sleep(1)
             attachScreenshot(app, name: "scheduled-card-\(variant.name)")
@@ -2795,7 +2803,8 @@ final class AccessibilityAuditTests: XCTestCase {
         available: Bool = true,
         extraEnvironment: [String: String] = [:],
         extraArguments: [String] = [],
-        seedInvites: Int? = nil
+        seedInvites: Int? = nil,
+        tapsAfterLaunch: Bool = true
     ) -> XCUIApplication {
         let app = XCUIApplication()
         addTeardownBlock {
@@ -2842,7 +2851,9 @@ final class AccessibilityAuditTests: XCTestCase {
         // 触发一次 interruption monitor。敲顶部地图区 —— 志愿者首页那一层同样不接受点击，
         // 是这一页唯一保证不触发任何动作的地方。
         // 有邀请卡时不敲：那个位置落在压暗层上，一敲就把卡收起了。
-        if seedInvites == nil {
+        // 种子单开跑时间已过时，启动后会自动进订单页，这一点在 AX5 下正好落在顶栏「···」上（#1079 第 3 条）：
+        // 调用方传 `tapsAfterLaunch: false` 跳过。
+        if seedInvites == nil, tapsAfterLaunch {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         }
         return app
