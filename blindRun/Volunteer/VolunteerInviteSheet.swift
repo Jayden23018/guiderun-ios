@@ -103,10 +103,11 @@ struct VolunteerInviteSheet: View {
             HugContentHeight {
                 ScrollView { cardContent }
             }
-            if pinsActions, let invite = viewModel.currentInvite, invite.isAwaitingReply {
+            // 回复后这一份不画任何东西，但留在树里：「查看详情」的全屏页挂在它身上，倒计时走完时不能跟着被关掉。
+            if pinsActions, let invite = viewModel.currentInvite {
                 inviteCard(invite, part: .actions)
                     .padding(.horizontal, FlowMetrics.inviteSheetHorizontalPadding)
-                    .padding(.bottom, FlowMetrics.inviteSheetBottomPadding)
+                    .padding(.bottom, invite.isAwaitingReply ? FlowMetrics.inviteSheetBottomPadding : 0)
             }
         }
         .background(sheetBackground)
