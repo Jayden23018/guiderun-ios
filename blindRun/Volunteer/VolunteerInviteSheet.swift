@@ -30,6 +30,7 @@ struct VolunteerInviteSheet: View {
     let onDecline: (Int64) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// 打开时焦点落在标题行（§4.4.2「读屏：打开时焦点在标题行」）。
     @AccessibilityFocusState private var titleFocused: Bool
@@ -98,8 +99,15 @@ struct VolunteerInviteSheet: View {
         // 不用 `ViewThatFits { cardContent; ScrollView { cardContent } }`：字号一变它就换一棵子树，真机审计把卡上
         // 每个字都判成「改不了字号」（2026-09-23 验红 18 条，`testVolunteerInviteSheetPassesAccessibilityAudit`）。
         // 也不照搬星火页的 `GeometryReader + minHeight`：那会把卡撑到上限高度，压暗层几乎点不到。
-        HugContentHeight {
-            ScrollView { cardContent }
+        VStack(spacing: 0) {
+            HugContentHeight {
+                ScrollView { cardContent }
+            }
+            if pinsActions, let invite = viewModel.currentInvite, invite.isAwaitingReply {
+                inviteCard(invite, part: .actions)
+                    .padding(.horizontal, FlowMetrics.inviteSheetHorizontalPadding)
+                    .padding(.bottom, FlowMetrics.inviteSheetBottomPadding)
+            }
         }
         .background(sheetBackground)
         .accessibilityElement(children: .contain)
@@ -123,19 +131,13 @@ struct VolunteerInviteSheet: View {
             header
 
             if let invite = viewModel.currentInvite {
-                VolunteerInviteCard(
-                    invite: invite,
-                    isResponding: viewModel.isRespondingToDispatch,
-                    onAccept: { onRespond(invite.id, invite.order.dispatchRespondAction) },
-                    onDecline: { onDecline(invite.id) },
-                    onOpenOrder: { viewModel.openAcceptedOrder(orderID: invite.id) },
-                    onDismiss: { viewModel.dismissInvite(orderID: invite.id) }
-                )
+                inviteCard(invite, part: pinsActions && invite.isAwaitingReply ? .content : .all)
             }
         }
         .padding(.top, FlowMetrics.inviteSheetTopPadding)
         .padding(.horizontal, FlowMetrics.inviteSheetHorizontalPadding)
-        .padding(.bottom, FlowMetrics.inviteSheetBottomPadding)
+        // 底部留白给 Home Indicator；AX 档按钮钉在卡底时由那一组留，这里只留正常行距。
+        .padding(.bottom, pinsActions && viewModel.currentInvite?.isAwaitingReply == true ? FlowMetrics.inviteRowSpacing : FlowMetrics.inviteSheetBottomPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         // 跑者那一行是 `GET /api/orders/available` 补回来的（`loadInviteSupplements`），
         // 而那条请求常常正好落在弹卡的 spring 还没走完的时候 —— 不加这一行的表现是
@@ -144,6 +146,21 @@ struct VolunteerInviteSheet: View {
         .animation(
             reduceMotion ? nil : .easeOut(duration: 0.18),
             value: viewModel.currentInvite?.supplement != nil
+        )
+    }
+
+    /// 辅助功能字号下「接下这次陪跑」一组钉在卡底（#790，见 `VolunteerInviteCard.Part`）。
+    private var pinsActions: Bool { dynamicTypeSize.isAccessibilitySize }
+
+    private func inviteCard(_ invite: VolunteerInviteState, part: VolunteerInviteCard.Part) -> some View {
+        VolunteerInviteCard(
+            invite: invite,
+            isResponding: viewModel.isRespondingToDispatch,
+            onAccept: { onRespond(invite.id, invite.order.dispatchRespondAction) },
+            onDecline: { onDecline(invite.id) },
+            onOpenOrder: { viewModel.openAcceptedOrder(orderID: invite.id) },
+            onDismiss: { viewModel.dismissInvite(orderID: invite.id) },
+            part: part
         )
     }
 
@@ -314,8 +331,10 @@ struct VolunteerInviteCard: View {
     let onDecline: () -> Void
     let onOpenOrder: () -> Void
     let onDismiss: () -> Void
+    var part: Part = .all
 
     @State private var showsDetail = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var presentation: VolunteerOrderFlowPresentation {
         .make(
@@ -331,9 +350,9 @@ struct VolunteerInviteCard: View {
             case .none:
                 awaitingContent
             case .accepted:
-                acceptedContent
+                if part != .actions { acceptedContent }
             case .expired, .withdrawn:
-                expiredContent
+                if part != .actions { expiredContent }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -344,6 +363,12 @@ struct VolunteerInviteCard: View {
 
     @ViewBuilder
     private var awaitingContent: some View {
+        if part != .actions { awaitingDetails }
+        if part != .content { awaitingActions }
+    }
+
+    @ViewBuilder
+    private var awaitingDetails: some View {
         Text(presentation.title)
             .flowFont(FlowFonts.inviteTime())
             .foregroundColor(AppColors.Flow.primaryText)
@@ -358,7 +383,7 @@ struct VolunteerInviteCard: View {
                 .padding(.top, FlowMetrics.invitePlaceOverlap)
         }
 
-        metrics
+        metrics(stacked: dynamicTypeSize.isAccessibilitySize)
         runnerRow
 
         // 🔴 设计稿这里还有一条「赶路时间不足 30 分钟」的浅黄提示条，**不渲染，不是漏了**：
@@ -366,7 +391,10 @@ struct VolunteerInviteCard: View {
         // 的判据是后端配置 `app.order.booking-buffer-minutes`（当前 60 分钟，接单那一刻
         // 冲突直接回 `VOLUNTEER_ALREADY_ENGAGED`），客户端拿不到。照设计稿写 30 分钟
         // 会让 30–60 分钟那一档连提示都没有就撞 409。已投 handoff。
+    }
 
+    @ViewBuilder
+    private var awaitingActions: some View {
         FlowActionButton(
             VolunteerOrderFlowCopy.acceptInvite,
             isLoading: isResponding,
@@ -408,80 +436,6 @@ struct VolunteerInviteCard: View {
         invite.order.dispatchRespondAction == .interested
             ? "跑者会打电话给你，聊完双方都说合适才算接单"
             : "接受预约"
-    }
-
-    /// 三格数据（§4.4.2 第 6 项）。**缺哪格就不画哪格**，不摆「--」——
-    /// 用户没填时后端整个键不出现，写「未填写」是把「不知道」显示成一个值。
-    ///
-    /// 🔴 **不画竖分隔线，底色是页面灰不是浅蓝**（`.m3{background:var(--ui-bg)}`）。
-    /// 竖线把一块柔和的底切成了表格，而这三格不是表格，是三个并排的数。
-    @ViewBuilder
-    private var metrics: some View {
-        let tiles: [MetricTile] = [
-            invite.order.distanceToStartKm.map {
-                MetricTile(
-                    label: VolunteerInviteCopy.distanceToStartLabel,
-                    value: RunPlanFormat.kilometresValue($0),
-                    unit: "公里"
-                )
-            },
-            RunPlanFormat.plannedDistanceParts(meters: invite.order.plannedDistanceMeters).map {
-                MetricTile(
-                    label: VolunteerOrderFlowCopy.plannedDistanceLabel,
-                    value: $0.value,
-                    unit: $0.unit
-                )
-            },
-            invite.order.plannedPaceText.map {
-                MetricTile(label: VolunteerOrderFlowCopy.paceLabel, value: $0, unit: nil)
-            }
-        ].compactMap { $0 }
-
-        if !tiles.isEmpty {
-            HStack(spacing: 0) {
-                ForEach(tiles) { tile in
-                    VStack(spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text(tile.value)
-                                .flowFont(FlowFonts.inviteMetricValue())
-                                .foregroundColor(AppColors.Flow.primaryText)
-                            if let unit = tile.unit {
-                                Text(unit)
-                                    .flowFont(FlowFonts.inviteMetricUnit())
-                                    .foregroundColor(AppColors.Flow.primaryText)
-                            }
-                        }
-                        .multilineTextAlignment(.center)
-
-                        Text(tile.label)
-                            .flowFont(FlowFonts.inviteMetricLabel())
-                            .foregroundColor(AppColors.Flow.secondaryText)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .accessibilityElement(children: .ignore)
-                    // 读屏念「离你，3.2 公里」而不是屏幕上的「3.2 公里 / 离你」——
-                    // 屏幕上值在上是为了扫读，念出来必须先说这是什么。
-                    .accessibilityLabel(tile.spokenLabel)
-                }
-            }
-            .padding(.vertical, FlowMetrics.inviteMetricTileVerticalPadding)
-            .padding(.horizontal, FlowMetrics.inviteMetricTileHorizontalPadding)
-            .frame(maxWidth: .infinity)
-            .background(AppColors.Flow.page)
-            .clipShape(
-                RoundedRectangle(cornerRadius: FlowMetrics.inviteMetricTileRadius, style: .continuous)
-            )
-        }
-    }
-
-    /// 三格里的一格。值与单位分开存，是因为它们在稿子里是两个字号（`.m3 b` / `.m3 b small`）。
-    private struct MetricTile: Identifiable {
-        let label: String
-        let value: String
-        let unit: String?
-
-        var id: String { label }
-        var spokenLabel: String { "\(label)，\(value)\(unit.map { " \($0)" } ?? "")" }
     }
 
     /// 跑者行（§4.4.2 第 7 项）。**拿不到就整行不渲染。**

@@ -74,10 +74,6 @@ enum RunScreenMetrics {
     /// 中间大键外面那一圈（长按进度在这一圈上走）。
     static let mainKeyRingWidth: CGFloat = 4
     static let mainKeyRingGap: CGFloat = 3
-
-    /// 圆键下面那行小字在辅助功能字号下不显示：一列只有约 100pt 宽，放大后每行两个字、一排键会占掉半屏，
-    /// 而这一排在不能滚动的底栏里，会把数字挤出屏幕。图标和读屏标签照常在。
-    static func showsKeyCaption(_ size: DynamicTypeSize) -> Bool { !size.isAccessibilitySize }
 }
 
 private struct RunScreenFlatKey: EnvironmentKey {
@@ -110,7 +106,6 @@ struct RunRoundKeyLabel: View {
     let systemImage: String
     let caption: String
     var isOn = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: 8) {
@@ -124,9 +119,7 @@ struct RunRoundKeyLabel: View {
                         Circle().strokeBorder(RunScreenPalette.keyInk, lineWidth: RunScreenMetrics.keyStrokeWidth)
                     }
                 }
-            if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
-                RunKeyCaption(text: caption)
-            }
+            RunKeyCaption(text: caption)
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
@@ -134,6 +127,8 @@ struct RunRoundKeyLabel: View {
 }
 
 /// 圆键下面那行小字，三个键同一个样子（主文字色，好认是哪个键）。
+/// 辅助功能字号下照样显示（#790）：之前 AX 档整行藏掉，低视力陪跑员只看得到三个图标，分不清哪个是结束。
+/// 字变大后底栏会变高，上面的数字区本来就能滚动（`RunCardsScaffold`），挤不出屏幕。
 struct RunKeyCaption: View {
     let text: String
 

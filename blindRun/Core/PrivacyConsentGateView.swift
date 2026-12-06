@@ -31,6 +31,7 @@ struct PrivacyConsentGateView: View {
     /// 他需要的是一条能回头的路（看全文、再决定）。
     @State private var declineNotice: String?
     @State private var cardHeight: CGFloat = 400
+    @State private var actionsHeight: CGFloat = 0
 
     @ScaledMetric(relativeTo: .body) private var touchHeight: CGFloat = 64
 
@@ -79,58 +80,100 @@ struct PrivacyConsentGateView: View {
 
     // MARK: - Popup
 
+    @ViewBuilder
     private func popup(maxHeight: CGFloat) -> some View {
-        // 整张卡的内容放进同一个 ScrollView，高度 = min(内容高度, 屏高 85%)：
-        // 常规字号下内容装得下，卡片就是内容那么高、不滚动；辅助功能字号下卡片封顶，在卡片内滚动。
-        // （曾只让正文滚、按钮钉在卡底 —— 最大字号下两个竖排按钮自己就超过半屏，卡片整个冲出屏幕。）
+        if stacksActions {
+            pinnedActionsCard(maxHeight: maxHeight)
+                .modifier(PopupCardChrome())
+        } else {
+            scrollingCard(maxHeight: maxHeight)
+                .modifier(PopupCardChrome())
+        }
+    }
+
+    /// 常规字号：整张卡的内容放进同一个 ScrollView，高度 = min(内容高度, 屏高 85%)，装得下就不滚动。
+    private func scrollingCard(maxHeight: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 16) {
-                Text(purpose.launchTitle ?? purpose.title)
-                    .font(AppFonts.title().weight(.bold))
-                    .foregroundColor(AppColors.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityAddTraits(.isHeader)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    if let summary = purpose.launchSummary {
-                        Text(summary)
-                            .font(AppFonts.body())
-                            .foregroundColor(AppColors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    links
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if let declineNotice {
-                    Text(declineNotice)
-                        .font(AppFonts.body())
-                        .foregroundColor(AppColors.destructive)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel(declineNotice)
-                        .accessibilityIdentifier("appLaunchConsentDeclineNotice")
-                }
-
+                cardBody
                 actions
             }
             .padding(20)
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(key: BodyHeightKey.self, value: proxy.size.height)
-                }
-            )
+            .background(measuredHeight(BodyHeightKey.self))
         }
         .onPreferenceChange(BodyHeightKey.self) { cardHeight = $0 }
         .frame(height: min(cardHeight, maxHeight))
-        .background(AppColors.background)
-        .cornerRadius(20)
-        .frame(maxWidth: 420)
-        .padding(.horizontal, 28)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-        .accessibilityIdentifier("appLaunchConsentPopup")
+    }
+
+    /// 辅助功能字号（#790）：两个按钮钉在卡底，正文在上面滚。之前两个按钮排在滚动内容最后，
+    /// AX3 起首屏只看得到正文，「同意 / 不同意」要先滑过整段说明才找得到。
+    /// 卡片总高仍封顶在 `maxHeight`，正文区拿剩下的高度：两个按钮在 AX5 下约占三分之一屏，正文区不会被压没。
+    /// （早先的「正文滚、按钮钉底」冲出屏幕，是因为卡高没封顶，不是钉底本身。）
+    /// 读屏顺序不变：标题 → 说明 → 协议入口 → 拒绝提示 → 同意 → 不同意。
+    private func pinnedActionsCard(maxHeight: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing: 16) { cardBody }
+                        .padding([.top, .horizontal], 20)
+                        .padding(.bottom, 12)
+                        .background(measuredHeight(BodyHeightKey.self))
+                }
+                // 按「先不同意」后提示出现在正文末尾，滚过去，不然低视力用户看不到页面有变化。
+                .onChange(of: declineNotice) { notice in
+                    guard notice != nil else { return }
+                    withAnimation { reader.scrollTo(Self.declineNoticeAnchor, anchor: .bottom) }
+                }
+            }
+            .frame(height: min(cardHeight, max(0, maxHeight - actionsHeight)))
+            actions
+                .padding([.bottom, .horizontal], 20)
+                .padding(.top, 8)
+                .background(measuredHeight(ActionsHeightKey.self))
+        }
+        .onPreferenceChange(BodyHeightKey.self) { cardHeight = $0 }
+        .onPreferenceChange(ActionsHeightKey.self) { actionsHeight = $0 }
+    }
+
+    private static let declineNoticeAnchor = "appLaunchConsentDeclineNoticeAnchor"
+
+    /// 标题、说明、协议入口、拒绝后的提示。两种字号共用，只是按钮放的位置不同。
+    @ViewBuilder
+    private var cardBody: some View {
+        Text(purpose.launchTitle ?? purpose.title)
+            .font(AppFonts.title().weight(.bold))
+            .foregroundColor(AppColors.textPrimary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .accessibilityAddTraits(.isHeader)
+
+        VStack(alignment: .leading, spacing: 8) {
+            if let summary = purpose.launchSummary {
+                Text(summary)
+                    .font(AppFonts.body())
+                    .foregroundColor(AppColors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            links
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        if let declineNotice {
+            Text(declineNotice)
+                .font(AppFonts.body())
+                .foregroundColor(AppColors.destructive)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(declineNotice)
+                .accessibilityIdentifier("appLaunchConsentDeclineNotice")
+                .id(Self.declineNoticeAnchor)
+        }
+    }
+
+    private func measuredHeight<Key: PreferenceKey>(_ key: Key.Type) -> some View where Key.Value == CGFloat {
+        GeometryReader { proxy in
+            Color.clear.preference(key: key, value: proxy.size.height)
+        }
     }
 
     // MARK: - Links
@@ -216,6 +259,28 @@ struct PrivacyConsentGateView: View {
 
     private func speak() {
         speechService.speak(text: purpose.launchSpokenScript)
+    }
+}
+
+/// 弹窗卡片的外壳：底色、圆角、宽度上限、模态。两种字号的卡共用。
+private struct PopupCardChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(AppColors.background)
+            .cornerRadius(20)
+            .frame(maxWidth: 420)
+            .padding(.horizontal, 28)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityIdentifier("appLaunchConsentPopup")
+    }
+}
+
+/// 辅助功能字号下钉在卡底的那组按钮的高度。
+private struct ActionsHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 
