@@ -35,6 +35,11 @@ final class RunScreenColorContrastTests: XCTestCase {
         let white = Palette.Tone(light: 0xFFFFFF, dark: 0xFFFFFF)
         assertContrast("藏青键上的白图标", white, on: Palette.mainKeyTone, atLeast: 3)
         assertContrast("亮起圆键上的白图标", white, on: Palette.keyOnTone, atLeast: 3)
+        // 真机审计按 4.5 判这枚圆（黑页底 vs 圆面）和圆上的白图标：两头都要过（#1079）。
+        let darkMain = LowVisionChannelTests.contrastRatio(Palette.mainKeyTone.dark, Palette.pageTone.dark)
+        XCTAssertGreaterThanOrEqual(darkMain, LowVisionChannelTests.minimumContrast, "暗色中间键压页底只有 \(darkMain):1")
+        let darkIcon = LowVisionChannelTests.contrastRatio(white.dark, Palette.mainKeyTone.dark)
+        XCTAssertGreaterThanOrEqual(darkIcon, LowVisionChannelTests.minimumContrast, "暗色中间键上的白图标只有 \(darkIcon):1")
     }
 
     /// 验红：亮色档的深色字压在暗色页底上必须不达标，圆键浅蓝底不加描边也必须不达标 —— 防止公式恒真，也说明描边不能省。

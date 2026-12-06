@@ -203,6 +203,9 @@ extension AccessibilityAuditTests {
         return OccludingBar(top: bar.frame.maxY, ownFrames: bar.descendants(matching: .any).allElementsBoundByIndex.map(\.frame))
     }
 
+    /// 悬浮底栏上方这一圈（pt）内的元素不判对比度，见 `isAllowedAuditIssue`。取 12：「关于」实测距 9.7pt。
+    private static let barBleedMargin: CGFloat = 12
+
     /// 复审时最多滑几次去把被切掉的元素整个露出来（#480）。
     private static let maxSwipesToRevealCutElement = 4
 
@@ -247,6 +250,14 @@ extension AccessibilityAuditTests {
            frame.minY >= bar.top - 0.5, !bar.ownFrames.contains(frame) {
             let top = bar.top
             print("[AUDIT-occluded] \(issue.element?.label ?? "") frame=\(frame) 在底部栏（上沿 \(top)）后面，不可见")
+            return true
+        }
+        // 悬浮标签栏上沿以上 `barBleedMargin` 内、整个露在栏外的元素：栏的玻璃模糊与阴影漫到这一圈里，审计取到的是混了栏的颜色。
+        // 页面已到底、滚不动，没法挪开（#1079 第 2 条：「我的」列表最后一行「关于」，黑字白底实测 >15:1，frame 底边距栏上沿 9.7pt；
+        // 亮暗各两遍都报，AX5 不报）。判据是几何：只放整个在栏外、距栏不超过 12pt 的，压到栏上的仍走复审。
+        if issue.auditType == .contrast, let bar = occludingBarTop, let frame = issue.element?.frame,
+           frame.maxY <= bar.top + 0.5, frame.maxY > bar.top - Self.barBleedMargin, !bar.ownFrames.contains(frame) {
+            print("[AUDIT-occluded] \(issue.element?.label ?? "") frame=\(frame) 紧贴底部栏（上沿 \(bar.top)）上方，栏的玻璃模糊盖到这一圈，不可判")
             return true
         }
         if issue.auditType == .contrast, let banner = mockBannerFrame,
