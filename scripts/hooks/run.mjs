@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 // 钩子转发器（#483）。`.claude/settings.json` 里每个钩子都经它启动：
-//   node "$CLAUDE_PROJECT_DIR/scripts/hooks/run.mjs" <钩子名> [参数…]
+//   d="$CLAUDE_PROJECT_DIR"; [ -f "$d/scripts/hooks/run.mjs" ] || d=$(git rev-parse --show-toplevel); node "$d/scripts/hooks/run.mjs" <钩子名> [参数…]
+// 前半段是因为会话中途切目录后 `$CLAUDE_PROJECT_DIR` 仍指向启动目录，转发器本身都找不到（#1101）。
 //
 // 为什么要它：桌面 App 开的 worktree 会话从**主 checkout** 读 settings 与钩子，钩子在主 checkout
 // 根目录里跑，`$CLAUDE_PROJECT_DIR` 也指向主 checkout（官方 worktrees 文档
