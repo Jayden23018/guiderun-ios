@@ -6,6 +6,8 @@ import UIKit
 /// `UITabBar.appearance()` 是全局的，两处设的是同一份值，而同一时刻只有一个角色在场
 /// —— 共用因此是安全的，也是必须的：两份会漂移，而漂移的那半份是 13pt 的对比度。
 enum FlowTabBarAppearance {
+    private static var isApplied = false
+
     /// 标签栏未选中标签的取色。
     ///
     /// **必须走 `UITabBarAppearance`**：SwiftUI 到 iOS 16 只有 `.tint()`（管选中态），
@@ -15,6 +17,9 @@ enum FlowTabBarAppearance {
     /// 而标签栏是 13pt 的小字。设计稿的 `#6B7385` 是 4.76:1。取值与理由在
     /// `AppColors.Flow.tabUnselectedTone`。
     static func apply() {
+        // 两个容器的 `init` 会随根视图每次重算一起重跑；颜色是随明暗动态取值的 `UIColor`，设一次就够。
+        guard !isApplied else { return }
+        isApplied = true
         let appearance = UITabBarAppearance()
         // 🔴 **必须是不透明的实色底，不能用 `configureWithDefaultBackground()`。**
         //

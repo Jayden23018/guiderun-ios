@@ -24,8 +24,15 @@ final class SpeechInputService: ObservableObject {
     /// 一旦真的起听成功即复位（授权可能刚被补授）。
     @Published private(set) var isSpeechPathUnavailable = false
 
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
-    private let audioEngine = AVAudioEngine()
+    // 第一次开麦才建：这个服务是 App 的 `@StateObject`，在首帧之前就构造，而这两个对象只在起听时用到。
+    private lazy var recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    private lazy var audioEngine: AVAudioEngine = {
+        let engine = AVAudioEngine()
+        isAudioEngineCreated = true
+        return engine
+    }()
+    /// 停止路径只在引擎建过之后才碰它，免得一次停止反而把引擎建出来。
+    private var isAudioEngineCreated = false
     private let audioSession: any SpeechAudioSessionManaging
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "AidRun", category: "SpeechInput")
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -182,8 +189,9 @@ final class SpeechInputService: ObservableObject {
         announcementAfterRestoration: String? = nil
     ) {
         let wasListening = isListening
+        let isAudioEngineRunning = isAudioEngineCreated && audioEngine.isRunning
         let hadAudioRecognitionSession = wasListening
-            || audioEngine.isRunning
+            || isAudioEngineRunning
             || didInstallTap
             || recognitionRequest != nil
             || recognitionTask != nil
@@ -197,7 +205,7 @@ final class SpeechInputService: ObservableObject {
             recognitionStartTask = nil
         }
 
-        if audioEngine.isRunning {
+        if isAudioEngineRunning {
             audioEngine.stop()
         }
         if didInstallTap {

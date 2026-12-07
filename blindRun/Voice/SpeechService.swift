@@ -12,9 +12,11 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
 
     nonisolated(unsafe) let synthesizer = AVSpeechSynthesizer()
     @Published private(set) var isSpeaking = false
-    @Published private(set) var lastSpokenText: String?
-    @Published private(set) var latestRepeatableText: String?
-    @Published private(set) var lastVoiceOverAnnouncement: String?
+    // 下面三项没有视图在 body 里读、也没有订阅者，只被命令式代码读取。不发布：
+    // 这个对象有几十处整页订阅（含根视图），念一句就多出几次全 App 重算。
+    private(set) var lastSpokenText: String?
+    private(set) var latestRepeatableText: String?
+    private(set) var lastVoiceOverAnnouncement: String?
     var lastSpokenStatus: RunOrderStatus?
     /// 与 `lastSpokenStatus` 成对：去重键是「订单 + 状态」，不是全 App 一个状态（#1011）。
     /// 先取消 A 再取消 B，两张单的状态都是 `CANCELLED`，只比状态会把 B 那句吞掉。
@@ -302,10 +304,11 @@ final class VoiceService: NSObject, ObservableObject, AVSpeechSynthesizerDelegat
     /// 与 `postVoiceOverAnnouncement` 同一套线程处理，理由也一样：
     /// 等待方（`VoiceOrderWizard.waitForSpeechToSettle`）在主线程上轮询，异步置位会被它读空。
     func markSpeaking(_ speaking: Bool) {
+        // 值没变就不写：排队播报时 `didStart` 会连着写 `true`，每写一次都让所有订阅页重算。
         if Thread.isMainThread {
-            isSpeaking = speaking
+            if isSpeaking != speaking { isSpeaking = speaking }
         } else {
-            DispatchQueue.main.async { self.isSpeaking = speaking }
+            DispatchQueue.main.async { if self.isSpeaking != speaking { self.isSpeaking = speaking } }
         }
     }
 
