@@ -123,7 +123,9 @@ const cases = [
     name: '.claude/settings.json 的每个钩子都经转发器启动，且钩子文件存在',
     run() {
       const settings = JSON.parse(readFileSync(join(repoRoot, '.claude/settings.json'), 'utf8'));
-      const LAUNCHED = /^node "\$CLAUDE_PROJECT_DIR\/scripts\/hooks\/run\.mjs" ([a-z][a-z0-9-]*)(?: |$)/;
+      // 先认 $CLAUDE_PROJECT_DIR，那里没有转发器时退回当前目录所在仓库的根：会话中途切目录后，
+      // $CLAUDE_PROJECT_DIR 仍指向启动目录（#1101，2026-12-08 实测）。
+      const LAUNCHED = /^d="\$CLAUDE_PROJECT_DIR"; \[ -f "\$d\/scripts\/hooks\/run\.mjs" \] \|\| d=\$\(git rev-parse --show-toplevel\); node "\$d\/scripts\/hooks\/run\.mjs" ([a-z][a-z0-9-]*)(?: |$)/;
       const problems = [];
       for (const [event, groups] of Object.entries(settings.hooks ?? {})) {
         for (const group of groups) {

@@ -23,7 +23,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/run.mjs\" guard pre"
+            "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/scripts/hooks/run.mjs\" ] || d=$(git rev-parse --show-toplevel); node \"$d/scripts/hooks/run.mjs\" guard pre"
           }
         ]
       },
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/run.mjs\" shared-checkout-guard"
+            "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/scripts/hooks/run.mjs\" ] || d=$(git rev-parse --show-toplevel); node \"$d/scripts/hooks/run.mjs\" shared-checkout-guard"
           }
         ]
       },
@@ -43,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/run.mjs\" design-direction-reminder"
+            "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/scripts/hooks/run.mjs\" ] || d=$(git rev-parse --show-toplevel); node \"$d/scripts/hooks/run.mjs\" design-direction-reminder"
           }
         ]
       },
@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/run.mjs\" openspec-reminder"
+            "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/scripts/hooks/run.mjs\" ] || d=$(git rev-parse --show-toplevel); node \"$d/scripts/hooks/run.mjs\" openspec-reminder"
           }
         ]
       }
@@ -64,7 +64,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/run.mjs\" guard post"
+            "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/scripts/hooks/run.mjs\" ] || d=$(git rev-parse --show-toplevel); node \"$d/scripts/hooks/run.mjs\" guard post"
           }
         ]
       }
@@ -74,7 +74,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/run.mjs\" session-context"
+            "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/scripts/hooks/run.mjs\" ] || d=$(git rev-parse --show-toplevel); node \"$d/scripts/hooks/run.mjs\" session-context"
           }
         ]
       }
@@ -84,7 +84,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/run.mjs\" stop-checklist"
+            "command": "d=\"$CLAUDE_PROJECT_DIR\"; [ -f \"$d/scripts/hooks/run.mjs\" ] || d=$(git rev-parse --show-toplevel); node \"$d/scripts/hooks/run.mjs\" stop-checklist"
           }
         ]
       }
