@@ -61,7 +61,7 @@ extension String {
     var backendTimestamp: Date? {
         backendLocalDate
             ?? ISO8601DateFormatter.aidRunFormatter.date(from: self)
-            ?? ISO8601DateFormatter().date(from: self)
+            ?? ISO8601DateFormatter.aidRunInternetDateTime.date(from: self)
     }
 
     var displayDateTime: String {
@@ -76,6 +76,9 @@ extension ISO8601DateFormatter {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter
     }()
+
+    /// 默认选项（`.withInternetDateTime`，不带小数秒）。缓存一份：这条解析每秒一拍的订单页闸门都会走到。
+    static let aidRunInternetDateTime = ISO8601DateFormatter()
 }
 
 extension TimeZone {

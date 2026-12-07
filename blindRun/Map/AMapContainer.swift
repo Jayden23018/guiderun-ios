@@ -37,10 +37,21 @@ struct MapPolylineItem: Identifiable {
     /// 跑后详情的路线分层；nil 走上面两个旧开关。
     var routeStyle: RouteLineStyle?
 
-    var signature: String {
-        coordinates.map { String(format: "%.6f,%.6f", $0.latitude, $0.longitude) }.joined(separator: ";")
-            + (routeStyle.map { "|\($0)" } ?? "")
+    /// 判「这条线变没变」的键。直接比原始经纬度，不再逐点格式化成字符串：
+    /// 地图每次刷新都要对每条线算两遍，跑完一小时约 700 个点，格式化全在主线程上。
+    var signature: MapPolylineSignature {
+        MapPolylineSignature(
+            latitudes: coordinates.map(\.latitude),
+            longitudes: coordinates.map(\.longitude),
+            routeStyle: routeStyle
+        )
     }
+}
+
+struct MapPolylineSignature: Equatable {
+    let latitudes: [Double]
+    let longitudes: [Double]
+    let routeStyle: RouteLineStyle?
 }
 
 /// 跑后详情的三层路线（`docs/research/amap-gradient-polyline-and-outline-20260924.md`）。
@@ -294,14 +305,14 @@ struct AMapContainer: UIViewRepresentable {
     final class PolylineEntry {
         let overlay: MAPolyline
         let coordinates: [CLLocationCoordinate2D]
-        let signature: String
+        let signature: MapPolylineSignature
         let isPrimary: Bool
         let routeStyle: RouteLineStyle?
 
         init(
             overlay: MAPolyline,
             coordinates: [CLLocationCoordinate2D],
-            signature: String,
+            signature: MapPolylineSignature,
             isPrimary: Bool,
             routeStyle: RouteLineStyle? = nil
         ) {
@@ -318,7 +329,7 @@ struct AMapContainer: UIViewRepresentable {
         var lastScreenAnchor = CGPoint(x: 0.5, y: 0.5)
         var styledAnnotationsByID: [String: StyledMapPointAnnotation] = [:]
         var polylinesByID: [String: PolylineEntry] = [:]
-        var lastFittedPrimarySignature: String?
+        var lastFittedPrimarySignature: MapPolylineSignature?
         var routeContrast = RunPaceContrast() // 明暗 + 「增强对比度」：跑后路线的配色与描边宽度都取自它（#579）
         var isDark: Bool { routeContrast.isDark }
         var onMetersPerPoint: ((Double) -> Void)?
