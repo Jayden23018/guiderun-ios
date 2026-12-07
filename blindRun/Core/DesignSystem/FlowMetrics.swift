@@ -73,10 +73,6 @@ enum FlowMetrics {
     /// **负字距只给这一个数字。** 82pt 的等宽数字默认间距在 390pt 宽的屏幕上会让
     /// 「10.00」顶到两边留白，而这一屏的全部意义就是这个数字一眼可读。
     static let runDistanceTracking: CGFloat = -2
-    /// 时长 / 配速两格之间那条 1pt 竖分隔线的高度。
-    static let runMetricDividerHeight: CGFloat = 44
-    /// 顶行右侧那颗定位状态点。纯装饰、对读屏隐藏，所以不受 64pt 触达线约束。
-    static let locationDotDiameter: CGFloat = 8
 
     // MARK: 信息列表
 
@@ -182,8 +178,6 @@ enum FlowMetrics {
     /// 列表头像（跑者卡）与图标圆底（地点行）。
     static let v2ListAvatarDiameter: CGFloat = 44
     static let v2IconBubbleDiameter: CGFloat = 36
-    /// 底部动作区上缘那条「页面底 → 透明」渐变的高度。
-    static let v2BottomFadeHeight: CGFloat = 16
     /// 按下时的缩放。
     static let v2PressedScale: CGFloat = 0.98
 }
@@ -337,9 +331,6 @@ enum FlowFonts {
     static func runDistance() -> (CGFloat, Font.Weight, Font.TextStyle) { (82, .semibold, .largeTitle) }
     /// 里程下方的时长 / 配速。
     static func runMetric() -> (CGFloat, Font.Weight, Font.TextStyle) { (36, .semibold, .title) }
-    /// 三个数字各自的标签。里程的标签 16、时长配速的标签 15（设计稿两档不同）。
-    static func runPrimaryLabel() -> (CGFloat, Font.Weight, Font.TextStyle) { (16, .regular, .callout) }
-    static func runSecondaryLabel() -> (CGFloat, Font.Weight, Font.TextStyle) { (15, .regular, .subheadline) }
     /// 倒计时那三个数字，压在 ⌀92 的品牌蓝实心圆上。
     static func countdownNumber() -> (CGFloat, Font.Weight, Font.TextStyle) { (52, .semibold, .largeTitle) }
 }
@@ -377,8 +368,6 @@ enum FlowV2Fonts {
     static func heroUnit() -> Spec { (21, .bold, .title3) }
     /// 汇合页「李*就在附近」。
     static func title() -> Spec { (28, .heavy, .title) }
-    /// 完成页关系标题。
-    static func title2() -> Spec { (26, .heavy, .title) }
     /// 姓名、主按钮文字。
     static func headline() -> Spec { (17, .bold, .headline) }
     /// 跑者原话、留言。行高 1.6，配 `bodyLineSpacing`。
@@ -389,8 +378,6 @@ enum FlowV2Fonts {
     static func subhead(bold: Bool = false) -> Spec { (14, bold ? .bold : .regular, .subheadline) }
     /// **只用于标签**（「一起跑过 3 次」「待认证」），不承载正文（design-direction §3）。
     static func tag() -> Spec { (13, .bold, .footnote) }
-    /// 主角区三宫格的数字。
-    static func metricValue() -> Spec { (22, .heavy, .title2) }
 
     /// 16pt 正文要到 1.6 倍行高（25.6），SF 自带约 19，差的部分靠行距补。
     static let bodyLineSpacing: CGFloat = 6
