@@ -24,8 +24,9 @@ final class SpeechInputService: ObservableObject {
     /// 一旦真的起听成功即复位（授权可能刚被补授）。
     @Published private(set) var isSpeechPathUnavailable = false
 
-    // 第一次开麦才建：这个服务是 App 的 `@StateObject`，在首帧之前就构造，而这两个对象只在起听时用到。
-    private lazy var recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    // recognizer 照旧在启动时建：第一次开麦要读它的 `isAvailable`，刚建出来就读是否可靠没核实过。
+    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    // 音频引擎第一次开麦才建：这个服务是 App 的 `@StateObject`，在首帧之前就构造。
     private lazy var audioEngine: AVAudioEngine = {
         let engine = AVAudioEngine()
         isAudioEngineCreated = true

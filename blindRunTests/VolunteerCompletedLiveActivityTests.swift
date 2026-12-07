@@ -31,6 +31,9 @@ final class VolunteerCompletedLiveActivityTests: XCTestCase {
         page.configure(with: appState, speechService: speech, initialOrder: order)
         page.startPolling(orderId: Self.orderId)
         appState.realtimeCoordinator.registerActiveOrder(Self.orderId, status: .inProgress)
+        // 订单页拉到 `/track` 会 `submitTrackStats` 推给锁屏卡（单测里没有真卡，`sync` 会记一条 `end`）。
+        // 先等它第一次轮询（订单 + `/track`，Mock 各 300ms）落地，再清记录；之后 10 秒内它不会再拉。
+        try await Task.sleep(nanoseconds: 900_000_000)
 
         try await assertFinishKeepsMileage(appState: appState)
         XCTAssertNil(home.activeOrder, "首页的当前订单没清掉")

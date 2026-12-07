@@ -24,7 +24,7 @@
 | 锁屏实时活动每 10 秒更新一次，数字没变也更新 | `RunLiveActivityController.swift` `sync` | 内容相同就跳过 |
 | 语音服务每念一句让全 App 重算 3–5 次 | `SpeechService.swift` | 三个没人在 body 里读的属性不再 `@Published`；`isSpeaking` 值不变不写 |
 | 轮询完成时原地删不存在的元素也会发布 | `AppRealtimeCoordinator+OrderTracking.swift` `completeOrderRefresh` | 先判在不在 |
-| 首帧前就建语音识别器与音频引擎 | `SpeechInputService.swift` | 第一次开麦才建 |
+| 首帧前就建音频引擎 | `SpeechInputService.swift` | 第一次开麦才建。语音识别器照旧启动时建：第一次开麦要读它的 `isAvailable`，刚建出来就读是否可靠没核实（复核 Nit） |
 | 标签栏外观随根视图每次重算重设 | `FlowTabBarAppearance.swift` | 只设一次（颜色本身随明暗动态取值） |
 | 每条消息、每秒的闸门都新建 `ISO8601DateFormatter` | `AppRealtimeCoordinator+ConnectionState.swift`、`StringAndDateHelpers.swift` | 用缓存实例，选项相同 |
 | 卡顿看门狗每秒精确唤醒 | `blindRunApp.swift` | 加 250ms 合并余量 |
