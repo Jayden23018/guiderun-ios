@@ -240,11 +240,6 @@ final class BlindRunnerHomeViewModel: ObservableObject {
         }
     }
 
-    func cancelLoading() {
-        pageRefresh.cancel()
-        if orderLoadState.isLoading { orderLoadState = .idle }
-    }
-
     private func performActiveOrderLoad(
         appState: AppState,
         ticket: RefreshTicket,
@@ -357,11 +352,6 @@ final class BlindRunnerHomeViewModel: ObservableObject {
         speakCurrentStatus()
     }
 
-    /// 按下「问一句」。判定与答句在 `VoiceStatusQuery`，录音与拨号在 `VoiceStatusQuerySession`。
-    func askVoiceQuestion() {
-        voiceQuerySession.ask()
-    }
-
     /// 志愿者的最新坐标，**过期的一律当没有**。
     ///
     /// `latestPeerLocation` 只是取缓存、不判新鲜度（订单状态页那套过期清理在
@@ -431,30 +421,6 @@ final class BlindRunnerHomeViewModel: ObservableObject {
             if let updated = try? await appState.orders.orderDetail(orderId: activeOrder.orderId) {
                 self.activeOrder = updated.status.isActiveForBlindRunner ? updated : nil
             }
-        }
-    }
-
-    private func performAction(
-        failureMessage: String,
-        operation: @MainActor () async throws -> Void
-    ) async {
-        isPerformingAction = true
-        errorMessage = nil
-
-        do {
-            try await operation()
-            isPerformingAction = false
-        } catch let error as APIError {
-            isPerformingAction = false
-            if error.endsSession {
-                return
-            }
-            errorMessage = error.localizedMessage
-            speechService?.speakError(error.localizedMessage)
-        } catch {
-            isPerformingAction = false
-            errorMessage = failureMessage
-            speechService?.speakError(failureMessage)
         }
     }
 

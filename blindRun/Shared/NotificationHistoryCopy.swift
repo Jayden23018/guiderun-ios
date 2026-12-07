@@ -9,7 +9,6 @@ enum NotificationHistoryCopy {
     static let settingsHint = "查看最近收到的通知，错过的播报可以在这里再看一遍"
     /// 订单页「···」里的那一项与订单消息页标题。
     static let orderTitle = "这一单的消息"
-    static let orderEntryHint = "查看这一单收到过的通知"
     static let close = "完成"
 
     // MARK: 状态

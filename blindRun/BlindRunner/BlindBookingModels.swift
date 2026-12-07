@@ -17,18 +17,6 @@ enum BookingDurationOption: Int, CaseIterable, Identifiable {
 
     var id: Int { rawValue }
 
-    var displayName: String {
-        switch self {
-        case .none: return "不填写"
-        case .fifteen: return "15 分钟"
-        case .thirty: return "30 分钟"
-        case .fortyFive: return "45 分钟"
-        case .sixty: return "1 小时"
-        case .ninety: return "1.5 小时"
-        case .oneTwenty: return "2 小时"
-        }
-    }
-
     var minutes: Int? {
         rawValue == 0 ? nil : rawValue
     }

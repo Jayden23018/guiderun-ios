@@ -26,13 +26,6 @@ struct FavoriteAddressRequest: Codable, Sendable, Equatable {
         longitude = place.longitude
     }
 
-    init(label: String, address: String, latitude: Double, longitude: Double) {
-        self.label = label
-        self.address = address
-        self.latitude = latitude
-        self.longitude = longitude
-    }
-
     static func truncated(_ text: String, toUTF16 limit: Int) -> String {
         guard text.utf16.count > limit else { return text }
         var result = ""

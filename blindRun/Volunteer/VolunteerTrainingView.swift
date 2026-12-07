@@ -27,9 +27,6 @@ enum VolunteerTrainingCopy {
     static let retry = "重新加载"
     static let emptyCourses = "暂无课程。"
 
-    static let startLearning = "开始学习"
-    static let continueLearning = "继续学习"
-    static let review = "复习"
     static let startQuiz = "开始答题"
     static let submitQuiz = "提交答案"
     static let finishQuiz = "完成"
