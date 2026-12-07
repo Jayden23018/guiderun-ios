@@ -360,9 +360,7 @@ final class MainRunLoopWatchdog: @unchecked Sendable {
         timer = source
         stateLock.unlock()
 
-        // 给系统 250ms 的合并余量：跑步时它在后台整小时每秒唤醒一次。
-        // 两次采样最多隔 1.25 秒，仍低于下面 2 秒的卡顿线，不会误报。
-        source.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250))
+        source.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250)) // 合并唤醒；最多隔 1.25 秒，仍低于 2 秒卡顿线
         source.setEventHandler { [weak self] in
             self?.sample()
         }
