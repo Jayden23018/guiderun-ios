@@ -107,7 +107,6 @@ enum VolunteerCertificateDisplayState: Equatable, Sendable {
     /// 常量化之后两处不可能再各叫各的（定义与理由见 `VolunteerHomeView.swift` 顶部）。
     var guidanceMessage: String {
         switch self {
-        // 2026-12-09 起证书选填：这一页的四态都不影响接单，别再写「当前无法接单」。
         case .notSubmitted:
             return "\(VolunteerCertificateCopy.requirement)\(VolunteerCertificateCopy.reviewerNote)"
         case .pending:
@@ -139,8 +138,7 @@ enum VolunteerCertificateDisplayState: Equatable, Sendable {
     func guidance(isAlternativeIdentityPath: Bool, rejectionReason: String?) -> String {
         guard self == .rejected else { return guidance(isAlternativeIdentityPath: isAlternativeIdentityPath) }
         let noun = isAlternativeIdentityPath ? "身份材料" : "证书"
-        // 证书选填，被拒不影响接单；身份材料被拒才真的接不了单
-        let consequence = isAlternativeIdentityPath ? "当前无法接单" : "不影响接单"
+        let consequence = isAlternativeIdentityPath ? "当前无法接单" : "不影响接单"  // 证书选填（2026-12-09）
         let detail = VolunteerCertificateCopy.rejectionDetail(
             reason: rejectionReason,
             isAlternativeIdentityPath: isAlternativeIdentityPath
@@ -157,7 +155,6 @@ enum VolunteerCertificateDisplayState: Equatable, Sendable {
         case .pending:
             return "身份材料已提交，正在等待管理员人工审核。该方式审核时间较长，但结果等效。审核期间暂时无法接单。"
         case .approved:
-            // 培训可能已改成选修（后台 is_required），所以只说「还有的话」
             return "身份材料已通过人工审核。还有必修培训的话，学完后就可以接单，\(VolunteerAvailabilityCopy.goOpenItHint)"
         case .rejected:
             return "身份材料未通过人工审核，当前无法接单。请重新上传能清晰证明本人身份的材料。"

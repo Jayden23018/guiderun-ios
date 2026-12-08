@@ -112,17 +112,7 @@ enum VolunteerAvailabilityStatus: Equatable {
         case .canOpen, .accepting:
             return nil
         case .blockedByVerification:
-            let state: String
-            if isAlternativeIdentityPath {
-                switch certificate {
-                case .notSubmitted: state = "还没上传身份材料"
-                case .pending: state = "身份材料审核中"
-                case .rejected: state = "身份材料未通过审核"
-                case .approved, .statusUnavailable: state = "身份材料还没通过审核"
-                }
-            } else {
-                state = "还没完成实名和人脸认证"
-            }
+            let state = isAlternativeIdentityPath ? Self.identityMaterialState(certificate) : "还没完成实名和人脸认证"
             return VolunteerAvailabilityNotice(
                 title: Self.blockedTitle,
                 detail: "\(state)，\(VolunteerReadinessCopy.tapForProgress)"
@@ -159,6 +149,16 @@ enum VolunteerAvailabilityStatus: Equatable {
             )
         }
         return notice(certificate: certificate, isAlternativeIdentityPath: isAlternativeIdentityPath)
+    }
+
+    /// 替代路径被挡住时，身份材料走到哪一步。
+    private static func identityMaterialState(_ certificate: VolunteerCertificateDisplayState) -> String {
+        switch certificate {
+        case .notSubmitted: return "还没上传身份材料"
+        case .pending: return "身份材料审核中"
+        case .rejected: return "身份材料未通过审核"
+        case .approved, .statusUnavailable: return "身份材料还没通过审核"
+        }
     }
 
     private static let blockedTitle = "暂不能接单"

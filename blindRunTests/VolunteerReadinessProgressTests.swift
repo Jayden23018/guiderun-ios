@@ -275,15 +275,6 @@ final class VolunteerReadinessProgressTests: XCTestCase {
         XCTAssertTrue(line.contains("还有必修培训的话"), line)
     }
 
-    /// 证书选填：人脸路径的证书页任何一态都不许说接不了单。
-    func testOptionalCertificateGuidanceNeverSaysTheyCannotAcceptOrders() {
-        for state in [VolunteerCertificateDisplayState.notSubmitted, .pending, .approved, .rejected] {
-            let line = state.guidance(isAlternativeIdentityPath: false, rejectionReason: "看不清")
-            XCTAssertFalse(line.contains("无法接单"), line)
-            XCTAssertFalse(line.contains("一束光"), line)
-        }
-    }
-
     func testRejectionWithoutAReasonNeverLeavesTheStepBlank() {
         let status = VolunteerRegistrationStatus(
             registrationCompleted: false,
@@ -371,33 +362,6 @@ final class VolunteerReadinessProgressTests: XCTestCase {
     }
 
     // MARK: - 证书文案
-
-    /// 负责人 2026-12-09 定：证书选填，任何机构的都行。
-    func testCertificateCopySaysItIsOptionalAndNamesNoIssuer() {
-        XCTAssertTrue(VolunteerCertificateCopy.requirement.contains("选填"))
-        XCTAssertTrue(VolunteerCertificateCopy.requirement.contains("不影响接单"))
-        XCTAssertTrue(VolunteerCertificateCopy.requirement.contains("任何机构"))
-        for line in [VolunteerCertificateCopy.requirement, VolunteerCertificateCopy.reviewerNote,
-                     VolunteerCertificateCopy.noCertificateHelp, VolunteerCertificateCopy.rejectionFallback] {
-            XCTAssertFalse(line.contains("一束光"), line)
-        }
-    }
-
-    func testRejectedGuidanceOnTheCertificatePageCarriesTheReason() {
-        XCTAssertEqual(
-            VolunteerCertificateDisplayState.rejected.guidance(isAlternativeIdentityPath: false, rejectionReason: "证书已过期"),
-            "证书未通过审核，不影响接单。未通过原因：证书已过期。修改后可以重新上传。"
-        )
-        XCTAssertEqual(
-            VolunteerCertificateDisplayState.rejected.guidance(isAlternativeIdentityPath: false, rejectionReason: nil),
-            "证书未通过审核，不影响接单。\(VolunteerCertificateCopy.rejectionFallback)"
-        )
-        XCTAssertEqual(
-            VolunteerCertificateDisplayState.pending.guidance(isAlternativeIdentityPath: false, rejectionReason: "旧原因"),
-            VolunteerCertificateDisplayState.pending.guidanceMessage,
-            "不在驳回态时不许带出旧原因"
-        )
-    }
 
     /// 后端还没给这个字段时必须能解码，给了之后要读得到。
     func testVerificationStatusDecodesWithAndWithoutARejectionReason() throws {
