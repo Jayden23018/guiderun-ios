@@ -28,7 +28,7 @@ private let settingsVariants: [(name: String, environment: [String: String])] = 
 private let settingsTiles: [(identifier: String, label: String)] = [
     ("volunteerTrainingSettingsEntry", "陪跑培训"),
     ("volunteerScheduleSettingsEntry", "空闲时间"),
-    ("volunteerCertificateSettingsEntry", "资质证书"),
+    ("volunteerCertificateSettingsEntry", "证书"),
     ("volunteerPartnersSettingsEntry", "固定搭档"),
     ("volunteerPointsSettingsEntry", "我的积分"),
     ("volunteerInviteCodeSettingsEntry", "邀请好友")

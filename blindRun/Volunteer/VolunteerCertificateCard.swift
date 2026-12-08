@@ -51,7 +51,7 @@ extension VolunteerCertificateDisplayState {
         case .notSubmitted:
             return isAlternativeIdentityPath
                 ? "上传能证明本人身份的材料"
-                : "上传\(VolunteerCertificateCopy.issuerName)颁发的证书"
+                : "上传你的证书（选填）"
         case .pending:
             return isAlternativeIdentityPath ? "管理员正在人工审核" : "团队正在审核"
         case .approved: return "审核已通过"
@@ -68,7 +68,9 @@ extension VolunteerCertificateDisplayState {
 }
 
 enum VolunteerCertificateCardCopy {
-    static let certificateTitle = "陪跑员资质证书"
+    static let certificateTitle = "陪跑员证书"
+    /// 证书不再限定发证机构（2026-12-09），卡左上写审核方，不写发证方。
+    static let certificateIssuer = "助盲跑"
     static let alternativeTitle = "身份材料"
     static let alternativeIssuer = "人工审核"
     static let fileRule = "图片或 PDF，不超过 5 MB。"
@@ -126,7 +128,7 @@ struct VolunteerCertificateCard: View {
         let background = Color(uiColor: UIColor(rgb: rgb))
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 8) {
-                Text(isAlternativeIdentityPath ? VolunteerCertificateCardCopy.alternativeIssuer : VolunteerCertificateCopy.issuerName)
+                Text(isAlternativeIdentityPath ? VolunteerCertificateCardCopy.alternativeIssuer : VolunteerCertificateCardCopy.certificateIssuer)
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(AppColors.Flow.onHeroEyebrow)
                     .fixedSize(horizontal: false, vertical: true)

@@ -29,7 +29,7 @@ enum VolunteerSettingsTile: CaseIterable, Identifiable {
         switch self {
         case .training: return "陪跑培训"
         case .schedule: return "空闲时间"
-        case .certificate: return "资质证书"
+        case .certificate: return "证书"
         case .partners: return "固定搭档"
         case .points: return "我的积分"
         case .invite: return "邀请好友"

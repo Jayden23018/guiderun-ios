@@ -11,7 +11,7 @@ enum VolunteerAccountCopy {
     static let roleLine = "当前角色：志愿者"
     static let profileTitle = "个人资料"
     static let identityTitle = "实名认证"
-    static let certificateTitle = "资质审核"
+    static let certificateTitle = "证书审核"
     static let privacyGroupTitle = "隐私"
     static let logout = "退出登录"
     static let deleteAccount = "删除账户"

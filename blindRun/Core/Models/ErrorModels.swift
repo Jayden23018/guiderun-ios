@@ -18,8 +18,8 @@ enum ErrorCode: String, Codable, Sendable {
     // （`ScoringService`），根本收不到派单，派单弹窗也就不会出现 —— 按不到「接单」。
     // 它只在**竞态**里出现：推送发出之后培训状态才变，最典型的是管理员刚上线了一门新必修课。
     //
-    // 🚩 文案**不能与 `VOLUNTEER_NOT_VERIFIED` 共用**：那条说的是「去上传资质证件并等审核」，
-    // 共用会让志愿者去传一份根本不需要的材料。这条要说「去做培训」，
+    // 🚩 文案**不能与 `VOLUNTEER_NOT_VERIFIED` 共用**：那条说的是「去完成身份核验」，
+    // 共用会让志愿者去做一件根本不需要的事。这条要说「去做培训」，
     // 并且界面上得真有一个去得了培训页的入口（`VolunteerHomeView` 的派单卡片里那个按钮）。
     case trainingNotCompleted = "TRAINING_NOT_COMPLETED"
     case appointmentTooSoon = "APPOINTMENT_TOO_SOON"
@@ -206,9 +206,10 @@ enum ErrorCode: String, Codable, Sendable {
         case .volunteerNotAvailable:
             return "你当前未开启接单状态。"
         case .volunteerNotApproved:
-            // 后端 `DispatchService` 的接单守卫（403 VOLUNTEER_NOT_VERIFIED）唯一解法是上传资质证书等审核。
+            // 后端接单守卫（403 VOLUNTEER_NOT_VERIFIED）2026-12-09 起只看身份核验，证书选填：
+            // 做完实名和人脸认证即可；拒绝人脸的人要等身份材料审核通过。
             // case 名与 rawValue 不一致是历史命名，不要改 rawValue。
-            return "尚未通过资质认证，请先上传资质证书。"
+            return "请先完成实名和人脸认证；选择人工审核的，请上传身份材料并等审核通过后再接单。"
         case .trainingNotCompleted:
             // 🚩 与上一条**必须说不同的事**：那条要他去传材料，这条要他去做培训。
             //    共用文案会让他传一份根本不需要的东西，而门槛一动不动。

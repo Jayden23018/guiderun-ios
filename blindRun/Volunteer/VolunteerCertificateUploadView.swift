@@ -107,15 +107,15 @@ enum VolunteerCertificateDisplayState: Equatable, Sendable {
     /// 常量化之后两处不可能再各叫各的（定义与理由见 `VolunteerHomeView.swift` 顶部）。
     var guidanceMessage: String {
         switch self {
+        // 2026-12-09 起证书选填：这一页的四态都不影响接单，别再写「当前无法接单」。
         case .notSubmitted:
-            return "尚未提交资质证书，当前无法接单。\(VolunteerCertificateCopy.requirement)\(VolunteerCertificateCopy.reviewerNote)"
+            return "\(VolunteerCertificateCopy.requirement)\(VolunteerCertificateCopy.reviewerNote)"
         case .pending:
-            return "资质证书已提交，团队正在后台审核。审核期间暂时无法接单。"
+            return "证书已提交，团队正在后台审核。审核期间照常可以接单。"
         case .approved:
-            // 不说「现在可以接单了」：必修培训是另一道门，这一页看不到它。
-            return "资质证书已通过审核。完成必修培训后就可以接单，\(VolunteerAvailabilityCopy.goOpenItHint)"
+            return "证书已通过审核。"
         case .rejected:
-            return "资质证书未通过审核，当前无法接单。请重新上传清晰完整的证书图片或 PDF。"
+            return "证书未通过审核，不影响接单。可以重新上传清晰完整的证书图片或 PDF。"
         case .statusUnavailable:
             return "暂时查不到审核状态，请检查网络后重试。"
         }
@@ -138,14 +138,16 @@ enum VolunteerCertificateDisplayState: Equatable, Sendable {
     /// 同上，驳回时带上原因。原因只在 `.rejected` 时有意义，其余状态不许带出旧原因。
     func guidance(isAlternativeIdentityPath: Bool, rejectionReason: String?) -> String {
         guard self == .rejected else { return guidance(isAlternativeIdentityPath: isAlternativeIdentityPath) }
-        let noun = isAlternativeIdentityPath ? "身份材料" : "资质证书"
+        let noun = isAlternativeIdentityPath ? "身份材料" : "证书"
+        // 证书选填，被拒不影响接单；身份材料被拒才真的接不了单
+        let consequence = isAlternativeIdentityPath ? "当前无法接单" : "不影响接单"
         let detail = VolunteerCertificateCopy.rejectionDetail(
             reason: rejectionReason,
             isAlternativeIdentityPath: isAlternativeIdentityPath
         )
         // 兜底文案自己带着去处；只有真实原因后面要补一句下一步。
         let nextStep = rejectionReason?.nilIfBlank == nil ? "" : "。修改后可以重新上传。"
-        return "\(noun)未通过审核，当前无法接单。\(detail)\(nextStep)"
+        return "\(noun)未通过审核，\(consequence)。\(detail)\(nextStep)"
     }
 
     private var alternativeGuidance: String {
@@ -155,7 +157,8 @@ enum VolunteerCertificateDisplayState: Equatable, Sendable {
         case .pending:
             return "身份材料已提交，正在等待管理员人工审核。该方式审核时间较长，但结果等效。审核期间暂时无法接单。"
         case .approved:
-            return "身份材料已通过人工审核。完成必修培训后就可以接单，\(VolunteerAvailabilityCopy.goOpenItHint)"
+            // 培训可能已改成选修（后台 is_required），所以只说「还有的话」
+            return "身份材料已通过人工审核。还有必修培训的话，学完后就可以接单，\(VolunteerAvailabilityCopy.goOpenItHint)"
         case .rejected:
             return "身份材料未通过人工审核，当前无法接单。请重新上传能清晰证明本人身份的材料。"
         case .statusUnavailable:
@@ -358,7 +361,7 @@ final class VolunteerCertificateUploadViewModel: ObservableObject {
     }
 
     var materialNoun: String {
-        isAlternativeIdentityPath ? "身份材料" : "资质证书"
+        isAlternativeIdentityPath ? "身份材料" : "证书"
     }
 
     var uploadButtonTitle: String {
@@ -631,7 +634,7 @@ struct VolunteerCertificateUploadView: View {
                 .accessibilityHint("从文件中选择\(noun)图片或 PDF")
             }
 
-            // 替代路径传的是身份材料，不是一束光的证书，这句对他没有意义。
+            // 替代路径传的是身份材料，没有它不能接单，这句对他不成立。
             if !viewModel.isAlternativeIdentityPath {
                 GroupedCardFootnote(text: VolunteerCertificateCopy.noCertificateHelp)
                     .accessibilityIdentifier("volunteerCertificateNoCertificateHelp")

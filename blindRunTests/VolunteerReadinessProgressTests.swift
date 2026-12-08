@@ -27,8 +27,8 @@ final class VolunteerAvailabilityStatusTests: XCTestCase {
     // MARK: - 每一种不可派单原因
 
     func testNotVerifiedBlocksWhetherTheSwitchIsOnOrOff() {
-        XCTAssertEqual(status(isAvailable: false, reasons: [.dispatchDisabled, .notVerified]), .blockedByCertificate)
-        XCTAssertEqual(status(isAvailable: true, reasons: [.notVerified]), .blockedByCertificate)
+        XCTAssertEqual(status(isAvailable: false, reasons: [.dispatchDisabled, .notVerified]), .blockedByVerification)
+        XCTAssertEqual(status(isAvailable: true, reasons: [.notVerified]), .blockedByVerification)
     }
 
     func testTrainingIncompleteBlocksWhetherTheSwitchIsOnOrOff() {
@@ -37,7 +37,7 @@ final class VolunteerAvailabilityStatusTests: XCTestCase {
     }
 
     func testCertificateComesBeforeTrainingWhenBothApply() {
-        XCTAssertEqual(status(isAvailable: true, reasons: [.trainingIncomplete, .notVerified]), .blockedByCertificate)
+        XCTAssertEqual(status(isAvailable: true, reasons: [.trainingIncomplete, .notVerified]), .blockedByVerification)
     }
 
     func testDispatchDisabledAloneStillLetsThemSlideOpen() {
@@ -75,12 +75,12 @@ final class VolunteerAvailabilityStatusTests: XCTestCase {
     func testSliderOpensOnlyForARegisteredVolunteerWithNothingBlockingThem() {
         XCTAssertTrue(VolunteerAvailabilityStatus.canOpen.allowsOpening(isRegistrationComplete: true))
         XCTAssertFalse(VolunteerAvailabilityStatus.canOpen.allowsOpening(isRegistrationComplete: false))
-        XCTAssertFalse(VolunteerAvailabilityStatus.blockedByCertificate.allowsOpening(isRegistrationComplete: true))
+        XCTAssertFalse(VolunteerAvailabilityStatus.blockedByVerification.allowsOpening(isRegistrationComplete: true))
         XCTAssertFalse(VolunteerAvailabilityStatus.blockedByTraining.allowsOpening(isRegistrationComplete: true))
     }
 
     func testOnlyQualificationReasonsBlockOpening() {
-        XCTAssertTrue(VolunteerAvailabilityStatus.blockedByCertificate.blocksOpening)
+        XCTAssertTrue(VolunteerAvailabilityStatus.blockedByVerification.blocksOpening)
         XCTAssertTrue(VolunteerAvailabilityStatus.blockedByTraining.blocksOpening)
         XCTAssertFalse(VolunteerAvailabilityStatus.canOpen.blocksOpening)
         XCTAssertFalse(VolunteerAvailabilityStatus.notOnline.blocksOpening)
@@ -89,16 +89,22 @@ final class VolunteerAvailabilityStatusTests: XCTestCase {
     // MARK: - 说明文案
 
     func testEveryBlockedStateNamesTheReasonAndWhereToGo() {
-        let cases: [(VolunteerCertificateDisplayState, String)] = [
-            (.notSubmitted, "还没上传证书"),
-            (.pending, "证书审核中"),
-            (.rejected, "证书未通过审核"),
-            (.statusUnavailable, "还没通过资质审核")
-        ]
-        for (certificate, expected) in cases {
-            let notice = VolunteerAvailabilityStatus.blockedByCertificate
+        // 证书选填：走人脸路径的人被挡住，不论证书在哪一态，原因都是身份核验
+        for certificate in [VolunteerCertificateDisplayState.notSubmitted, .pending, .rejected, .approved, .statusUnavailable] {
+            let notice = VolunteerAvailabilityStatus.blockedByVerification
                 .notice(certificate: certificate, isAlternativeIdentityPath: false)
             XCTAssertEqual(notice?.title, "暂不能接单")
+            XCTAssertEqual(notice?.detail, "还没完成实名和人脸认证，点这里看进度")
+        }
+        let cases: [(VolunteerCertificateDisplayState, String)] = [
+            (.notSubmitted, "还没上传身份材料"),
+            (.pending, "身份材料审核中"),
+            (.rejected, "身份材料未通过审核"),
+            (.statusUnavailable, "身份材料还没通过审核")
+        ]
+        for (certificate, expected) in cases {
+            let notice = VolunteerAvailabilityStatus.blockedByVerification
+                .notice(certificate: certificate, isAlternativeIdentityPath: true)
             XCTAssertEqual(notice?.detail, "\(expected)，点这里看进度")
         }
         XCTAssertEqual(
@@ -109,7 +115,7 @@ final class VolunteerAvailabilityStatusTests: XCTestCase {
     }
 
     func testAlternativePathIsNeverToldAboutACertificate() {
-        let notice = VolunteerAvailabilityStatus.blockedByCertificate
+        let notice = VolunteerAvailabilityStatus.blockedByVerification
             .notice(certificate: .notSubmitted, isAlternativeIdentityPath: true)
         XCTAssertEqual(notice?.detail, "还没上传身份材料，点这里看进度")
     }
@@ -148,7 +154,7 @@ final class VolunteerAvailabilityStatusTests: XCTestCase {
 
     func testNoNoticeClaimsToBeAcceptingOrders() {
         let states: [VolunteerAvailabilityStatus] = [
-            .blockedByCertificate, .blockedByTraining, .confirming, .notOnline,
+            .blockedByVerification, .blockedByTraining, .confirming, .notOnline,
             .unavailable(explanation: "摘要说明")
         ]
         for state in states {
@@ -171,11 +177,18 @@ final class VolunteerReadinessProgressTests: XCTestCase {
         faceVerifyStatus: "APPROVED"
     )
 
+    /// 拒绝人脸、改走人工审核：只有这条路要传身份材料并等审核。
+    private let declined = VolunteerRegistrationStatus(
+        registrationCompleted: true,
+        idVerifyStatus: "APPROVED",
+        faceVerifyStatus: "DECLINED"
+    )
+
     private func progress(
         registration: VolunteerRegistrationStatus?,
         certificate: VolunteerCertificateDisplayState = .notSubmitted,
         reason: String? = nil,
-        dispatchReasons: [Reason]? = [.notVerified, .trainingIncomplete]
+        dispatchReasons: [Reason]? = [.trainingIncomplete]
     ) -> VolunteerReadinessProgress {
         VolunteerReadinessProgress.resolve(
             registration: registration,
@@ -189,19 +202,27 @@ final class VolunteerReadinessProgressTests: XCTestCase {
         progress.steps.first { $0.kind == kind }!
     }
 
-    func testFreshlyVerifiedNewcomerStillHasThreeStepsLeft() {
+    /// 证书选填（2026-12-09）：人脸路径不列证书、审核两步；培训只在挡着接单时列。
+    func testFreshlyVerifiedNewcomerOnlyHasTrainingLeft() {
         let result = progress(registration: faceApproved)
 
-        XCTAssertEqual(result.steps.map(\.kind), [.identity, .face, .certificate, .review, .training])
-        XCTAssertEqual(result.steps.map(\.state), [.done, .done, .actionNeeded, .waiting, .actionNeeded])
-        XCTAssertEqual(result.title, "还差 3 步才能接单")
+        XCTAssertEqual(result.steps.map(\.kind), [.identity, .face, .training])
+        XCTAssertEqual(result.steps.map(\.state), [.done, .done, .actionNeeded])
+        XCTAssertEqual(result.title, "还差 1 步才能接单")
         XCTAssertNil(result.subtitle, "标题已经说完了，不再写一行")
         XCTAssertFalse(result.spoken.contains("注册完成"))
         XCTAssertFalse(result.spoken.contains("无需课程"))
     }
 
+    func testFaceVerifiedNewcomerWithoutCertificateOrTrainingIsDone() {
+        let result = progress(registration: faceApproved, certificate: .notSubmitted, dispatchReasons: [.dispatchDisabled])
+
+        XCTAssertEqual(result.steps.map(\.kind), [.identity, .face])
+        XCTAssertTrue(result.isComplete)
+    }
+
     func testCertificateAndTrainingStepsPointToWhereToResolveThem() {
-        let result = progress(registration: faceApproved)
+        let result = progress(registration: declined)
 
         XCTAssertEqual(step(.certificate, in: result).destination, .certificateUpload)
         XCTAssertEqual(step(.training, in: result).destination, .training)
@@ -209,7 +230,7 @@ final class VolunteerReadinessProgressTests: XCTestCase {
     }
 
     func testPendingReviewCountsTheCertificateAsSubmittedButNotTheReview() {
-        let result = progress(registration: faceApproved, certificate: .pending, dispatchReasons: [.notVerified])
+        let result = progress(registration: declined, certificate: .pending, dispatchReasons: [.notVerified])
 
         XCTAssertEqual(step(.certificate, in: result).state, .done)
         XCTAssertEqual(step(.review, in: result).state, .inReview)
@@ -234,17 +255,32 @@ final class VolunteerReadinessProgressTests: XCTestCase {
 
     /// 证书接口说通过、派单摘要说没通过：不能说都完成了，否则他在滑块和这一页之间来回打转。
     func testApprovedCertificateThatDispatchStillRejectsIsNotCountedAsDone() {
-        let result = progress(registration: faceApproved, certificate: .approved, dispatchReasons: [.notVerified])
+        let result = progress(registration: declined, certificate: .approved, dispatchReasons: [.notVerified])
+
+        XCTAssertFalse(result.isComplete)
+        XCTAssertEqual(step(.review, in: result).state, .unknown)
+    }
+
+    /// 人脸路径上实名人脸都显示通过，后端却说 NOT_VERIFIED：同样不能说都完成了。
+    func testFacePathThatDispatchStillRejectsIsNotCountedAsDone() {
+        let result = progress(registration: faceApproved, dispatchReasons: [.notVerified])
 
         XCTAssertFalse(result.isComplete)
         XCTAssertEqual(step(.review, in: result).state, .unknown)
     }
 
     func testApprovedGuidanceDoesNotClaimTheyCanAcceptOrdersYet() {
-        for alternative in [false, true] {
-            let line = VolunteerCertificateDisplayState.approved.guidance(isAlternativeIdentityPath: alternative)
-            XCTAssertFalse(line.contains("现在可以接单"), line)
-            XCTAssertTrue(line.contains("完成必修培训后"), line)
+        let line = VolunteerCertificateDisplayState.approved.guidance(isAlternativeIdentityPath: true)
+        XCTAssertFalse(line.contains("现在可以接单"), line)
+        XCTAssertTrue(line.contains("还有必修培训的话"), line)
+    }
+
+    /// 证书选填：人脸路径的证书页任何一态都不许说接不了单。
+    func testOptionalCertificateGuidanceNeverSaysTheyCannotAcceptOrders() {
+        for state in [VolunteerCertificateDisplayState.notSubmitted, .pending, .approved, .rejected] {
+            let line = state.guidance(isAlternativeIdentityPath: false, rejectionReason: "看不清")
+            XCTAssertFalse(line.contains("无法接单"), line)
+            XCTAssertFalse(line.contains("一束光"), line)
         }
     }
 
@@ -261,19 +297,19 @@ final class VolunteerReadinessProgressTests: XCTestCase {
     }
 
     func testRejectionShowsTheBackendReason() {
-        let result = progress(registration: faceApproved, certificate: .rejected, reason: " 证书照片看不清 ")
+        let result = progress(registration: declined, certificate: .rejected, reason: " 证书照片看不清 ")
 
         XCTAssertEqual(step(.review, in: result).state, .rejected)
         XCTAssertEqual(step(.review, in: result).detail, "未通过原因：证书照片看不清")
         XCTAssertEqual(step(.certificate, in: result).destination, .certificateUpload)
     }
 
-    func testRejectionWithoutAReasonSaysSoAndNamesThePartner() {
+    func testRejectionWithoutAReasonSaysSo() {
         for blank in [nil, "", "  "] as [String?] {
-            let detail = step(.review, in: progress(registration: faceApproved, certificate: .rejected, reason: blank)).detail
-            XCTAssertEqual(detail, VolunteerCertificateCopy.rejectionFallback)
+            let detail = step(.review, in: progress(registration: declined, certificate: .rejected, reason: blank)).detail
+            XCTAssertEqual(detail, VolunteerCertificateCopy.alternativeRejectionFallback)
         }
-        XCTAssertTrue(VolunteerCertificateCopy.rejectionFallback.contains("一束光助盲跑团"))
+        XCTAssertTrue(VolunteerCertificateCopy.rejectionFallback.contains("暂时看不到具体原因"))
     }
 
     func testIdentityAndFaceRejectionsShowTheBackendReason() {
@@ -302,11 +338,6 @@ final class VolunteerReadinessProgressTests: XCTestCase {
     }
 
     func testDecliningFaceIsNotShownAsFailureAndAsksForIdentityMaterial() {
-        let declined = VolunteerRegistrationStatus(
-            registrationCompleted: true,
-            idVerifyStatus: "APPROVED",
-            faceVerifyStatus: "DECLINED"
-        )
         let result = progress(registration: declined)
 
         XCTAssertEqual(step(.face, in: result).state, .done)
@@ -329,7 +360,7 @@ final class VolunteerReadinessProgressTests: XCTestCase {
         XCTAssertEqual(step(.identity, in: noRegistration).state, .unknown)
         XCTAssertEqual(step(.face, in: noRegistration).state, .unknown)
 
-        let noCertificate = progress(registration: faceApproved, certificate: .statusUnavailable)
+        let noCertificate = progress(registration: declined, certificate: .statusUnavailable)
         XCTAssertEqual(step(.certificate, in: noCertificate).state, .unknown)
         XCTAssertEqual(step(.review, in: noCertificate).state, .unknown)
 
@@ -341,22 +372,25 @@ final class VolunteerReadinessProgressTests: XCTestCase {
 
     // MARK: - 证书文案
 
-    func testCertificateCopyNamesTheIssuerAndInventsNoContactDetails() {
-        XCTAssertEqual(VolunteerCertificateCopy.requirement, "请上传一束光助盲跑团颁发的证书。")
-        XCTAssertEqual(VolunteerCertificateCopy.noCertificateHelp, "还没有证书？请联系一束光助盲跑团。")
-        // 只看 ASCII：`isNumber` 会把「一束光」的「一」也算成数字。
-        let digits = VolunteerCertificateCopy.noCertificateHelp.filter { $0.isASCII && $0.isNumber }
-        XCTAssertTrue(digits.isEmpty, "一束光的联系方式还没有，文案里不许出现号码")
+    /// 负责人 2026-12-09 定：证书选填，任何机构的都行。
+    func testCertificateCopySaysItIsOptionalAndNamesNoIssuer() {
+        XCTAssertTrue(VolunteerCertificateCopy.requirement.contains("选填"))
+        XCTAssertTrue(VolunteerCertificateCopy.requirement.contains("不影响接单"))
+        XCTAssertTrue(VolunteerCertificateCopy.requirement.contains("任何机构"))
+        for line in [VolunteerCertificateCopy.requirement, VolunteerCertificateCopy.reviewerNote,
+                     VolunteerCertificateCopy.noCertificateHelp, VolunteerCertificateCopy.rejectionFallback] {
+            XCTAssertFalse(line.contains("一束光"), line)
+        }
     }
 
     func testRejectedGuidanceOnTheCertificatePageCarriesTheReason() {
         XCTAssertEqual(
             VolunteerCertificateDisplayState.rejected.guidance(isAlternativeIdentityPath: false, rejectionReason: "证书已过期"),
-            "资质证书未通过审核，当前无法接单。未通过原因：证书已过期。修改后可以重新上传。"
+            "证书未通过审核，不影响接单。未通过原因：证书已过期。修改后可以重新上传。"
         )
         XCTAssertEqual(
             VolunteerCertificateDisplayState.rejected.guidance(isAlternativeIdentityPath: false, rejectionReason: nil),
-            "资质证书未通过审核，当前无法接单。\(VolunteerCertificateCopy.rejectionFallback)"
+            "证书未通过审核，不影响接单。\(VolunteerCertificateCopy.rejectionFallback)"
         )
         XCTAssertEqual(
             VolunteerCertificateDisplayState.pending.guidance(isAlternativeIdentityPath: false, rejectionReason: "旧原因"),

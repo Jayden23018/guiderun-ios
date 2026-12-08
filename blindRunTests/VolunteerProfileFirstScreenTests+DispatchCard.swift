@@ -38,7 +38,7 @@ extension VolunteerProfileFirstScreenTests {
         // 胶囊说明里能认出这条原因的字样。只列滑块会挡住的三条，其余走状态卡。
         let sliderWording: [VolunteerDispatchNotAvailableReason: String] = [
             .trainingIncomplete: "必修培训",
-            .notVerified: "证书",
+            .notVerified: "实名和人脸认证",
             .accountSuspended: AccountSuspensionCopy.dispatchNotice
         ]
         for reason in VolunteerDispatchNotAvailableReason.allCases {
