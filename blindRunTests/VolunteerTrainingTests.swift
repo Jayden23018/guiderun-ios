@@ -49,7 +49,7 @@ final class VolunteerTrainingTests: XCTestCase {
     func testTrainingAndVerificationReasonsCoexistAndBothAreSpoken() {
         let summary = Self.summary(reasons: [.notVerified, .trainingIncomplete])
 
-        XCTAssertTrue(summary.dispatchStatusText.contains("尚未通过资质认证"))
+        XCTAssertTrue(summary.dispatchStatusText.contains("尚未完成身份核验"))
         XCTAssertTrue(
             summary.dispatchStatusText.contains("尚未完成必修培训"),
             "两条同时命中时不能只念一条 —— 他会以为解决了资质就能接单"

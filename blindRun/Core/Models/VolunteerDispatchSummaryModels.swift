@@ -56,7 +56,7 @@ enum VolunteerDispatchNotAvailableReason: String, Codable, CaseIterable, Sendabl
         case .dispatchDisabled:
             return "已关闭接单"
         case .notVerified:
-            return "尚未通过资质认证"
+            return "尚未完成身份核验"
         case .trainingIncomplete:
             return "尚未完成必修培训"
         case .offline:

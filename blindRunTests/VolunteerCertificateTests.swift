@@ -165,7 +165,7 @@ final class VolunteerCertificateTests: XCTestCase {
 
         let error = APIError.serverError(response)
         XCTAssertEqual(error.errorCode, .volunteerNotApproved)
-        XCTAssertEqual(error.localizedMessage, "尚未通过资质认证，请先上传资质证书。")
+        XCTAssertEqual(error.localizedMessage, "请先完成实名和人脸认证；选择人工审核的，请上传身份材料并等审核通过后再接单。")
     }
 
     /// 后端 403 的真实响应体（`{success,code,message,errorCode}`）必须能解出 errorCode，

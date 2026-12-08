@@ -69,7 +69,7 @@ final class VolunteerDispatchSummaryTests: XCTestCase {
             summary.notAvailableReasons,
             [.dispatchDisabled, .notVerified, .offline]
         )
-        XCTAssertEqual(summary.reasonText, "已关闭接单、尚未通过资质认证、当前未在线")
+        XCTAssertEqual(summary.reasonText, "已关闭接单、尚未完成身份核验、当前未在线")
     }
 
     /// 后端新增原因值时整份响应不能因为严格解码而丢失（曾导致志愿者首页被静默吞成全 nil）。

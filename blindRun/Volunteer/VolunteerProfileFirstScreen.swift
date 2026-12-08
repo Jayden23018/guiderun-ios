@@ -242,7 +242,7 @@ enum VolunteerProfileCopy {
     /// 首屏那个显眼的培训卡只在 `TRAINING_INCOMPLETE` 时出现，学完就消失，
     /// 而选修课和复习要靠这一条进。2026-09-15 补上「培训」二字：在此之前它逐条列了
     /// 六样却独独漏了培训，读屏用户按 hint 根本不知道能从这儿进去。
-    static let settingsHint = "昵称、资质、培训、积分、固定搭档、邀请码和账号"
+    static let settingsHint = "昵称、证书、培训、积分、固定搭档、邀请码和账号"
 
     // 主指标（v3：陪伴时长卡）
     static let impactSectionTitle = "我的陪伴"
