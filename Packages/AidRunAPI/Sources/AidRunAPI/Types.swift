@@ -460,7 +460,7 @@ public protocol APIProtocol: Sendable {
     /// 未过期、当前代次的邀请，且订单仍在派单中。此前这里列的是附近所有待派单（含已被接走的 `PENDING_ACCEPT`），
     /// 而那些单一张都接不了（`ORDER_DISPATCH_MISMATCH`）。列表里的每一单都能直接回复；
     /// 需要完整的邀请信息（`inviteId`、`expiresAt`）请用 `pending-invites`。
-    /// ⚠️ 2026-08-07 起加了两道收口：① 未通过资质审核（`verified=false`）的志愿者一律返回空数组 —— 与派单候选池、接单守卫口径一致，反正也接不了单； ② 响应中**不再包含 `specialNotes`** —— 盲人在「特殊说明」里会写身体状况， 那属于接单后才该看见的信息，接单后经 `GET /api/orders/{id}` 下发。
+    /// ⚠️ 2026-08-07 起加了两道收口：① 身份核验没过（口径同 `AcceptanceEligibility.isVerified`，2026-12-09 起不看证书）的志愿者一律返回空数组 —— 与派单候选池、接单守卫口径一致，反正也接不了单； ② 响应中**不再包含 `specialNotes`** —— 盲人在「特殊说明」里会写身体状况， 那属于接单后才该看见的信息，接单后经 `GET /api/orders/{id}` 下发。
     ///
     /// - Remark: HTTP `GET /api/orders/available`.
     /// - Remark: Generated from `#/paths//api/orders/available/get(getAvailableOrders)`.
@@ -585,6 +585,10 @@ public protocol APIProtocol: Sendable {
     /// - Remark: Generated from `#/paths//api/orders/voice/resolve-address/post(resolveAddress)`.
     @available(*, deprecated)
     func resolveAddress(_ input: Operations.resolveAddress.Input) async throws -> Operations.resolveAddress.Output
+    /// 订单详情
+    ///
+    /// 订单双方都能读：下单的盲人本人，和订单上的陪跑员（`volunteer` 是本人）。权限只看这两个人，**不看订单状态**。跑完（`COMPLETED`）后 `volunteer` 不清空，所以原陪跑员读已完成的单返回 200（#1122）。中途离开的陪跑员已不在订单上，读不到，改用 `GET /api/orders/{id}/departure`。其他人：订单存在时 403（`errorCode=ORDER_PERMISSION_DENIED`），不存在时 404。
+    ///
     /// - Remark: HTTP `GET /api/orders/{id}`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/get(getOrder)`.
     func getOrder(_ input: Operations.getOrder.Input) async throws -> Operations.getOrder.Output
@@ -972,14 +976,11 @@ public protocol APIProtocol: Sendable {
     /// `action=ACCEPT` 接单，`action=DECLINE` 跳过并立即派给下一位。
     ///
     /// 接单失败分支（均带 `errorCode`，响应体 `{success,code,errorCode,message}`）：
-    /// - 403 `VOLUNTEER_NOT_VERIFIED` — 资质证书未通过审核（`VolunteerProfile.verified != true`）。
-    ///   **2026-07-30 恢复的硬门槛**：`verified` 不再只是首页展示标志，而是真实接单前置条件，
-    ///   同时 `ScoringService` 也不再把未认证志愿者放进派单候选池。
-    ///   message 固定为「请先上传资质证件并等待审核通过后再接单」（2026-08-04 修正措辞：
-    ///   原文案写的是「培训证书」，但培训模块已整体移除，要上传的一直是资质证件；
-    ///   仅 message 文案变化，`errorCode` 与 HTTP 状态不变，客户端若按 errorCode 分支则无需改动）。
-    ///   存量志愿者已由 `migrations/0007_backfill_volunteer_verified.sql` 一次性放行（无感知），
-    ///   仅新注册志愿者需先走 `POST /api/volunteer/verification` 上传证书并等待管理员审核。
+    /// - 403 `VOLUNTEER_NOT_VERIFIED` — 身份核验没过：实名和活体没都通过，也没被管理员人工审核放行
+    ///   （判定见 `AcceptanceEligibility.isVerified`）。**2026-12-09 起资质证书选填，不再是接单门槛**；
+    ///   拒绝人脸的志愿者仍要上传身份材料、等管理员审核（`verified=true`）。
+    ///   message 固定为「请先完成实名和人脸认证；选择人工审核的，请上传身份材料并等审核通过后再接单」。
+    ///   `errorCode` 与 HTTP 状态不变。
     /// - 403 `VOLUNTEER_NOT_AVAILABLE` — 志愿者关闭了接单开关（`wantsDispatch=false`）
     /// - 409 `ORDER_DISPATCH_MISMATCH` — 该订单当前未派送给你 / 邀请已失效。
     ///   也包括「要先通话、距开跑已不够聊一轮」（#970）：`ACCEPT` 和 `INTERESTED` 都回这个，
@@ -1502,13 +1503,14 @@ public protocol APIProtocol: Sendable {
     /// （2026-07-31 补全：此前只有一个 `'200': type: object`，字段形状全靠猜。）
     ///
     /// ⚠️ **`registrationCompleted` 与 `canAcceptOrders` 是两个正交的布尔，不要当同义词用。**
-    /// 新注册志愿者的典型状态是 `registrationCompleted=true` + `canAcceptOrders=false`
-    /// （活体过了、但管理员还没审核证书）—— 客户端此时应把用户放出注册流程、
-    /// 引导去**上传资质证书**页，而不是继续按在「请先完成注册」里。
+    /// 2026-12-09 起证书选填：实名与活体都通过的志愿者两者都是 true。
+    /// `registrationCompleted=true` + `canAcceptOrders=false` 的典型状态是拒绝人脸、
+    /// 身份材料还没审过 —— 客户端此时应把用户放出注册流程、引导去上传身份材料页，
+    /// 而不是继续按在「请先完成注册」里。
     ///
     /// **同一版变更**（2026-07-31，回应 handoff）：`canAcceptOrders` 的语义从「注册流程走完了吗」
     /// 改为「现在能不能接单」，取值由 `registrationStep.isRegistrationCompleted()` 改为
-    /// `VolunteerProfile.verified`，与 `ScoringService` 候选池过滤、`DispatchService` 接单守卫同源。
+    /// `AcceptanceEligibility.isVerified`（2026-12-09 前是 `VolunteerProfile.verified`），与 `ScoringService` 候选池过滤、`DispatchService` 接单守卫同源。
     /// 同时新增 `registrationCompleted` 承接原语义，**向后兼容**：老客户端读 `canAcceptOrders`
     /// 仍能工作，只是「走完注册但没过审核」时会得到 false（这正是真实情况）。
     ///
@@ -1625,12 +1627,12 @@ public protocol APIProtocol: Sendable {
     func submitQuiz(_ input: Operations.submitQuiz.Input) async throws -> Operations.submitQuiz.Output
     /// 上传资质证书（VOLUNTEER）
     ///
-    /// 提交资质（培训）证书等待管理员审核。提交后 `verificationStatus` 置为 `PENDING`。
+    /// 提交证书等待管理员审核。提交后 `verificationStatus` 置为 `PENDING`。
     ///
-    /// **该审核是接单硬门槛**（2026-07-30 恢复）：`verified != true` 的志愿者既不会进入
-    /// `ScoringService` 派单候选池，`POST /api/orders/{id}/respond` 接单也会被拒（403
-    /// `VOLUNTEER_NOT_VERIFIED`）。存量志愿者已由 `migrations/0007_backfill_volunteer_verified.sql`
-    /// 一次性置为 `verified=1 / verification_status=APPROVED`，无感知；仅新注册志愿者需走本流程。
+    /// **2026-12-09 起证书选填，不再是接单门槛**：实名和活体都通过的志愿者不传证书也能接单
+    /// （判定见 `AcceptanceEligibility.isVerified`），任何机构发的证书都可以传。
+    /// 例外：拒绝人脸（`faceVerifyStatus=DECLINED`）的志愿者用本端点上传**身份材料**，
+    /// 要等管理员审核通过（`verified=true`）才能接单。
     ///
     /// 校验（均返回 400，响应体 `{success:false, code:400, message}`，无 `errorCode`）：
     /// - 文件为空 → 「资质证件文件不能为空」
@@ -1647,8 +1649,9 @@ public protocol APIProtocol: Sendable {
     /// `NONE` 未提交 / `PENDING` 审核中（不要重复上传）/ `APPROVED` 已通过（可接单）/
     /// `REJECTED` 已驳回（可重新上传）。
     /// `rejectionReason`（#906）只在 `REJECTED` 且审核人填了原因时有值，其余一律 `null`。
-    /// 仅 `APPROVED` 对应 `verified=true`，其余三态都会被派单与接单拦截
-    /// （首页 `GET /api/volunteer/dispatch-summary` 的 `notAvailableReasons` 含 `NOT_VERIFIED`）。
+    /// 仅 `APPROVED` 对应 `verified=true`。2026-12-09 起这四态只拦拒绝人脸、走人工审核的志愿者；
+    /// 实名和活体都通过的人不论证书在哪一态都能接单。能不能接单只看
+    /// `GET /api/volunteer/dispatch-summary` 的 `notAvailableReasons`。
     ///
     /// - Remark: HTTP `GET /api/volunteer/verification/status`.
     /// - Remark: Generated from `#/paths//api/volunteer/verification/status/get(getVerificationStatus)`.
@@ -2298,7 +2301,7 @@ extension APIProtocol {
     /// 未过期、当前代次的邀请，且订单仍在派单中。此前这里列的是附近所有待派单（含已被接走的 `PENDING_ACCEPT`），
     /// 而那些单一张都接不了（`ORDER_DISPATCH_MISMATCH`）。列表里的每一单都能直接回复；
     /// 需要完整的邀请信息（`inviteId`、`expiresAt`）请用 `pending-invites`。
-    /// ⚠️ 2026-08-07 起加了两道收口：① 未通过资质审核（`verified=false`）的志愿者一律返回空数组 —— 与派单候选池、接单守卫口径一致，反正也接不了单； ② 响应中**不再包含 `specialNotes`** —— 盲人在「特殊说明」里会写身体状况， 那属于接单后才该看见的信息，接单后经 `GET /api/orders/{id}` 下发。
+    /// ⚠️ 2026-08-07 起加了两道收口：① 身份核验没过（口径同 `AcceptanceEligibility.isVerified`，2026-12-09 起不看证书）的志愿者一律返回空数组 —— 与派单候选池、接单守卫口径一致，反正也接不了单； ② 响应中**不再包含 `specialNotes`** —— 盲人在「特殊说明」里会写身体状况， 那属于接单后才该看见的信息，接单后经 `GET /api/orders/{id}` 下发。
     ///
     /// - Remark: HTTP `GET /api/orders/available`.
     /// - Remark: Generated from `#/paths//api/orders/available/get(getAvailableOrders)`.
@@ -2481,6 +2484,10 @@ extension APIProtocol {
             body: body
         ))
     }
+    /// 订单详情
+    ///
+    /// 订单双方都能读：下单的盲人本人，和订单上的陪跑员（`volunteer` 是本人）。权限只看这两个人，**不看订单状态**。跑完（`COMPLETED`）后 `volunteer` 不清空，所以原陪跑员读已完成的单返回 200（#1122）。中途离开的陪跑员已不在订单上，读不到，改用 `GET /api/orders/{id}/departure`。其他人：订单存在时 403（`errorCode=ORDER_PERMISSION_DENIED`），不存在时 404。
+    ///
     /// - Remark: HTTP `GET /api/orders/{id}`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/get(getOrder)`.
     public func getOrder(
@@ -3036,14 +3043,11 @@ extension APIProtocol {
     /// `action=ACCEPT` 接单，`action=DECLINE` 跳过并立即派给下一位。
     ///
     /// 接单失败分支（均带 `errorCode`，响应体 `{success,code,errorCode,message}`）：
-    /// - 403 `VOLUNTEER_NOT_VERIFIED` — 资质证书未通过审核（`VolunteerProfile.verified != true`）。
-    ///   **2026-07-30 恢复的硬门槛**：`verified` 不再只是首页展示标志，而是真实接单前置条件，
-    ///   同时 `ScoringService` 也不再把未认证志愿者放进派单候选池。
-    ///   message 固定为「请先上传资质证件并等待审核通过后再接单」（2026-08-04 修正措辞：
-    ///   原文案写的是「培训证书」，但培训模块已整体移除，要上传的一直是资质证件；
-    ///   仅 message 文案变化，`errorCode` 与 HTTP 状态不变，客户端若按 errorCode 分支则无需改动）。
-    ///   存量志愿者已由 `migrations/0007_backfill_volunteer_verified.sql` 一次性放行（无感知），
-    ///   仅新注册志愿者需先走 `POST /api/volunteer/verification` 上传证书并等待管理员审核。
+    /// - 403 `VOLUNTEER_NOT_VERIFIED` — 身份核验没过：实名和活体没都通过，也没被管理员人工审核放行
+    ///   （判定见 `AcceptanceEligibility.isVerified`）。**2026-12-09 起资质证书选填，不再是接单门槛**；
+    ///   拒绝人脸的志愿者仍要上传身份材料、等管理员审核（`verified=true`）。
+    ///   message 固定为「请先完成实名和人脸认证；选择人工审核的，请上传身份材料并等审核通过后再接单」。
+    ///   `errorCode` 与 HTTP 状态不变。
     /// - 403 `VOLUNTEER_NOT_AVAILABLE` — 志愿者关闭了接单开关（`wantsDispatch=false`）
     /// - 409 `ORDER_DISPATCH_MISMATCH` — 该订单当前未派送给你 / 邀请已失效。
     ///   也包括「要先通话、距开跑已不够聊一轮」（#970）：`ACCEPT` 和 `INTERESTED` 都回这个，
@@ -3834,13 +3838,14 @@ extension APIProtocol {
     /// （2026-07-31 补全：此前只有一个 `'200': type: object`，字段形状全靠猜。）
     ///
     /// ⚠️ **`registrationCompleted` 与 `canAcceptOrders` 是两个正交的布尔，不要当同义词用。**
-    /// 新注册志愿者的典型状态是 `registrationCompleted=true` + `canAcceptOrders=false`
-    /// （活体过了、但管理员还没审核证书）—— 客户端此时应把用户放出注册流程、
-    /// 引导去**上传资质证书**页，而不是继续按在「请先完成注册」里。
+    /// 2026-12-09 起证书选填：实名与活体都通过的志愿者两者都是 true。
+    /// `registrationCompleted=true` + `canAcceptOrders=false` 的典型状态是拒绝人脸、
+    /// 身份材料还没审过 —— 客户端此时应把用户放出注册流程、引导去上传身份材料页，
+    /// 而不是继续按在「请先完成注册」里。
     ///
     /// **同一版变更**（2026-07-31，回应 handoff）：`canAcceptOrders` 的语义从「注册流程走完了吗」
     /// 改为「现在能不能接单」，取值由 `registrationStep.isRegistrationCompleted()` 改为
-    /// `VolunteerProfile.verified`，与 `ScoringService` 候选池过滤、`DispatchService` 接单守卫同源。
+    /// `AcceptanceEligibility.isVerified`（2026-12-09 前是 `VolunteerProfile.verified`），与 `ScoringService` 候选池过滤、`DispatchService` 接单守卫同源。
     /// 同时新增 `registrationCompleted` 承接原语义，**向后兼容**：老客户端读 `canAcceptOrders`
     /// 仍能工作，只是「走完注册但没过审核」时会得到 false（这正是真实情况）。
     ///
@@ -4015,12 +4020,12 @@ extension APIProtocol {
     }
     /// 上传资质证书（VOLUNTEER）
     ///
-    /// 提交资质（培训）证书等待管理员审核。提交后 `verificationStatus` 置为 `PENDING`。
+    /// 提交证书等待管理员审核。提交后 `verificationStatus` 置为 `PENDING`。
     ///
-    /// **该审核是接单硬门槛**（2026-07-30 恢复）：`verified != true` 的志愿者既不会进入
-    /// `ScoringService` 派单候选池，`POST /api/orders/{id}/respond` 接单也会被拒（403
-    /// `VOLUNTEER_NOT_VERIFIED`）。存量志愿者已由 `migrations/0007_backfill_volunteer_verified.sql`
-    /// 一次性置为 `verified=1 / verification_status=APPROVED`，无感知；仅新注册志愿者需走本流程。
+    /// **2026-12-09 起证书选填，不再是接单门槛**：实名和活体都通过的志愿者不传证书也能接单
+    /// （判定见 `AcceptanceEligibility.isVerified`），任何机构发的证书都可以传。
+    /// 例外：拒绝人脸（`faceVerifyStatus=DECLINED`）的志愿者用本端点上传**身份材料**，
+    /// 要等管理员审核通过（`verified=true`）才能接单。
     ///
     /// 校验（均返回 400，响应体 `{success:false, code:400, message}`，无 `errorCode`）：
     /// - 文件为空 → 「资质证件文件不能为空」
@@ -4045,8 +4050,9 @@ extension APIProtocol {
     /// `NONE` 未提交 / `PENDING` 审核中（不要重复上传）/ `APPROVED` 已通过（可接单）/
     /// `REJECTED` 已驳回（可重新上传）。
     /// `rejectionReason`（#906）只在 `REJECTED` 且审核人填了原因时有值，其余一律 `null`。
-    /// 仅 `APPROVED` 对应 `verified=true`，其余三态都会被派单与接单拦截
-    /// （首页 `GET /api/volunteer/dispatch-summary` 的 `notAvailableReasons` 含 `NOT_VERIFIED`）。
+    /// 仅 `APPROVED` 对应 `verified=true`。2026-12-09 起这四态只拦拒绝人脸、走人工审核的志愿者；
+    /// 实名和活体都通过的人不论证书在哪一态都能接单。能不能接单只看
+    /// `GET /api/volunteer/dispatch-summary` 的 `notAvailableReasons`。
     ///
     /// - Remark: HTTP `GET /api/volunteer/verification/status`.
     /// - Remark: Generated from `#/paths//api/volunteer/verification/status/get(getVerificationStatus)`.
@@ -7342,9 +7348,10 @@ public enum Components {
         }
         /// 不可接单原因（前端引导优先级
         /// NOT_VERIFIED > TRAINING_INCOMPLETE > DISPATCH_DISABLED > OFFLINE：
-        /// 先审核 → 再完成必修培训 → 再开接单开关 → 最后上线定位）。
-        /// `NOT_VERIFIED` 自 2026-07-30 起是**真实阻断**（此前仅展示）：命中时既进不了派单候选池，
-        /// 接单也会 403 `VOLUNTEER_NOT_VERIFIED`，前端必须给出证书上传入口。
+        /// 先核验身份 → 再完成必修培训 → 再开接单开关 → 最后上线定位）。
+        /// `NOT_VERIFIED` 是**真实阻断**：命中时既进不了派单候选池，接单也会 403 `VOLUNTEER_NOT_VERIFIED`。
+        /// 2026-12-09 起它只表示身份核验没过（实名和活体没都通过，也没被人工审核放行），**不再看证书**：
+        /// 前端引导去做实名和人脸认证；拒绝人脸的人引导去传身份材料、等审核。
         ///
         /// 📱 `TRAINING_INCOMPLETE` 自 2026-09-09 起（迁移 `0043`，线上培训重新上线）：
         /// 必修培训没全部通过时命中，同样是**真实阻断** —— 进不了派单候选池，
@@ -7353,7 +7360,7 @@ public enum Components {
         /// （其实是这条原因）然后永远等不到任何一张单，而屏幕上没有任何东西能解释。
         /// 课程列表见 `GET /api/volunteer/training/courses`。
         /// ⚠️ 它与 `NOT_VERIFIED` **可以同时出现**，两者互不依赖：
-        /// 资质审核是管理员看材料，培训是志愿者自己在 App 里做完。
+        /// 身份核验看实名和活体（或管理员人工审核），培训是志愿者自己在 App 里做完。
         ///
         /// ⚠️ `REGISTRATION_INCOMPLETE` 已随 2026-07-29 那次培训下线一并移除，不再返回。
         /// **本次培训回归没有沿用它** —— 它的语义是「注册流程没走完」，
@@ -10818,7 +10825,7 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/OrderDetailResponse/volunteerTotalRatings`.
             public var volunteerTotalRatings: Swift.Int32?
-            /// 已接单志愿者的资质审核是否已通过（2026-09-25 新增，#337）。取 `VolunteerProfile.verified`。 **与志愿者自己看到的 `verificationStatus == APPROVED` 是同一件事**：两者在管理员审核时同时置位、 在志愿者重新上传证件时同时重置。⚠️ 例外：迁移 `0007` 把资质门槛恢复前已注册完成的存量志愿者 **未经人工审核**直接置成了 `true`，所以 `true` 不严格等于「被人审过」。它也是接单硬门槛，所以接单那一刻恒为 `true`； 之后被管理员驳回会变成 `false`。 🚨 **`null` = 不知道**（未接单，或档案查不到），**不是**「未认证」。 客户端在 `null` 时不显示认证标识，也不要给默认值 —— 默认印「已认证」就是伪造信任标识。
+            /// 已接单志愿者的资质审核是否已通过（2026-09-25 新增，#337）。取 `VolunteerProfile.verified`。 **与志愿者自己看到的 `verificationStatus == APPROVED` 是同一件事**：两者在管理员审核时同时置位、 在志愿者重新上传证件时同时重置。⚠️ 例外：迁移 `0007` 把资质门槛恢复前已注册完成的存量志愿者 **未经人工审核**直接置成了 `true`，所以 `true` 不严格等于「被人审过」。2026-12-09 起它**不再是接单门槛**（证书选填）：只做了实名和活体的陪跑员接单时它是 `false`，所以 `false` 不等于「不可信」，客户端不要据此显示「未认证」。 🚨 **`null` = 不知道**（未接单，或档案查不到），**不是**「未认证」。 客户端在 `null` 时不显示认证标识，也不要给默认值 —— 默认印「已认证」就是伪造信任标识。
             ///
             /// - Remark: Generated from `#/components/schemas/OrderDetailResponse/volunteerVerified`.
             public var volunteerVerified: Swift.Bool?
@@ -10893,7 +10900,7 @@ public enum Components {
             ///   - volunteerTopColor: （2026-10-15 新增，#755）陪跑员当天上衣颜色（见面安排单）。null = 未确认 / 没有安排单。**换陪跑员（REMATCHING）后清空**——说的是走掉的那位。开放枚举：不认识的值那一行不念
             ///   - volunteerTotalCompleted: 已接单志愿者累计完成的陪跑单数。未接单时为 null。 ⚠️ **纯展示，不进派单权重** —— 文案上别写成「完成得多更容易接到单」。
             ///   - volunteerTotalRatings: 已接单志愿者收到过的评价条数。0 是真实的 0（新人），不是缺数据；未接单时为 null。
-            ///   - volunteerVerified: 已接单志愿者的资质审核是否已通过（2026-09-25 新增，#337）。取 `VolunteerProfile.verified`。 **与志愿者自己看到的 `verificationStatus == APPROVED` 是同一件事**：两者在管理员审核时同时置位、 在志愿者重新上传证件时同时重置。⚠️ 例外：迁移 `0007` 把资质门槛恢复前已注册完成的存量志愿者 **未经人工审核**直接置成了 `true`，所以 `true` 不严格等于「被人审过」。它也是接单硬门槛，所以接单那一刻恒为 `true`； 之后被管理员驳回会变成 `false`。 🚨 **`null` = 不知道**（未接单，或档案查不到），**不是**「未认证」。 客户端在 `null` 时不显示认证标识，也不要给默认值 —— 默认印「已认证」就是伪造信任标识。
+            ///   - volunteerVerified: 已接单志愿者的资质审核是否已通过（2026-09-25 新增，#337）。取 `VolunteerProfile.verified`。 **与志愿者自己看到的 `verificationStatus == APPROVED` 是同一件事**：两者在管理员审核时同时置位、 在志愿者重新上传证件时同时重置。⚠️ 例外：迁移 `0007` 把资质门槛恢复前已注册完成的存量志愿者 **未经人工审核**直接置成了 `true`，所以 `true` 不严格等于「被人审过」。2026-12-09 起它**不再是接单门槛**（证书选填）：只做了实名和活体的陪跑员接单时它是 `false`，所以 `false` 不等于「不可信」，客户端不要据此显示「未认证」。 🚨 **`null` = 不知道**（未接单，或档案查不到），**不是**「未认证」。 客户端在 `null` 时不显示认证标识，也不要给默认值 —— 默认印「已认证」就是伪造信任标识。
             public init(
                 acceptedAt: Swift.String? = nil,
                 actualAvgPaceSecPerKm: Swift.Int32? = nil,
@@ -13421,7 +13428,8 @@ public enum Components {
         ///
         /// - Remark: Generated from `#/components/schemas/RegistrationStatusResponse`.
         public struct RegistrationStatusResponse: Codable, Hashable, Sendable {
-            /// **现在能不能接单。** 取值 = `VolunteerProfile.verified`，即管理员资质证书审核是否通过，
+            /// **身份核验过了没有。** 取值 = `AcceptanceEligibility.isVerified`：实名和活体都通过，
+            /// 或管理员人工审核放行（`verified=true`）。2026-12-09 起不看资质证书。
             /// 与 `ScoringService` 候选池过滤、`DispatchService` 接单守卫同源；
             /// 为 false 时调 `POST /api/orders/{id}/respond` 会得到 403 `VOLUNTEER_NOT_VERIFIED`。
             /// ⚠️ **2026-07-31 语义变更**：此前取的是注册完成度，导致「走完注册但没过审核」的账号
@@ -13551,7 +13559,7 @@ public enum Components {
             /// Creates a new `RegistrationStatusResponse`.
             ///
             /// - Parameters:
-            ///   - canAcceptOrders: **现在能不能接单。** 取值 = `VolunteerProfile.verified`，即管理员资质证书审核是否通过，
+            ///   - canAcceptOrders: **身份核验过了没有。** 取值 = `AcceptanceEligibility.isVerified`：实名和活体都通过，
             ///   - currentStep: 当前注册步骤。`STEP_2_ID_UPLOAD` 已下线（读到时后端自动迁移到 `STEP_3_FACE_VERIFY` 并写回）；
             ///   - registrationCompleted: **注册流程走完了吗。** 培训下线后动作活体（`STEP_3_FACE_VERIFY`）通过即为 true，
             ///   - stepDetails: 分步细节。恒含 `idVerifyStatus` / `faceVerifyStatus`；
@@ -17257,7 +17265,7 @@ public enum Components {
             ///
             /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/departedAt`.
             public var departedAt: Swift.String
-            /// 他离开的同一刻订单是不是也结束了。`true` = 这一单重新匹配的次数已经用完，没有再转给别人，直接取消了；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
+            /// 他离开的同一刻订单是不是也结束了。`true` = 订单当场结束、没有再转给别人：重新匹配的次数已经用完（取消），或离开跑已不够一轮通话（没找到陪跑员，#1121）。客户端不要据此说结束原因；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
             ///
             /// - Remark: Generated from `#/components/schemas/VolunteerDepartureResponse/orderClosed`.
             public var orderClosed: Swift.Bool
@@ -17414,7 +17422,7 @@ public enum Components {
             ///
             /// - Parameters:
             ///   - departedAt: 离开的时刻
-            ///   - orderClosed: 他离开的同一刻订单是不是也结束了。`true` = 这一单重新匹配的次数已经用完，没有再转给别人，直接取消了；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
+            ///   - orderClosed: 他离开的同一刻订单是不是也结束了。`true` = 订单当场结束、没有再转给别人：重新匹配的次数已经用完（取消），或离开跑已不够一轮通话（没找到陪跑员，#1121）。客户端不要据此说结束原因；`false` = 订单转去重新找陪跑员，之后的结果不告诉他
             ///   - orderId: 订单 id
             ///   - plannedStartTime: 离开那一刻订单的计划开跑时间（当时的快照），用来说「哪一单」。之后订单改了时间这里不变
             ///   - reason: 陪跑员为什么离开了这一单（2026-11-25 新增，#1045）。
@@ -24622,7 +24630,7 @@ public enum Operations {
     /// 未过期、当前代次的邀请，且订单仍在派单中。此前这里列的是附近所有待派单（含已被接走的 `PENDING_ACCEPT`），
     /// 而那些单一张都接不了（`ORDER_DISPATCH_MISMATCH`）。列表里的每一单都能直接回复；
     /// 需要完整的邀请信息（`inviteId`、`expiresAt`）请用 `pending-invites`。
-    /// ⚠️ 2026-08-07 起加了两道收口：① 未通过资质审核（`verified=false`）的志愿者一律返回空数组 —— 与派单候选池、接单守卫口径一致，反正也接不了单； ② 响应中**不再包含 `specialNotes`** —— 盲人在「特殊说明」里会写身体状况， 那属于接单后才该看见的信息，接单后经 `GET /api/orders/{id}` 下发。
+    /// ⚠️ 2026-08-07 起加了两道收口：① 身份核验没过（口径同 `AcceptanceEligibility.isVerified`，2026-12-09 起不看证书）的志愿者一律返回空数组 —— 与派单候选池、接单守卫口径一致，反正也接不了单； ② 响应中**不再包含 `specialNotes`** —— 盲人在「特殊说明」里会写身体状况， 那属于接单后才该看见的信息，接单后经 `GET /api/orders/{id}` 下发。
     ///
     /// - Remark: HTTP `GET /api/orders/available`.
     /// - Remark: Generated from `#/paths//api/orders/available/get(getAvailableOrders)`.
@@ -26102,6 +26110,10 @@ public enum Operations {
             }
         }
     }
+    /// 订单详情
+    ///
+    /// 订单双方都能读：下单的盲人本人，和订单上的陪跑员（`volunteer` 是本人）。权限只看这两个人，**不看订单状态**。跑完（`COMPLETED`）后 `volunteer` 不清空，所以原陪跑员读已完成的单返回 200（#1122）。中途离开的陪跑员已不在订单上，读不到，改用 `GET /api/orders/{id}/departure`。其他人：订单存在时 403（`errorCode=ORDER_PERMISSION_DENIED`），不存在时 404。
+    ///
     /// - Remark: HTTP `GET /api/orders/{id}`.
     /// - Remark: Generated from `#/paths//api/orders/{id}/get(getOrder)`.
     public enum getOrder {
@@ -31101,14 +31113,11 @@ public enum Operations {
     /// `action=ACCEPT` 接单，`action=DECLINE` 跳过并立即派给下一位。
     ///
     /// 接单失败分支（均带 `errorCode`，响应体 `{success,code,errorCode,message}`）：
-    /// - 403 `VOLUNTEER_NOT_VERIFIED` — 资质证书未通过审核（`VolunteerProfile.verified != true`）。
-    ///   **2026-07-30 恢复的硬门槛**：`verified` 不再只是首页展示标志，而是真实接单前置条件，
-    ///   同时 `ScoringService` 也不再把未认证志愿者放进派单候选池。
-    ///   message 固定为「请先上传资质证件并等待审核通过后再接单」（2026-08-04 修正措辞：
-    ///   原文案写的是「培训证书」，但培训模块已整体移除，要上传的一直是资质证件；
-    ///   仅 message 文案变化，`errorCode` 与 HTTP 状态不变，客户端若按 errorCode 分支则无需改动）。
-    ///   存量志愿者已由 `migrations/0007_backfill_volunteer_verified.sql` 一次性放行（无感知），
-    ///   仅新注册志愿者需先走 `POST /api/volunteer/verification` 上传证书并等待管理员审核。
+    /// - 403 `VOLUNTEER_NOT_VERIFIED` — 身份核验没过：实名和活体没都通过，也没被管理员人工审核放行
+    ///   （判定见 `AcceptanceEligibility.isVerified`）。**2026-12-09 起资质证书选填，不再是接单门槛**；
+    ///   拒绝人脸的志愿者仍要上传身份材料、等管理员审核（`verified=true`）。
+    ///   message 固定为「请先完成实名和人脸认证；选择人工审核的，请上传身份材料并等审核通过后再接单」。
+    ///   `errorCode` 与 HTTP 状态不变。
     /// - 403 `VOLUNTEER_NOT_AVAILABLE` — 志愿者关闭了接单开关（`wantsDispatch=false`）
     /// - 409 `ORDER_DISPATCH_MISMATCH` — 该订单当前未派送给你 / 邀请已失效。
     ///   也包括「要先通话、距开跑已不够聊一轮」（#970）：`ACCEPT` 和 `INTERESTED` 都回这个，
@@ -40178,13 +40187,14 @@ public enum Operations {
     /// （2026-07-31 补全：此前只有一个 `'200': type: object`，字段形状全靠猜。）
     ///
     /// ⚠️ **`registrationCompleted` 与 `canAcceptOrders` 是两个正交的布尔，不要当同义词用。**
-    /// 新注册志愿者的典型状态是 `registrationCompleted=true` + `canAcceptOrders=false`
-    /// （活体过了、但管理员还没审核证书）—— 客户端此时应把用户放出注册流程、
-    /// 引导去**上传资质证书**页，而不是继续按在「请先完成注册」里。
+    /// 2026-12-09 起证书选填：实名与活体都通过的志愿者两者都是 true。
+    /// `registrationCompleted=true` + `canAcceptOrders=false` 的典型状态是拒绝人脸、
+    /// 身份材料还没审过 —— 客户端此时应把用户放出注册流程、引导去上传身份材料页，
+    /// 而不是继续按在「请先完成注册」里。
     ///
     /// **同一版变更**（2026-07-31，回应 handoff）：`canAcceptOrders` 的语义从「注册流程走完了吗」
     /// 改为「现在能不能接单」，取值由 `registrationStep.isRegistrationCompleted()` 改为
-    /// `VolunteerProfile.verified`，与 `ScoringService` 候选池过滤、`DispatchService` 接单守卫同源。
+    /// `AcceptanceEligibility.isVerified`（2026-12-09 前是 `VolunteerProfile.verified`），与 `ScoringService` 候选池过滤、`DispatchService` 接单守卫同源。
     /// 同时新增 `registrationCompleted` 承接原语义，**向后兼容**：老客户端读 `canAcceptOrders`
     /// 仍能工作，只是「走完注册但没过审核」时会得到 false（这正是真实情况）。
     ///
@@ -42096,12 +42106,12 @@ public enum Operations {
     }
     /// 上传资质证书（VOLUNTEER）
     ///
-    /// 提交资质（培训）证书等待管理员审核。提交后 `verificationStatus` 置为 `PENDING`。
+    /// 提交证书等待管理员审核。提交后 `verificationStatus` 置为 `PENDING`。
     ///
-    /// **该审核是接单硬门槛**（2026-07-30 恢复）：`verified != true` 的志愿者既不会进入
-    /// `ScoringService` 派单候选池，`POST /api/orders/{id}/respond` 接单也会被拒（403
-    /// `VOLUNTEER_NOT_VERIFIED`）。存量志愿者已由 `migrations/0007_backfill_volunteer_verified.sql`
-    /// 一次性置为 `verified=1 / verification_status=APPROVED`，无感知；仅新注册志愿者需走本流程。
+    /// **2026-12-09 起证书选填，不再是接单门槛**：实名和活体都通过的志愿者不传证书也能接单
+    /// （判定见 `AcceptanceEligibility.isVerified`），任何机构发的证书都可以传。
+    /// 例外：拒绝人脸（`faceVerifyStatus=DECLINED`）的志愿者用本端点上传**身份材料**，
+    /// 要等管理员审核通过（`verified=true`）才能接单。
     ///
     /// 校验（均返回 400，响应体 `{success:false, code:400, message}`，无 `errorCode`）：
     /// - 文件为空 → 「资质证件文件不能为空」
@@ -42301,8 +42311,9 @@ public enum Operations {
     /// `NONE` 未提交 / `PENDING` 审核中（不要重复上传）/ `APPROVED` 已通过（可接单）/
     /// `REJECTED` 已驳回（可重新上传）。
     /// `rejectionReason`（#906）只在 `REJECTED` 且审核人填了原因时有值，其余一律 `null`。
-    /// 仅 `APPROVED` 对应 `verified=true`，其余三态都会被派单与接单拦截
-    /// （首页 `GET /api/volunteer/dispatch-summary` 的 `notAvailableReasons` 含 `NOT_VERIFIED`）。
+    /// 仅 `APPROVED` 对应 `verified=true`。2026-12-09 起这四态只拦拒绝人脸、走人工审核的志愿者；
+    /// 实名和活体都通过的人不论证书在哪一态都能接单。能不能接单只看
+    /// `GET /api/volunteer/dispatch-summary` 的 `notAvailableReasons`。
     ///
     /// - Remark: HTTP `GET /api/volunteer/verification/status`.
     /// - Remark: Generated from `#/paths//api/volunteer/verification/status/get(getVerificationStatus)`.
