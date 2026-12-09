@@ -75,7 +75,7 @@ enum VolunteerSettingsTile: CaseIterable, Identifiable {
     /// 资质证书的提示随审核状态变，在视图里给。
     var hint: String? {
         switch self {
-        case .training: return "学习必修与选修课程，完成必修后才能接单"
+        case .training: return "学习陪跑相关的课程和小测验"
         // 空闲时间是匹配前提：空闲时间以外后端不发邀请，「我为什么收不到单」的第一个答案就在这里。
         case .schedule: return "设置你每周哪些时间有空，这些时间之外不会给你发邀请"
         case .certificate: return nil
