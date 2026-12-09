@@ -76,12 +76,16 @@ struct VolunteerTabView: View {
                 .badge(viewModel.inviteBadgeCount)
                 .tag(Tab.home)
 
-            // 星火页 v2（负责人 2026-11-29 批准上线）：接口失败时那一页只显示「加载失败」，不出假数据。
+            // 星火页 v2：接口失败时那一页只显示「加载失败」，不出假数据。
+            // 负责人 2026-12-09 定：正式版先不上（人数还少，全国地图有送审问题），只在调试和演示包里编译。
+            // 放开时删掉这对 #if。
+            #if DEBUG || DEMO
             XinghuoMapView(role: .volunteer)
                 .tabItem {
                     Label("星火", systemImage: "sparkles")
                 }
                 .tag(Tab.xinghuo)
+            #endif
 
             NavigationStack {
                 RunRecordHistoryView(role: .volunteer)
