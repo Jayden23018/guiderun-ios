@@ -133,6 +133,11 @@ enum BlindOrderTrackingLayout {
         return min(1, max(0, (collapsedTop - top) / span))
     }
 
+    /// 抽屉进度过半算拉起。
+    static func detent(progress: CGFloat) -> BlindTrackingDrawerDetent {
+        progress > 0.5 ? .expanded : .collapsed
+    }
+
     /// 地图内容。`nil` = 这一态不走地图，或者一个点都拿不到（视图画纯色底）。
     ///
     /// - 出发 / 已到达：集合点 + 陪跑员 + 我（蓝点由高德画，坐标只用来取景）。

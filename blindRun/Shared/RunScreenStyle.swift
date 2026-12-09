@@ -67,6 +67,11 @@ enum RunScreenMetrics {
     static let runningMetricFont: (CGFloat, Font.Weight, Font.TextStyle) = (56, .bold, .largeTitle)
     static let finishedMetricFont: (CGFloat, Font.Weight, Font.TextStyle) = (44, .bold, .title)
     static let labelFont: (CGFloat, Font.Weight, Font.TextStyle) = (15, .regular, .subheadline)
+    /// 地图页抽屉收起时的小号一行（`BlindRunHeroCard.isCompact`）。11-09 的 V6 是 44 / 22pt，2026-12-10 定稿放大一档。
+    static let compactDistanceFont: (CGFloat, Font.Weight, Font.TextStyle) = (52, .bold, .largeTitle)
+    static let compactUnitFont: (CGFloat, Font.Weight, Font.TextStyle) = (17, .semibold, .headline)
+    static let compactMetricFont: (CGFloat, Font.Weight, Font.TextStyle) = (26, .bold, .title2)
+    static let compactLabelFont: (CGFloat, Font.Weight, Font.TextStyle) = (13, .regular, .footnote)
     static let planBarHeight: CGFloat = 6
     static let keyDiameter: CGFloat = 68
     static let mainKeyDiameter: CGFloat = 88

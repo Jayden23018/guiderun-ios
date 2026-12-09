@@ -73,7 +73,7 @@ extension BlindOrderStatusView {
             ),
             topBar: mapTrackingTopBar,
             bottom: mapTrackingBottom(presentation, order: order),
-            drawer: {
+            drawer: { _ in
                 BlindOrderTrackingDrawer(
                     presentation: presentation,
                     order: order,

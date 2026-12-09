@@ -13,7 +13,7 @@ extension VolunteerOrderFlowPage {
             mapInput: input,
             topBar: topBar(surface: .onMap),
             bottom: OrderFlowBottomActions(owner: .volunteer, primary: trackingPrimary, safetyHub: nil),
-            drawer: { trackingDrawer(order: order) },
+            drawer: { _ in trackingDrawer(order: order) },
             timeline: {
                 BlindOrderTimelineView(
                     input: BlindOrderTimelineInput(position: timelinePosition, folds: false, vocabulary: .volunteer)
