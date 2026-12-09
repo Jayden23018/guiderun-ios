@@ -103,7 +103,9 @@ struct VolunteerRunningHero: Equatable {
 /// 与盲人端 ⑦（`BlindRunCardsPage`）同一套骨架：整屏一种底色，标题「陪跑中」→ 一条提示（走散 / 收不到位置 / 电量低 / 定位弱）
 /// → 数字块（里程、用时、每公里配速）→ 计划进度 → 结果面；
 /// 底部三个圆键：让跑者手机响、长按 2 秒结束（中间，#962 删了取消）、耳机语音播报。暂停中换成：让跑者手机响、继续（中间）、长按结束。
-/// 右上角红色实心「求助」开跑步中求助面板（V5，面板本身不改）。不放地图（同盲人 v8 决定）。
+/// 右上角红色实心「求助」开跑步中求助面板（V5，面板本身不改）。
+/// 2026-12-10 起外壳换成 `BlindOrderTrackingView`：地图常驻上半屏，下面是抽屉，收起是一行小数字、拉起是整屏大数字
+/// （`docs/ui/mockups/run-map-drawer-20261210/`）；三个圆键作为 `bottom` 贴底不随抽屉动。
 ///
 /// 求助走云端还是本地拨号只读 `VolunteerOrderSOSMode.resolve`（AGENTS §6）：这一页只在 `IN_PROGRESS` 出现，结果恒为云端。
 /// 不画「折返」：契约里没有路线形状。
@@ -115,6 +117,8 @@ struct VolunteerRunningPage<Footer: View>: View {
     let order: OrderDetailResponse
     let stats: TrackStats?
     let isPeerLocationFresh: Bool
+    /// 上半屏地图：跑者最新位置、本机位置、已跑路线（宿主给）。
+    let mapInput: BlindTrackingMapInput
     let isFinishing: Bool
     let isFinishEnabled: Bool
     let onBack: () -> Void
@@ -157,8 +161,9 @@ struct VolunteerRunningPage<Footer: View>: View {
 
     var body: some View {
         let hero = hero
-        return RunCardsScaffold(
-            gap: BlindRunCardsMetrics.runningGap,
+        return BlindOrderTrackingView(
+            status: order.status,
+            mapInput: mapInput,
             topBar: VolunteerOrderTopBar(
                 surface: .onMap,
                 onBack: onBack,
@@ -169,11 +174,24 @@ struct VolunteerRunningPage<Footer: View>: View {
             bottom: OrderFlowBottomActions(
                 owner: .volunteer, primary: nil, secondary: AnyView(bottomControls), safetyHub: nil, isPlain: true
             ),
-            centersContent: true,
-            header: header
-        ) {
-            // 提示排在数字上面（定稿 V3）：出现时把数字往下推，不夹在数字和进度条中间。
-            // 确认安全那条排在其余提示前面：这时陪跑员最想知道的是「对方确认了没有、我什么时候能结束」。
+            handleLabel: "跑步数据",
+            handleHint: "双击切换展开和收起，展开后数字更大",
+            drawer: { detent in drawerContent(hero: hero, detent: detent) },
+            timeline: { EmptyView() },
+            footer: { footer() }
+        )
+        .environment(\.runScreenFlat, true)
+        .environment(\.runScreenFinished, false)
+        .animation(.easeInOut(duration: 0.25), value: notice)
+        .animation(.easeInOut(duration: 0.25), value: isPaused)
+    }
+
+    /// 抽屉内容。收起：提示条 → 标题 → 小号一行数字 → 计划进度；拉起：同样的顺序，数字换大号。
+    /// 提示排在标题上面（定稿 V3）：出现时把标题往下推。
+    /// 确认安全那条排在其余提示前面：这时陪跑员最想知道的是「对方确认了没有、我什么时候能结束」。
+    @ViewBuilder
+    private func drawerContent(hero: VolunteerRunningHero, detent: BlindTrackingDrawerDetent) -> some View {
+        VStack(alignment: .leading, spacing: BlindRunCardsMetrics.runningGap) {
             if let finishSafety {
                 FlowNoticeBar(text: finishSafety.text)
                     .accessibilityIdentifier("volunteerFinishSafetyNotice")
@@ -191,15 +209,17 @@ struct VolunteerRunningPage<Footer: View>: View {
             case .none:
                 EmptyView()
             }
+            header
             // 整块一个读屏元素，沿用 v7 统计块的 identifier 与念法（UI 用例拿它判「进了跑步中页」）。
-            BlindRunHeroCard(stats: stats, isFinished: false, spokenLabel: heroSpoken(hero), isDimmed: isPaused)
-                .accessibilityIdentifier("volunteerRunningStatsCard")
+            BlindRunHeroCard(
+                stats: stats, isFinished: false, spokenLabel: heroSpoken(hero), isDimmed: isPaused,
+                isCompact: detent == .collapsed
+            )
+            .accessibilityIdentifier("volunteerRunningStatsCard")
             BlindRunPlanCard(plannedMeters: order.plannedDistanceMeters, stats: stats)
                 .accessibilityIdentifier("volunteerRunPlanCard")
-            footer()
         }
-        .animation(.easeInOut(duration: 0.25), value: notice)
-        .animation(.easeInOut(duration: 0.25), value: isPaused)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: 标题

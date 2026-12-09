@@ -1,33 +1,53 @@
 import SwiftUI
 
-// MARK: - 陪跑员订单页 ⑧ 跑完了（整屏版，2026-12-01）
+// MARK: - 陪跑员订单页 ⑧ 跑完了（地图 + 抽屉，2026-12-10）
 //
-// 定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`，取代 v8 卡片页（#972）的版式。
-// 与盲人端 ⑧（`BlindRunCardsPage`）同一套骨架：标题「跑完了」→ 数字块（与跑步中同一个位置）
-// → 路线小图 → 跑者行（右边「上报问题」）→ 国标星级 →「查看跑步记录」；底部「完成」藏青胶囊。不套白卡。
+// 定稿 `docs/ui/mockups/run-map-drawer-20261210/`：外壳与出发、汇合、跑步中同一个 `BlindOrderTrackingView`，
+// 地图画整条路线；抽屉收起是标题「跑完了」→ 数字块 → 志愿时长 → 志愿服务星级，
+// 拉起后多出跑者行（右边「上报问题」）与「查看跑步记录」。底部「完成」藏青胶囊。不放竖线、不套白卡。
 extension VolunteerOrderFlowPage {
     func finishedCardsLayout(order: OrderDetailResponse) -> some View {
-        RunCardsScaffold(
-            gap: BlindRunCardsMetrics.finishedGap,
-            isFinished: true,
+        var input = mapInput ?? BlindTrackingMapInput(meetPoint: order.startCoordinate)
+        input.peerTitle = "跑者"
+        // 整条轨迹用跑完了页算数字的同一份 `/track`；没拉到就是空，地图退回集合点。
+        input.route = finishedTrack?.primaryRouteCoordinates ?? []
+        return BlindOrderTrackingView(
+            status: order.status,
+            mapInput: input,
             topBar: topBar(surface: .onMap),
             bottom: OrderFlowBottomActions(owner: .volunteer, primary: trackingPrimary, safetyHub: nil, usesNavyPrimary: true, isPlain: true),
-            header: finishedHeader(order: order)
-        ) {
-            BlindRunHeroCard(stats: VolunteerRunFinishedSummary.stats(order: order, track: finishedTrack), isFinished: true)
+            handleLabel: "跑步结果",
+            handleHint: "双击切换展开和收起，展开后能看跑步记录和上报问题",
+            drawer: { detent in finishedDrawer(order: order, detent: detent) },
+            timeline: { EmptyView() },
+            footer: { footer() }
+        )
+        .environment(\.runScreenFlat, true)
+        .environment(\.runScreenFinished, true)
+    }
+
+    private func finishedDrawer(order: OrderDetailResponse, detent: BlindTrackingDrawerDetent) -> some View {
+        let stats = VolunteerRunFinishedSummary.stats(order: order, track: finishedTrack)
+        return VStack(alignment: .leading, spacing: BlindRunCardsMetrics.finishedGap) {
+            finishedHeader(order: order)
+            BlindRunHeroCard(stats: stats, isFinished: true)
                 .accessibilityIdentifier("volunteerRunFinishedHero")
-            BlindRunCardsRouteMap(track: finishedTrack)
-            VolunteerFinishedRunnerCard(
-                order: order,
-                report: rows.first { $0.action == .reportIssue },
-                onReport: { onRowAction(.reportIssue) }
-            )
-            VolunteerCompletionStarProgress()
-            if let record = rows.first(where: { $0.action == .viewRunRecord }) {
-                runRecordLink(record)
+            if let minutes = VolunteerRunFinishedSummary.serviceMinutes(stats: stats) {
+                VolunteerFinishedServiceRow(minutes: minutes)
             }
-            footer()
+            VolunteerCompletionStarProgress()
+            if detent == .expanded {
+                VolunteerFinishedRunnerCard(
+                    order: order,
+                    report: rows.first { $0.action == .reportIssue },
+                    onReport: { onRowAction(.reportIssue) }
+                )
+                if let record = rows.first(where: { $0.action == .viewRunRecord }) {
+                    runRecordLink(record)
+                }
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// 「跑完了」+「和李*一起 · 今天 7:02–7:44」。念法与焦点沿用 v7 抽屉标题（同一个 identifier，状态一变读屏焦点落这里）。
@@ -69,6 +89,13 @@ extension VolunteerOrderFlowPage {
 // MARK: - 跑完了页的数字与副标题（纯逻辑，用例 `VolunteerRunFinishedSummaryTests`）
 
 enum VolunteerRunFinishedSummary {
+    /// 「志愿时长」那一行的分钟数：同数字块的用时（暂停期间计时停着，不含在内）。没有用时或不足 1 分钟就没有这一行。
+    static func serviceMinutes(stats: TrackStats?) -> Int64? {
+        guard let seconds = stats?.durationSeconds else { return nil }
+        let minutes = (seconds + 30) / 60
+        return minutes > 0 ? minutes : nil
+    }
+
     /// 彩色卡的数字：先用 `/track` 的跑者那一份（与盲人端、跑步中同一份数）；还没拉到或拉失败时退回订单上的实跑里程与用时。
     /// 退回时不算配速（没有就是没有，卡上那一格写「--」）。两样都没有时彩色卡写「稍等一下」，不摆三个杠。
     static func stats(order: OrderDetailResponse, track: OrderTrackResponse?) -> TrackStats? {
