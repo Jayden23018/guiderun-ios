@@ -137,7 +137,11 @@ struct VolunteerTrainingView: View {
                     retryTitle: VolunteerTrainingCopy.retry,
                     retry: { Task { await viewModel.load() } }
                 ) { _ in
-                    progressCard
+                    // 没有必修课时（负责人 2026-12-09 起培训全部改选修）不显示门槛卡：那时它只会说「必修培训已全部完成」，
+                    // 而志愿者一门必修都没有。后台重新设了必修课，卡片自动回来。
+                    if !(viewModel.requiredCompleted && requiredCourses.isEmpty) {
+                        progressCard
+                    }
                     courseGroups
                 }
             }
