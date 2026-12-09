@@ -67,7 +67,7 @@ extension BlindOrderStatusView {
                 volunteer: viewModel.latestVolunteerCoordinate,
                 // 只用真实定位（`effectiveBackendLocation` 里做唯一一次 GCJ-02 转换），不拿 Demo 默认点取景。
                 me: locationService.currentLocation == nil ? nil : locationService.effectiveBackendLocation,
-                route: finishedRoute(order)
+                route: order.status == .inProgress ? viewModel.liveRunRoute : finishedRoute(order)
             ),
             topBar: mapTrackingTopBar,
             bottom: mapTrackingBottom(presentation, order: order),

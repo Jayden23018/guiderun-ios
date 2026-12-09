@@ -205,7 +205,7 @@ final class BlindRunFinishTimesModel: ObservableObject {
 
 // MARK: - ⑧ 已完成页彩色卡下面的几张卡
 
-/// 收起档：陪跑员与「设为固定搭档」。拉起档再加：这一单为什么结束 →「这次陪跑怎么样」→ 本月累计。
+/// 收起档：这一单为什么结束（有才出现）→ 陪跑员与「设为固定搭档」。拉起档再加：「这次陪跑怎么样」→ 本月累计。
 /// 路线小图 2026-12-10 起不放：上半屏的大地图已经画了整条路线。
 ///
 /// 陪跑员与评价两节就是跑者跑步详情那两块（`RunnerRunRecordFeedbackSections.swift`），同一个 view model、
@@ -224,7 +224,8 @@ struct BlindRunFinishedCards: View {
     var body: some View {
         VStack(alignment: .leading, spacing: BlindRunCardsMetrics.finishedGap) {
             // 这一单为什么结束、接下来可以做什么（#1021）。原因不详（旧单）时不出现，页面与之前一样。
-            if isExpanded, let copy = order.blindCloseReasonCopy {
+            // 两档都显示：这一单为什么结束是要让人第一眼看到的事，不藏到拉起之后。
+            if let copy = order.blindCloseReasonCopy {
                 BlindCloseReasonNote(copy: copy)
             }
             BlindRunPartnerCard(
