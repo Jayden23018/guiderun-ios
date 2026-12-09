@@ -104,7 +104,7 @@ final class VolunteerCertificateTests: XCTestCase {
         XCTAssertEqual(VolunteerCertificateStatus.parse("SOMETHING_NEW"), .unknown)
     }
 
-    /// 只有 APPROVED 能接单；PENDING 必须明说「审核中，暂时无法接单」且不引导重复上传。
+    /// 2026-12-09 起证书选填（#1105）：审核中、被驳回都要明说不影响接单，审核中不引导重复上传。
     func testCertificateDisplayStatesGuideAcceptEligibility() {
         let states: [(VolunteerCertificateStatus, Bool, VolunteerCertificateDisplayState)] = [
             (VolunteerCertificateStatus.none, false, .notSubmitted),
@@ -133,8 +133,9 @@ final class VolunteerCertificateTests: XCTestCase {
         XCTAssertFalse(VolunteerCertificateDisplayState.approved.allowsUpload)
         XCTAssertFalse(VolunteerCertificateDisplayState.statusUnavailable.allowsUpload)
 
-        XCTAssertTrue(VolunteerCertificateDisplayState.pending.guidanceMessage.contains("暂时无法接单"))
-        XCTAssertTrue(VolunteerCertificateDisplayState.approved.guidanceMessage.contains("可以接单"))
+        XCTAssertTrue(VolunteerCertificateDisplayState.pending.guidanceMessage.contains("照常可以接单"))
+        XCTAssertTrue(VolunteerCertificateDisplayState.rejected.guidanceMessage.contains("不影响接单"))
+        XCTAssertTrue(VolunteerCertificateDisplayState.approved.guidanceMessage.contains("通过审核"))
         XCTAssertTrue(VolunteerCertificateDisplayState.statusUnavailable.guidanceMessage.contains("检查网络"))
     }
 
