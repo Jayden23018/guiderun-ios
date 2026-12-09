@@ -128,6 +128,8 @@ final class BlindOrderStatusViewModel: ObservableObject {
     /// 🚩 取 `blindStats` 不是 `volunteerStats`：屏幕上那个数字是**跑者自己跑了多远**。
     /// 两条轨迹是各自独立采集的（后端 10 秒采样窗口、起点与点数都不同），拿错就是显示别人的成绩。
     @Published var trackStats: TrackStats?
+    /// 同一次 `/track` 的跑者轨迹（GCJ-02），陪跑中的地图画已跑路线。#1100 在整屏版没有地图时删过，2026-12-10 地图回来后恢复。
+    @Published var liveRunRoute: [CLLocationCoordinate2D] = []
 
     /// 汇合 → 跑步中那三秒倒计时还剩第几拍。`nil` = 不在倒计时。
     ///
@@ -281,6 +283,7 @@ struct BlindOrderStatusView: View {
     @StateObject var viewModel = BlindOrderStatusViewModel()
     @StateObject var trackViewModel = CompletedTrackSummaryViewModel()
     @StateObject var finishTimes = BlindRunFinishTimesModel() // ⑧ 副标题的时段（#970）
+    @StateObject var runFeedback = RunnerRunFeedbackViewModel() // ⑧ 评价草稿与搭档状态，页面持有（外壳换分支时不丢）
     @StateObject var shareViewModel = RunPlanLiveShareViewModel()
     /// 举报 / 不再匹配此人。入口在「···」，弹层挂在页面根上，结果一行在正文 footer（`CounterpartSafetyMenu`）。
     @StateObject var counterpartSafety = CounterpartBlockViewModel()

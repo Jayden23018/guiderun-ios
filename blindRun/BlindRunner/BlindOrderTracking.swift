@@ -44,6 +44,11 @@ enum BlindTrackingDrawerCopy {
     static let expandAction = "展开"
     static let collapseAction = "收起"
     static let handleHint = "双击切换展开和收起，展开后能看到每一步的进度"
+    /// 跑步中 / 跑完了：拉起来看到的不是竖线（`run-map-drawer-20261210`），拖动条换这两套念法。
+    static let runningHandleLabel = "跑步数据"
+    static let runningHandleHint = "双击切换展开和收起，展开后数字更大"
+    static let finishedHandleLabel = "跑步结果"
+    static let finishedHandleHint = "双击切换展开和收起，展开后能评价这次陪跑"
 
     /// 稿 ⑤–⑧ 的标题。`name` 是朗读版姓氏（`volunteerNameForSpeech`）。
     static func title(status: RunOrderStatus, name: String, meetSpot: String?) -> String? {
@@ -131,6 +136,11 @@ enum BlindOrderTrackingLayout {
         let span = collapsedTop - expandedTop
         guard span > 0 else { return 1 }
         return min(1, max(0, (collapsedTop - top) / span))
+    }
+
+    /// 抽屉进度过半算拉起。
+    static func detent(progress: CGFloat) -> BlindTrackingDrawerDetent {
+        progress > 0.5 ? .expanded : .collapsed
     }
 
     /// 地图内容。`nil` = 这一态不走地图，或者一个点都拿不到（视图画纯色底）。

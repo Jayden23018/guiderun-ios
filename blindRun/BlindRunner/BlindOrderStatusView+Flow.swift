@@ -1,3 +1,4 @@
+import CoreLocation
 import SwiftUI
 
 extension BlindOrderStatusView {
@@ -21,13 +22,8 @@ extension BlindOrderStatusView {
             //
             // 🔴 `debugMockControls` 在各页的 ScrollView 里（走 footer），不挂在外层：挂外层时横屏
             // 可用高度约 390pt，mock 按钮会把正文压没（2026-09-16 横屏审计 `Contrast failed` 的真因）。
-            if presentation.phase.usesRunCardsPage {
-                // 订单页 v8（#968）：开跑后不放地图，陪跑中与已完成同一个卡片页。
-                runCardsContent(presentation, order: order)
-            } else {
-                // 订单页 v7（#918）：出发、已到达上半屏地图常驻，只换下半屏抽屉。两态同一个分支，地图不重建。
-                mapTrackingContent(presentation, order: order)
-            }
+            // 订单页 v7 / 2026-12-10：出发、已到达、陪跑中、已完成四态同一个分支，地图常驻，状态切换时不重建，只换抽屉。
+            mapTrackingContent(presentation, order: order)
         } else if let order = viewModel.order, order.status.usesBlindTerminalPage {
             // 已取消 / 暂无陪跑员（#946）：v7 外壳，竖线停在中断那一步，见 `BlindOrderStatusView+Terminal.swift`。
             terminalContent(order)
@@ -59,74 +55,95 @@ extension BlindOrderStatusView {
         flowPresentation != nil && viewModel.order?.status.usesBlindTrackingMap == true
     }
 
-    /// 订单页 v7 ⑤ ⑥ 与倒计时（#918；⑦ ⑧ 见 `runCardsContent`）。竖线与顶栏用 #917 的组件；求助只在右上角胶囊，底栏只剩主按钮。
+    /// 订单页 v7 ⑤–⑧（#918；⑦ ⑧ 2026-12-10 接回，`docs/ui/mockups/run-map-drawer-20261210/`）。
+    /// 竖线与顶栏用 #917 的组件；求助只在右上角胶囊。⑦ ⑧ 抽屉里不放竖线（v8 DECISION），顶栏、底栏、结果面与 ⑤ ⑥ 共用。
     private func mapTrackingContent(_ presentation: BlindOrderFlowPresentation, order: OrderDetailResponse) -> some View {
-        BlindOrderTrackingView(
+        let usesRunDrawer = presentation.phase.usesRunCardsPage
+        let isFinished = presentation.phase == .finished
+        return BlindOrderTrackingView(
             status: order.status,
             mapInput: BlindTrackingMapInput(
                 meetPoint: order.startCoordinate,
                 volunteer: viewModel.latestVolunteerCoordinate,
                 // 只用真实定位（`effectiveBackendLocation` 里做唯一一次 GCJ-02 转换），不拿 Demo 默认点取景。
                 me: locationService.currentLocation == nil ? nil : locationService.effectiveBackendLocation,
-                // 开跑后不在这一页（#968），出发 / 已到达没有已跑路线。
-                route: []
+                route: order.status == .inProgress ? viewModel.liveRunRoute : finishedRoute(order)
             ),
             topBar: mapTrackingTopBar,
             bottom: mapTrackingBottom(presentation, order: order),
-            drawer: {
-                BlindOrderTrackingDrawer(
-                    presentation: presentation,
-                    order: order,
-                    distanceText: viewModel.volunteerDistanceToStartText,
-                    onCallVolunteer: { dialVolunteer(order) },
-                    onEditRunnerMessage: order.status.acceptsRunnerMessage ? { showRunnerMessage = true } : nil,
-                    onArrivalCancel: { showCancelConfirmation = true }
-                )
+            handleLabel: usesRunDrawer
+                ? (isFinished ? BlindTrackingDrawerCopy.finishedHandleLabel : BlindTrackingDrawerCopy.runningHandleLabel)
+                : BlindTrackingDrawerCopy.handleLabel,
+            handleHint: usesRunDrawer
+                ? (isFinished ? BlindTrackingDrawerCopy.finishedHandleHint : BlindTrackingDrawerCopy.runningHandleHint)
+                : BlindTrackingDrawerCopy.handleHint,
+            drawer: { detent in
+                if usesRunDrawer {
+                    runDrawerContent(presentation, order: order, detent: detent)
+                } else {
+                    BlindOrderTrackingDrawer(
+                        presentation: presentation,
+                        order: order,
+                        distanceText: viewModel.volunteerDistanceToStartText,
+                        onCallVolunteer: { dialVolunteer(order) },
+                        onEditRunnerMessage: order.status.acceptsRunnerMessage ? { showRunnerMessage = true } : nil,
+                        onArrivalCancel: { showCancelConfirmation = true }
+                    )
+                }
             },
             timeline: {
-                if let input = BlindOrderTrackingLayout.timelineInput(
+                if !usesRunDrawer, let input = BlindOrderTrackingLayout.timelineInput(
                     status: order.status,
                     place: order.meetSpotNote?.nilIfBlank ?? order.startAddress?.nilIfBlank
                 ) {
                     BlindOrderTimelineView(input: input) { _ in EmptyView() }
+                } else if usesRunDrawer, !isFinished {
+                    // ⑦ 不放竖线。这一格只在抽屉拉起后看得见、点得到（外壳按进度给透明度），正好放「点空白 = 按主按钮」：
+                    // 「播报当前数据」按错了没有后果；「完成」会离开页面，所以 ⑧ 不给。
+                    BlindRunTapBlankArea { handleFlowPrimaryAction(presentation, order: order) }
                 }
             },
             footer: { flowSkeletonFooter(order) }
         )
     }
 
-    /// 订单页 v8 ⑦ 陪跑中 / ⑧ 已完成（#968，定稿 `docs/ui/mockups/blind-run-finish-v8-20261112/`）。
-    /// 顶栏、底栏、结果面与地图页共用；已完成页的陪跑员与评价两节直接用跑步详情那两块。
-    private func runCardsContent(_ presentation: BlindOrderFlowPresentation, order: OrderDetailResponse) -> some View {
+    /// 跑完了地图上的整条路线：跑后拉的轨迹；还没拉到时先用跑步中最后一次拿到的那份，地图不至于先退回集合点再跳。
+    private func finishedRoute(_ order: OrderDetailResponse) -> [CLLocationCoordinate2D] {
+        guard order.status == .completed else { return [] }
+        if let route = trackViewModel.track?.primaryRouteCoordinates, route.count >= 2 { return route }
+        return viewModel.liveRunRoute
+    }
+
+    /// ⑦ 陪跑中 / ⑧ 已完成的抽屉内容（定稿 `run-map-drawer-20261210/`，数字块与行沿用 `run-screen-fullbleed-20261201/`）。
+    private func runDrawerContent(
+        _ presentation: BlindOrderFlowPresentation,
+        order: OrderDetailResponse,
+        detent: BlindTrackingDrawerDetent
+    ) -> some View {
         let isFinished = presentation.phase == .finished
-        return BlindRunCardsPage(
+        return BlindRunDrawerContent(
             isFinished: isFinished,
+            detent: detent,
             partnerName: order.volunteerName,
             partnerSpokenName: order.volunteerNameForSpeech,
             stats: viewModel.trackStats,
             isLocationFresh: viewModel.isDeviceLocationFresh,
             isLiveSharing: shareViewModel.isLiveSharing,
             plannedDistanceMeters: order.plannedDistanceMeters,
-            topBar: mapTrackingTopBar,
-            bottom: mapTrackingBottom(presentation, order: order, isPlain: true),
-            // 只有陪跑中把空白也算作主按钮：「听当前状态」按错了没有后果，「完成」会离开页面。
-            onTapBlank: isFinished ? nil : { handleFlowPrimaryAction(presentation, order: order) },
             finishSafetyCard: order.isAwaitingBlindSafetyConfirmation
                 ? BlindFinishSafetyCard(isConfirming: viewModel.isPerformingAction) { Task { await viewModel.confirmSafe() } }
                 : nil,
-            finishedTimeRange: finishTimes.range,
-            cards: {
-                // 跑步中不放「让陪跑员的手机响」（负责人 2026-12-01 装机后：「太大太丑，而且也不能让他手机响，删掉这个按钮」）。
-                // 汇合阶段（⑥ 抽屉）那一枚不受影响。
-                if isFinished {
-                    BlindRunFinishedCards(order: order, track: trackViewModel.track)
-                }
-            },
-            footer: { flowSkeletonFooter(order) }
-        )
+            finishedTimeRange: finishTimes.range
+        ) {
+            // 跑步中不放「让陪跑员的手机响」（负责人 2026-12-01 装机后：「太大太丑，而且也不能让他手机响，删掉这个按钮」）。
+            // 汇合阶段（⑥ 抽屉）那一枚不受影响。
+            if isFinished {
+                BlindRunFinishedCards(order: order, isExpanded: detent == .expanded, feedback: runFeedback)
+            }
+        }
     }
 
-    /// ⑤–⑧ 顶栏：压在地图上（⑦ ⑧ 压在整屏版的页底上，同一套圆钮）。求助走云端还是本地拨号由 `sosMode` 判（只有 `IN_PROGRESS` 是云端）。
+    /// ⑤–⑧ 顶栏：压在地图上。求助走云端还是本地拨号由 `sosMode` 判（只有 `IN_PROGRESS` 是云端）。
     private var mapTrackingTopBar: BlindOrderTopBar {
         BlindOrderTopBar(
             surface: .onMap,
@@ -144,8 +161,7 @@ extension BlindOrderStatusView {
     /// ⑤–⑧ 底栏：只剩主按钮，深色胶囊（同 ①–④）。求助已挪到右上角胶囊（DECISION 第 1 条），这里不再放第二个版位。
     private func mapTrackingBottom(
         _ presentation: BlindOrderFlowPresentation,
-        order: OrderDetailResponse,
-        isPlain: Bool = false
+        order: OrderDetailResponse
     ) -> OrderFlowBottomActions {
         OrderFlowBottomActions(
             owner: .blindRunner,
@@ -159,8 +175,7 @@ extension BlindOrderStatusView {
                 )
             },
             safetyHub: nil,
-            usesNavyPrimary: true,
-            isPlain: isPlain
+            usesNavyPrimary: true
         )
     }
 

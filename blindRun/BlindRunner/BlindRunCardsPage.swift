@@ -7,11 +7,11 @@ import SwiftUI
 //
 // 版式定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`（2026-12-01 整屏版）；内容与数据退路仍按
 // `docs/ui/mockups/blind-run-finish-v8-20261112/DECISION.md`。
-// 开跑后不再是「地图 + 抽屉」：整屏一种底色，数字直接压在页底上，两屏的数字在同一个位置。
-// 出发 / 已到达仍走 `BlindOrderTrackingView`。
+// 2026-12-10 起接回「地图常驻 + 抽屉」（`docs/ui/mockups/run-map-drawer-20261210/`）：四屏同走 `BlindOrderTrackingView`，
+// 本文件是跑步中 / 跑完了两屏的抽屉内容，数字块沿用整屏版的大号（拉起档）。
 
 extension BlindRunPhase {
-    /// 这一幕走 v8 卡片页。倒计时那三秒还在地图页上（订单状态仍是「已到达」）。
+    /// 这一幕的抽屉内容是数字块（`BlindRunDrawerContent`），不是出发 / 已到达那一套。倒计时那三秒仍是后者（订单状态仍是「已到达」）。
     var usesRunCardsPage: Bool {
         switch self {
         case .running, .finished:
@@ -79,11 +79,14 @@ enum BlindRunCardsMetrics {
     static let routeCornerRadius: CGFloat = 16
 }
 
-/// 陪跑中与已完成共用的同一个页面：顶栏 → 标题 → 彩色卡 → 调用方给的卡片 → 结果面 → 底栏。
+/// 陪跑中与已完成共用的抽屉内容：确认安全卡 → 标题 → 数字块 → 调用方给的行。
 ///
-/// 两屏走同一个视图分支，彩色卡的身份不变：从陪跑中到跑完，卡片原地由青绿变绿，数字不跳位置。
-struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
+/// 2026-12-10 起接回 `BlindOrderTrackingView`（地图常驻、只换抽屉，`docs/ui/mockups/run-map-drawer-20261210/`）。
+/// 收起档数字是一行小号，拉起档是 12-01 整屏版的大号；两档、两屏都是同一个视图，数字块的身份不变。
+struct BlindRunDrawerContent<Cards: View>: View {
     let isFinished: Bool
+    /// 抽屉这一刻的档位，由外壳传进来。
+    let detent: BlindTrackingDrawerDetent
     /// 上屏的陪跑员名（带掩码）。
     let partnerName: String?
     /// 念出来的陪跑员名（`volunteerNameForSpeech`）。
@@ -93,27 +96,19 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
     var isLiveSharing = false
     /// 订单上的计划里程（米）。`nil` = 没填，计划进度卡不出现。
     var plannedDistanceMeters: Int?
-    let topBar: TopBar
-    let bottom: OrderFlowBottomActions
-    /// 点卡片下面的空白 = 按一次主按钮（陪跑中「听当前状态」）。`nil` = 空白不可点。
-    var onTapBlank: (() -> Void)?
-    /// 陪跑员请求结束、在等跑者确认安全时的确认卡（#902）。排在彩色卡前面，读屏从标题往下第一个就是它。
+    /// 陪跑员请求结束、在等跑者确认安全时的确认卡（#902）。排在最前面，读屏从这里开始第一个就是它。
     var finishSafetyCard: BlindFinishSafetyCard?
     /// ⑧ 副标题后半句「今天 7:02 – 7:44」（#970）。`nil` = 还没拿到或拿不到，副标题只写「和陈*一起」。
     var finishedTimeRange: (display: String, spoken: String)?
-    /// 彩色卡下面的卡片（已完成：路线、陪跑员、评价、本月累计）。
+    /// 数字块下面的行（已完成：陪跑员、评价、本月累计）。
     @ViewBuilder let cards: () -> Cards
-    /// 「刚才那一下的结果」、Mock 调试区。
-    @ViewBuilder let footer: () -> Footer
 
     var body: some View {
-        // 骨架与陪跑员端跑步中 / 跑完了共用（`RunCardsScaffold`，#972）。
-        RunCardsScaffold(
-            gap: gap, isFinished: isFinished, topBar: topBar, bottom: bottom,
-            centersContent: !isFinished, onTapBlank: onTapBlank, header: header
-        ) {
+        VStack(alignment: .leading, spacing: gap) {
             if let finishSafetyCard { finishSafetyCard }
-            BlindRunHeroCard(stats: stats, isFinished: isFinished)
+            header
+                .padding(.bottom, BlindRunCardsMetrics.runningGap - gap)
+            BlindRunHeroCard(stats: stats, isFinished: isFinished, isCompact: detent == .collapsed)
                 .accessibilityIdentifier("blindRunCardsHero")
             if !isFinished {
                 BlindRunPlanCard(plannedMeters: plannedDistanceMeters, stats: stats)
@@ -121,8 +116,9 @@ struct BlindRunCardsPage<TopBar: View, Cards: View, Footer: View>: View {
                 shareStatusCard
             }
             cards()
-            footer()
         }
+        .environment(\.runScreenFlat, true)
+        .environment(\.runScreenFinished, isFinished)
     }
 
     /// 卡与卡的间距：陪跑中 14，已完成 10（标题到彩色卡两屏都是 14，彩色卡因此在同一个位置）。
@@ -192,34 +188,40 @@ final class BlindRunFinishTimesModel: ObservableObject {
 
 // MARK: - ⑧ 已完成页彩色卡下面的几张卡
 
-/// 路线小图 → 陪跑员与「设为固定搭档」→「这次陪跑怎么样」→ 本月累计。
+/// 收起档：这一单为什么结束（有才出现）→ 陪跑员与「设为固定搭档」。拉起档再加：「这次陪跑怎么样」→ 本月累计。
+/// 路线小图 2026-12-10 起不放：上半屏的大地图已经画了整条路线。
 ///
 /// 陪跑员与评价两节就是跑者跑步详情那两块（`RunnerRunRecordFeedbackSections.swift`），同一个 view model、
 /// 同一套五档评价；2026-11-12 起当页放，改 11-07「评价只在跑步详情」。本月累计与首页「本月锻炼」读写同一份缓存。
 /// 四块各自查各自的，失败都静默：对应那一块不出现，不挡三个数字。
 struct BlindRunFinishedCards: View {
     let order: OrderDetailResponse
-    let track: OrderTrackResponse?
+    /// 抽屉拉起时才显示其余几块。`.task` 两档都跑：陪跑员行要靠它查出来。
+    let isExpanded: Bool
 
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var speechService: SpeechService
-    @StateObject private var feedback = RunnerRunFeedbackViewModel()
+    /// 由页面持有（`BlindOrderStatusView.runFeedback`）：转横屏、调到最大字号时外壳会换分支重建这一块，
+    /// 评价草稿放在这里面的话就丢了。
+    @ObservedObject var feedback: RunnerRunFeedbackViewModel
     @StateObject private var homeRunModel = BlindHomeIdleModel()
 
     var body: some View {
         VStack(alignment: .leading, spacing: BlindRunCardsMetrics.finishedGap) {
             // 这一单为什么结束、接下来可以做什么（#1021）。原因不详（旧单）时不出现，页面与之前一样。
+            // 两档都显示：这一单为什么结束是要让人第一眼看到的事，不藏到拉起之后。
             if let copy = order.blindCloseReasonCopy {
                 BlindCloseReasonNote(copy: copy)
             }
-            BlindRunCardsRouteMap(track: track)
             BlindRunPartnerCard(
                 feedback: feedback,
                 orderId: order.orderId,
                 togetherLine: BlindRunCardsCopy.togetherLine(count: order.completedTogetherCount)
             )
-            RunnerRunRecordReviewSection(feedback: feedback, titleInsideCard: true)
-            if let summary = homeRunModel.snapshot.summary {
+            if isExpanded {
+                RunnerRunRecordReviewSection(feedback: feedback, titleInsideCard: true)
+            }
+            if isExpanded, let summary = homeRunModel.snapshot.summary {
                 Text(BlindRunCardsCopy.monthLine(summary))
                     .flowFont(FlowV2Fonts.callout())
                     .foregroundColor(AppColors.Flow.secondaryText)
@@ -320,5 +322,19 @@ struct BlindRunCardsRouteMap: View {
             isDecorative: true,
             mutedBasemap: true
         )
+    }
+}
+
+/// 陪跑中抽屉拉起后，内容下面那一截空白：点它等于按一次主按钮（「播报当前数据」），主按钮样子不变。
+/// 排在结果面之后（外壳的最后一格），不把失败提示挤到屏幕外。对读屏隐藏：读屏用户走主按钮本身。
+struct BlindRunTapBlankArea: View {
+    let action: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity, minHeight: 160)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityHidden(true)
     }
 }

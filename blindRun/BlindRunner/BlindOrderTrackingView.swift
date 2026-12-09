@@ -20,6 +20,8 @@ struct BlindTrackingMapInput {
 /// - 抽屉两档：收起（默认，看不到竖线）/ 拉到顶（竖线完整）；中间跟手，竖线透明度随进度渐变。
 /// - 读屏打开：竖线恒显示，排在抽屉内容最后；拖动条给「展开 / 收起」两个读屏动作。
 /// - 最大字号或横屏：不画地图，抽屉占满整屏可滚动。
+/// - 抽屉内容拿得到当前是哪一档（`BlindTrackingDrawerDetent`）：陪跑中收起时是一行小数字，拉起后是整屏大数字
+///   （`docs/ui/mockups/run-map-drawer-20261210/DECISION.md`）。出发 / 已到达两档内容相同，忽略这个参数即可。
 ///
 /// 竖线（`BlindOrderTimelineView`）与顶栏（`BlindOrderTopBar`，`.onMap`）都是 #917 的组件，由调用方传进来。
 struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer: View>: View {
@@ -28,7 +30,10 @@ struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer
     /// 返回 / 重复当前状态 / 右上角求助。压在地图上；最大字号下排在抽屉上面。
     let topBar: TopBar
     let bottom: OrderFlowBottomActions
-    @ViewBuilder let drawer: () -> Drawer
+    /// 拖动条的读屏标签与提示。默认说的是竖线（「展开后能看到每一步的进度」），陪跑中 / 跑完了拉起来看到的不是竖线，由调用方换掉。
+    var handleLabel = BlindTrackingDrawerCopy.handleLabel
+    var handleHint = BlindTrackingDrawerCopy.handleHint
+    @ViewBuilder let drawer: (BlindTrackingDrawerDetent) -> Drawer
     @ViewBuilder let timeline: () -> Timeline
     /// 「刚才那一下的结果」（含「不再匹配」的结果一行）、Mock 调试区。排在竖线**之前**：它们是这一刻的事，竖线是回顾。
     @ViewBuilder let footer: () -> Footer
@@ -62,6 +67,11 @@ struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer
             bottom
         }
         .background(AppColors.Flow.page)
+        // 每个状态进来都是收起档（定稿「抽屉收起（默认）」）。四态共用一个视图身份，不重置的话上一态拉起的抽屉会带进下一态。
+        .onChange(of: status) { _ in
+            isExpanded = false
+            dragTranslation = 0
+        }
     }
 
     // MARK: - 地图 + 抽屉
@@ -93,7 +103,7 @@ struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer
             // 给拖动条的那一截。拖动条本身画在 overlay 里，命中区 64pt 盖住内容顶部一截。
             Color.clear.frame(height: BlindTrackingDrawerMetrics.handleReservedHeight)
             ScrollView {
-                drawerColumn(timelineOpacity: opacity)
+                drawerColumn(detent: BlindOrderTrackingLayout.detent(progress: progress), timelineOpacity: opacity)
             }
         }
         .background(
@@ -113,16 +123,17 @@ struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer
         VStack(spacing: 0) {
             topBar
             ScrollView {
-                drawerColumn(timelineOpacity: 1)
+                // 没有地图可看，直接给拉起那一档的内容。
+                drawerColumn(detent: .expanded, timelineOpacity: 1)
                     .padding(.top, 8)
             }
         }
         .background(AppColors.Flow.surface)
     }
 
-    private func drawerColumn(timelineOpacity: Double) -> some View {
+    private func drawerColumn(detent: BlindTrackingDrawerDetent, timelineOpacity: Double) -> some View {
         VStack(alignment: .leading, spacing: FlowMetrics.v2SectionGap) {
-            drawer()
+            drawer(detent)
             footer()
             timeline()
                 .opacity(timelineOpacity)
@@ -163,9 +174,9 @@ struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer
                     setExpanded(predicted < (collapsedTop + expandedTop) / 2)
                 }
         )
-        .accessibilityLabel(BlindTrackingDrawerCopy.handleLabel)
+        .accessibilityLabel(handleLabel)
         .accessibilityValue(isExpanded ? BlindTrackingDrawerCopy.handleExpanded : BlindTrackingDrawerCopy.handleCollapsed)
-        .accessibilityHint(BlindTrackingDrawerCopy.handleHint)
+        .accessibilityHint(handleHint)
         .accessibilityAction(named: Text(BlindTrackingDrawerCopy.expandAction)) { setExpanded(true) }
         .accessibilityAction(named: Text(BlindTrackingDrawerCopy.collapseAction)) { setExpanded(false) }
         .accessibilityIdentifier("blindOrderTrackingDrawerHandle")
@@ -178,6 +189,12 @@ struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer
             dragTranslation = 0
         }
     }
+}
+
+/// 抽屉这一刻算哪一档。拖到一半按过半与否归档，内容只有两种样子，不做中间态。
+enum BlindTrackingDrawerDetent: Equatable {
+    case collapsed
+    case expanded
 }
 
 enum BlindTrackingDrawerMetrics {

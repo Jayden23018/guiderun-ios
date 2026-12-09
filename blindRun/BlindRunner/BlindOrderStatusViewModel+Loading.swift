@@ -36,6 +36,7 @@ extension BlindOrderStatusViewModel {
             // 轨迹统计同理，而且更要紧：它是屏幕上最大的那个数字，串单等于显示上一次的里程。
             // 里程碑基线一起清 —— 不清的话新单一开跑就会从上一单的公里数接着算。
             trackStats = nil
+            liveRunRoute = []
             lastTrackFetchAt = nil
             didFetchFinalTrack = false
             kilometerMilestones.reset()

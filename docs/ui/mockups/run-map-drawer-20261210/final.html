@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<title>2026-12-10 盲人订单页改版 v7 定稿：统一竖线 + 地图常驻 + 只展开当前一步（2026-11-11，#909）</title>
+<style>
+  :root{
+    --navy:#1F2433; --ink:#14171F; --ink2:#4A4F5C; --ink3:#5F6470; --line:#E6E7EB;
+    --page:#E9EAEE; --chip:#EEEFF2; --blue:#A9C8F7; --blueInk:#1F3A66; --title:#A8C8FF;
+    --red:#D7263D; --todo:#C5C8CF; --green:#1E7A46;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;background:var(--page);color:var(--ink);padding:28px 32px 40px}
+  h1{font-size:22px;margin-bottom:6px}
+  .lead{font-size:13px;color:var(--ink2);line-height:1.7;max-width:1300px;margin-bottom:22px}
+  .row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+  .cell{width:390px}
+  .cap{font-size:14px;font-weight:600;margin:10px 0 4px}
+  .ref{display:inline-block;font-size:12px;font-weight:600;background:#DDE6FF;color:#1E2A6E;border-radius:4px;padding:1px 6px;margin-bottom:6px}
+  .note{font-size:12px;color:var(--ink2);line-height:1.6}
+  .note b{color:var(--ink)}
+  .plan{padding:4px 14px 6px;background:#F4F5F8}
+  .prow{padding:9px 0;border-bottom:1px solid var(--line)}
+  .prow:last-child{border-bottom:none}
+  .prow p{font-size:12px;color:var(--ink2)}
+  .prow b{display:block;font-size:16px;margin-top:2px}
+  .prow small{display:block;font-size:12px;font-weight:400;color:var(--ink2);margin-top:1px}
+  .chg{display:inline-block;margin-left:6px;font-size:11px;background:#DDE6FF;color:#1E2A6E;border-radius:4px;padding:0 4px}
+  .anno{margin-top:10px;padding:12px 14px;background:#fff;border-radius:12px}
+  .anno h4{font-size:13px;margin-bottom:6px}
+  .diff{color:#B3261E}
+  .tag{display:inline-block;background:#FFF3C4;border-radius:4px;padding:0 4px;color:#6B5200}
+  .phone{width:390px;height:844px;border-radius:44px;overflow:hidden;position:relative;background:#fff;box-shadow:0 0 0 10px #111,0 10px 30px rgba(0,0,0,.25)}
+  .top{position:absolute;left:0;right:0;top:0;height:96px;padding:44px 16px 0;display:flex;align-items:center;gap:10px;z-index:5}
+  .round{width:44px;height:44px;border-radius:22px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.18);font-size:18px;color:var(--ink)}
+  .round.dark{background:rgba(255,255,255,.12);box-shadow:none;color:#fff}
+  .spacer{flex:1}
+  .sos{height:44px;padding:0 16px;border-radius:22px;background:#fff;color:var(--red);font-weight:700;font-size:16px;display:flex;align-items:center;gap:6px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+  .sos.onDark{background:transparent;border:1.5px solid #FF8C95;color:#FF9AA2;box-shadow:none}
+  .sos.live{background:var(--red);color:#fff}
+  .back-text{color:var(--title);font-size:16px}
+  /* 原稿②：深色头 + 抽屉 + 完整竖线 */
+  .hero{background:linear-gradient(115deg,#252A38 0%,#2C3243 55%,#353C4F 100%);height:232px;padding:108px 24px 0;color:#fff}
+  .hero .k{font-size:15px;color:#C9CFDB;margin-bottom:6px}
+  .hero .t{font-size:30px;font-weight:700;color:var(--title);line-height:1.25}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:22px 22px 0 0;padding:24px 24px 0}
+  .sheet.onHero{top:212px}
+  .place{font-size:20px;font-weight:700}
+  .sub{font-size:15px;color:var(--ink2);margin-top:4px}
+  .tl{margin-top:20px}
+  .node{display:flex;gap:14px;position:relative;padding-bottom:13px}
+  .node:before{content:"";position:absolute;left:10px;top:24px;bottom:-2px;width:3px;background:var(--todo)}
+  .node.done:before{background:var(--navy)}
+  .node:last-child:before{display:none}
+  .dot{width:23px;height:23px;border-radius:12px;flex:none;background:var(--todo);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:700;position:relative;z-index:1}
+  .done .dot,.now .dot{background:var(--navy)}
+  .nlabel{font-size:17px;font-weight:600;line-height:23px}
+  .todo .nlabel{color:var(--ink3);font-weight:500}
+  .ndet{font-size:14px;color:var(--ink2);margin-top:2px}
+  .card{margin-top:10px;border-radius:14px;overflow:hidden;background:var(--chip)}
+  .card .dk{background:#2E3445;color:#fff;padding:12px 16px}
+  .card .dk p{font-size:13px;color:#C9CFDB}
+  .card .dk h3{font-size:20px;margin-top:2px}
+  .card .lt{display:flex;align-items:center;gap:14px;padding:12px 16px}
+  /* 原稿①：地图常驻 + 抽屉 */
+  .map{position:absolute;left:0;right:0;top:0;height:430px;background:#EDEBE6;overflow:hidden}
+  .park{position:absolute;left:0;top:40px;width:262px;height:290px;background:#D9E8CF}
+  .lake{position:absolute;left:40px;top:120px;width:90px;height:60px;border-radius:50%;background:#B9D7F0}
+  .road{position:absolute;background:#fff}
+  .blk{position:absolute;background:#E0DDD6;border-radius:2px}
+  .lbl{position:absolute;font-size:12px;color:#4F6B45;font-weight:600}
+  .rlbl{position:absolute;font-size:11px;color:#6B6B6B}
+  .pinV{position:absolute;width:34px;height:34px;border-radius:17px;background:var(--navy);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  .me{position:absolute;width:18px;height:18px;border-radius:9px;background:#2F7BF6;border:3px solid #fff;box-shadow:0 0 0 12px rgba(47,123,246,.16)}
+  .meetpin{position:absolute;padding:6px 10px;border-radius:14px;background:var(--navy);color:#fff;font-size:13px;font-weight:600;white-space:nowrap}
+  .grab{width:40px;height:5px;border-radius:3px;background:#C9CCD3;margin:-10px auto 14px}
+  .fadein{opacity:.45}
+  .msheet{position:absolute;left:0;right:0;top:404px;bottom:0;background:#fff;border-radius:22px 22px 0 0;padding:22px 24px 0;box-shadow:0 -4px 16px rgba(0,0,0,.08)}
+  .st{font-size:27px;font-weight:700;line-height:1.25}
+  .ss{font-size:16px;color:var(--ink2);margin-top:4px}
+  /* 抽屉里的竖线（只展开当前一步） */
+  .ctl{margin-top:14px;position:relative;padding-left:0}
+  .ctl .past{display:flex;gap:14px;align-items:center;position:relative;padding-bottom:10px}
+  .ctl .past:before{content:"";position:absolute;left:10px;top:20px;bottom:-2px;width:3px;background:var(--navy)}
+  .ctl .mini{width:23px;height:23px;flex:none;display:flex;align-items:center;justify-content:center}
+  .ctl .mini i{width:13px;height:13px;border-radius:7px;background:var(--navy);display:block}
+  .ctl .past span{font-size:14px;color:var(--ink2)}
+  .ctl .cur{display:flex;gap:14px;align-items:center}
+  .ctl .cur .nlabel{flex:1}
+  .ctl .all{font-size:14px;color:#2F4BD6;font-weight:600}
+  .who{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);border-top:1px solid var(--line);margin-top:14px}
+  .av{width:48px;height:48px;border-radius:24px;background:var(--blue);color:var(--blueInk);font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center;flex:none}
+  .who .n{font-size:19px;font-weight:700}
+  .who .d{font-size:14px;color:var(--ink2);margin-top:2px}
+  .chipbtn{margin-left:auto;height:44px;padding:0 14px;border-radius:22px;background:var(--chip);font-size:15px;font-weight:600;display:flex;align-items:center}
+  .line{display:flex;justify-content:space-between;align-items:center;padding:16px 0;border-bottom:1px solid var(--line);font-size:17px}
+  .line span{font-size:14px;color:var(--ink2)}
+  .stats{display:flex;gap:28px;margin-top:14px;align-items:flex-end}
+  .stats .big{font-size:44px;font-weight:700;letter-spacing:-1px;line-height:1}
+  .stats .big small{font-size:18px;font-weight:600;margin-left:2px}
+  .stats div p{font-size:13px;color:var(--ink2)}
+  .stats div b{font-size:22px}
+  .result{margin-top:14px;background:var(--green);border-radius:16px;padding:14px 16px;color:#fff;display:flex;gap:26px;align-items:flex-end}
+  .result .big{font-size:40px;font-weight:700;line-height:1}
+  .result .big small{font-size:16px;margin-left:2px}
+  .result p{font-size:12px;color:#D5EEDD}
+  .result b{font-size:20px}
+  .bottom.panel{z-index:6;left:0;right:0;bottom:0;padding:14px 24px 30px;background:#fff;box-shadow:0 -10px 18px rgba(255,255,255,.95)}
+  .bottom{position:absolute;left:24px;right:24px;bottom:30px}
+  .cta{height:56px;border-radius:28px;background:var(--navy);color:#fff;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+  .cta.ghost{background:#fff;color:var(--ink);border:1.5px solid #C9CCD3}
+
+  /* v7 */
+  .vtag{display:inline-block;font-size:14px;font-weight:700;border-radius:6px;padding:3px 10px;margin-bottom:16px}
+  .vtag.old{background:#E0E1E6;color:#3A3F4B}
+  .vtag.new{background:#DDE6FF;color:#1E2A6E}
+  .side{width:420px;padding-top:44px}
+  .side .anno{font-size:13px;line-height:1.75}
+  .node.now .dot{box-shadow:0 0 0 4px rgba(31,36,51,.16)}
+  .pre{font-size:13px;font-weight:600;color:var(--ink3);margin-right:8px}
+  .chev{margin-left:6px;font-weight:600}
+  .node.fold .nlabel{font-size:15px;font-weight:500;color:var(--ink2)}
+  .node.more .dot{background:#fff;border:2.5px solid var(--todo)}
+  .node.more .nlabel{font-size:15px;font-weight:600;color:#2F4BD6}
+  table.m{border-collapse:collapse;font-size:13px;margin:4px 0 6px;background:#fff;border-radius:10px;overflow:hidden}
+  table.m th,table.m td{padding:7px 14px;border-bottom:1px solid var(--line);text-align:center}
+  table.m th:first-child,table.m td:first-child{text-align:left}
+  table.m th{background:#F4F5F8;font-weight:600}
+</style>
+</head>
+<body>
+<style>
+ .km{color:#3F4DB8}.tm{color:#9A5B00}.pc{color:#0F6B70}
+ .stats{gap:20px}.stats .big{font-size:52px;white-space:nowrap;flex:none}.res .big{white-space:nowrap;flex:none}.stats div b{font-size:26px;display:block;margin-top:2px}
+ .prog{margin-top:18px}.prog i{display:block;height:5px;border-radius:3px;background:var(--line);position:relative}
+ .prog i:after{content:"";position:absolute;left:0;top:0;bottom:0;width:48%;border-radius:3px;background:var(--navy)}
+ .prog p{font-size:14px;color:var(--ink2);margin-top:8px}
+ .full{position:absolute;left:0;right:0;top:100px;bottom:0;background:#fff;border-radius:22px 22px 0 0;padding:22px 28px 0;box-shadow:0 -4px 16px rgba(0,0,0,.08)}
+ .full .b1{font-size:96px;font-weight:700;letter-spacing:-2px;line-height:1;margin-top:34px}
+ .full .b1 small{font-size:20px;color:var(--ink2);font-weight:500;letter-spacing:0;margin-left:6px}
+ .full .b2{font-size:56px;font-weight:700;line-height:1;margin-top:24px}
+ .full p{font-size:15px;color:var(--ink3);margin-top:6px}
+ .trio{position:absolute;left:0;right:0;bottom:26px;display:flex;justify-content:space-around;padding:0 18px;text-align:center;font-size:13px;color:var(--ink)}
+ .cb{width:60px;height:60px;border-radius:30px;background:#E6EEFB;margin:0 auto 7px;display:flex;align-items:center;justify-content:center;color:#2F5FC4}
+ .cb.main{width:72px;height:72px;border-radius:36px;background:var(--navy);margin-top:-6px;box-shadow:0 0 0 5px rgba(31,36,51,.12)}
+ .cb.main i{width:22px;height:22px;border-radius:4px;background:#fff;display:block}
+ .res{display:flex;gap:26px;align-items:flex-end;margin-top:14px}
+ .res .big{font-size:44px;font-weight:700;line-height:1;letter-spacing:-1px}.res .big small{font-size:17px;margin-left:2px;color:var(--ink2);font-weight:600}
+ .res p{font-size:13px;color:var(--ink2)}.res b{font-size:24px;display:block;margin-top:2px}
+ .keep{display:inline-block;font-size:12px;font-weight:600;background:#E4E6EA;color:#4A4F5C;border-radius:4px;padding:1px 6px;margin-bottom:6px}
+ .new{display:inline-block;font-size:12px;font-weight:600;background:#FFE9B8;color:#6B4A00;border-radius:4px;padding:1px 6px;margin-bottom:6px}
+ h2{font-size:18px;margin:34px 0 14px}
+ .dial{margin-left:auto;width:56px;height:56px;border-radius:28px;background:var(--chip);position:relative}
+ .dial:after{content:"";position:absolute;left:25px;top:8px;border:7px solid transparent;border-bottom:18px solid var(--navy);transform:rotate(-20deg)}
+ .two{display:flex;gap:10px;margin-top:14px}.two div{flex:1;height:46px;border-radius:23px;background:var(--chip);font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center}
+</style>
+<h1>出发到跑完四屏接回同一个骨架：地图常驻 + 抽屉（2026-12-10 定稿图 v2）</h1>
+<p class="lead">出发、到达两屏现在就是「地图 + 抽屉」，不改。这一稿把 <b>跑步中</b>、<b>跑完了</b> 两屏接回同一个骨架（11-09 的 V6），地图不动，只换抽屉。<br>
+比 V6 多一样：跑步中的抽屉往上一拉，就是现在手机上的整屏大数字（里程 96pt）；往下一拉回到地图。数字颜色沿用 12-01 定的：里程靛蓝、用时琥珀、配速青。<br>
+灰标签＝现行不改，只为看前后连贯；黄标签＝这次要改的屏。</p>
+
+<h2>跑者端</h2>
+<div class="row">
+<div class="cell"><div class="phone"><div class="map" data-map="arrived"></div>
+ <div class="top"><div class="round">‹</div><div class="spacer"></div><div class="round"><svg width="20" height="18" viewBox="0 0 20 18" fill="currentColor"><path d="M2 6h3.5L10 2v14l-4.5-4H2z"/><path d="M13 5.5a5 5 0 0 1 0 7M15.5 3a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg></div><div class="round">···</div><div class="sos">求助</div></div>
+ <div class="msheet"><div class="grab"></div><div class="st">陈到了，在南门等你</div><div class="ss">7:00 后可以开始跑步</div>
+ <div class="who"><div class="av">陈</div><div><div class="n">陈*</div><div class="d">蓝色上衣 · 陪跑 32 次</div></div><div class="chipbtn">打电话</div></div>
+ <div class="line" style="border-bottom:none">让陈找到我<span>亮屏 + 提示音 ›</span></div></div>
+ <div class="bottom"><div class="cta">开始跑步</div></div></div>
+ <div class="cap">⑥ 到达</div><span class="keep">现行，不改</span></div>
+
+<div class="cell"><div class="phone"><div class="map" data-map="run"></div>
+ <div class="top"><div class="round">‹</div><div class="spacer"></div><div class="round"><svg width="20" height="18" viewBox="0 0 20 18" fill="currentColor"><path d="M2 6h3.5L10 2v14l-4.5-4H2z"/><path d="M13 5.5a5 5 0 0 1 0 7M15.5 3a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg></div><div class="sos live">求助</div></div>
+ <div class="msheet"><div class="grab"></div><div class="st">陪跑中</div>
+ <div class="stats"><div class="big km">2.40<small>公里</small></div><div><p>用时</p><b class="tm">18:32</b></div><div><p>每公里配速</p><b class="pc">7′43″</b></div></div>
+ <div class="prog"><i></i><p>计划 5 公里 · 还剩 2.6 公里</p></div>
+ <div class="line" style="border-top:1px solid var(--line);margin-top:16px;border-bottom:none">行程分享给家人<span>已开</span></div></div>
+ <div class="bottom"><div class="cta"><svg width="20" height="18" viewBox="0 0 20 18" fill="currentColor"><path d="M2 6h3.5L10 2v14l-4.5-4H2z"/><path d="M13 5.5a5 5 0 0 1 0 7M15.5 3a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg> 播报当前数据</div></div></div>
+ <div class="cap">⑦ 跑步中 · 抽屉收起（默认）</div><span class="new">要改</span>
+ <div class="note">地图画已经跑过的路线和两个人的位置。里程 52pt（V6 是 44pt）。没填计划里程就不显示进度条。</div></div>
+
+<div class="cell"><div class="phone"><div class="map" data-map="run"></div>
+ <div class="top"><div class="round">‹</div><div class="spacer"></div><div class="round"><svg width="20" height="18" viewBox="0 0 20 18" fill="currentColor"><path d="M2 6h3.5L10 2v14l-4.5-4H2z"/><path d="M13 5.5a5 5 0 0 1 0 7M15.5 3a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg></div><div class="sos live">求助</div></div>
+ <div class="full"><div class="grab"></div><div class="st">陪跑中</div>
+ <div class="b1 km">2.40<small>公里</small></div><div class="b2 tm">18:32</div><p>用时</p><div class="b2 pc">7′43″</div><p>每公里配速</p></div>
+ <div class="bottom"><div class="cta"><svg width="20" height="18" viewBox="0 0 20 18" fill="currentColor"><path d="M2 6h3.5L10 2v14l-4.5-4H2z"/><path d="M13 5.5a5 5 0 0 1 0 7M15.5 3a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg> 播报当前数据</div></div></div>
+ <div class="cap">⑦ 跑步中 · 抽屉拉起</div><span class="new">要改</span>
+ <div class="note">和现在手机上的整屏数字一样大（96 / 56pt）。最大字号、读屏打开时直接是这一帧，不显示地图。</div></div>
+
+<div class="cell"><div class="phone"><div class="map" data-map="done"></div>
+ <div class="top"><div class="round">‹</div><div class="spacer"></div><div class="round"><svg width="20" height="18" viewBox="0 0 20 18" fill="currentColor"><path d="M2 6h3.5L10 2v14l-4.5-4H2z"/><path d="M13 5.5a5 5 0 0 1 0 7M15.5 3a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg></div></div>
+ <div class="msheet"><div class="grab"></div><div class="st">跑完了</div><div class="ss">和陈一起 · 7:02 – 7:44</div>
+ <div class="res"><div class="big km">5.20<small>公里</small></div><div><p>用时</p><b class="tm">42:10</b></div><div><p>每公里配速</p><b class="pc">8′04″</b></div></div>
+ <div class="who"><div class="av">陈</div><div><div class="n">陈*</div><div class="d">你们第 3 次一起跑</div></div><div class="chipbtn">设为固定搭档</div></div>
+ <div class="line" style="border-bottom:none">这次陪跑怎么样<span>往上拉评价 ›</span></div></div>
+ <div class="bottom"><div class="cta">完成</div></div></div>
+ <div class="cap">⑧ 跑完了 · 抽屉收起（默认）</div><span class="new">要改</span>
+ <div class="note">地图画整条路线。往上拉是现在的五档评价和本月累计，内容不变。</div></div>
+</div>
+
+<h2>陪跑员端</h2>
+<div class="row">
+<div class="cell"><div class="phone"><div class="map" data-map="arrived"></div>
+ <div class="top"><div class="round">‹</div><div class="spacer"></div><div class="round">···</div><div class="sos">求助</div></div>
+ <div class="msheet"><div class="grab"></div><div style="display:flex;align-items:center"><div><div class="st">陈就在你附近</div><div class="ss" style="color:#2F4BD6">左前方约 20 米</div></div><div class="dial"></div></div>
+ <div class="two"><div>打电话</div><div>找不到对方</div></div>
+ <div class="line" style="border-bottom:none">让陈的手机响起来<span>›</span></div></div>
+ <div class="bottom"><div class="cta">开始跑步</div></div></div>
+ <div class="cap">⑥ 汇合</div><span class="keep">现行，不改</span></div>
+
+<div class="cell"><div class="phone"><div class="map" data-map="run"></div>
+ <div class="top"><div class="round">‹</div><div class="spacer"></div><div class="sos live">求助</div></div>
+ <div class="msheet"><div class="grab"></div><div class="st">陪跑中</div>
+ <div class="stats"><div class="big km">2.40<small>公里</small></div><div><p>用时</p><b class="tm">18:32</b></div><div><p>每公里配速</p><b class="pc">7′43″</b></div></div>
+ <div class="prog"><i></i><p>目标 5 公里 · 还剩 2.6 公里</p></div></div>
+ <div class="trio"><div><div class="cb"><svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor"><path d="M11 2a6 6 0 0 0-6 6v4l-2 3.5h16L17 12V8a6 6 0 0 0-6-6zM8.5 17.5a2.5 2.5 0 0 0 5 0z"/></svg></div>让跑者手机响</div><div><div class="cb main"><i></i></div>长按 2 秒结束</div><div><div class="cb"><svg width="22" height="20" viewBox="0 0 20 18" fill="currentColor"><path d="M2 6h3.5L10 2v14l-4.5-4H2z"/><path d="M13 6l5 6M18 6l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></div>播报 · 未开</div></div></div>
+ <div class="cap">⑦ 跑步中 · 抽屉收起（默认）</div><span class="new">要改</span>
+ <div class="note">底部三个圆键和现在一样，位置不动。走散、收不到位置的黄色提示条出现在标题上面。</div></div>
+
+<div class="cell"><div class="phone"><div class="map" data-map="run"></div>
+ <div class="top"><div class="round">‹</div><div class="spacer"></div><div class="sos live">求助</div></div>
+ <div class="full"><div class="grab"></div><div class="st">陪跑中</div>
+ <div class="b1 km">2.40<small>公里</small></div><div class="b2 tm">18:32</div><p>用时</p><div class="b2 pc">7′43″</div><p>每公里配速</p></div>
+ <div class="trio"><div><div class="cb"><svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor"><path d="M11 2a6 6 0 0 0-6 6v4l-2 3.5h16L17 12V8a6 6 0 0 0-6-6zM8.5 17.5a2.5 2.5 0 0 0 5 0z"/></svg></div>让跑者手机响</div><div><div class="cb main"><i></i></div>长按 2 秒结束</div><div><div class="cb"><svg width="22" height="20" viewBox="0 0 20 18" fill="currentColor"><path d="M2 6h3.5L10 2v14l-4.5-4H2z"/><path d="M13 6l5 6M18 6l-5 6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></div>播报 · 未开</div></div></div>
+ <div class="cap">⑦ 跑步中 · 抽屉拉起</div><span class="new">要改</span>
+ <div class="note">就是现在手机上的这一屏，多了顶上的拖动条。</div></div>
+
+<div class="cell"><div class="phone"><div class="map" data-map="done"></div>
+ <div class="top"><div class="round">‹</div><div class="spacer"></div><div class="round">···</div><div class="sos">求助</div></div>
+ <div class="msheet"><div class="grab"></div><div class="st">跑完了</div><div class="ss">第 3 次和陈一起跑 · 7:02 – 7:44</div>
+ <div class="res"><div class="big km">5.20<small>公里</small></div><div><p>用时</p><b class="tm">42:10</b></div><div><p>每公里配速</p><b class="pc">8′04″</b></div></div>
+ <div class="line" style="border-top:1px solid var(--line);margin-top:16px">志愿时长<span style="font-size:17px;color:var(--ink);font-weight:600">45 分钟</span></div>
+ <div class="line" style="border-bottom:none">志愿服务星级 一星<span>再 6 小时到二星 ›</span></div></div>
+ <div class="bottom"><div class="cta">完成</div></div></div>
+ <div class="cap">⑧ 跑完了 · 抽屉收起（默认）</div><span class="new">要改</span>
+ <div class="note">地图画整条路线。往上拉是查看跑步记录、上报问题，内容不变。</div></div>
+</div>
+
+<script>
+const base = `
+  <div class="park"></div><div class="lake"></div>
+  <div class="lbl" style="left:60px;top:200px">朝阳公园</div>
+  <div class="road" style="left:0;right:0;top:330px;height:22px"></div>
+  <div class="road" style="left:268px;top:0;bottom:0;width:22px"></div>
+  <div class="road" style="left:0;top:250px;width:268px;height:12px"></div>
+  <div class="blk" style="left:300px;top:40px;width:80px;height:90px"></div>
+  <div class="blk" style="left:300px;top:140px;width:80px;height:100px"></div>
+  <div class="blk" style="left:300px;top:366px;width:80px;height:60px"></div>
+  <div class="rlbl" style="left:24px;top:357px">朝阳公园南路</div>
+  <div class="rlbl" style="left:293px;top:268px;writing-mode:vertical-rl">农展馆南路</div>`;
+const svg = (inner) => `<svg style="position:absolute;left:0;top:0" width="390" height="430">${inner}</svg>`;
+const maps = {
+  enroute: base + svg(`<polyline points="279,70 279,120" stroke="#1F2433" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <polyline points="279,120 279,341 205,341" stroke="#1F2433" stroke-width="3" stroke-dasharray="6 6" fill="none"/>`)
+    + `<div class="pinV" style="left:262px;top:104px">陈</div><div class="me" style="left:196px;top:332px"></div>
+       <div class="meetpin" style="left:118px;top:288px">南门 · 集合点</div>`,
+  arrived: base + svg(`<polyline points="279,70 279,341 226,341" stroke="#1F2433" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`)
+    + `<div class="me" style="left:182px;top:332px"></div><div class="pinV" style="left:212px;top:324px">陈</div>
+       <div class="meetpin" style="left:106px;top:288px">南门 · 你在这</div>`,
+  run: base + svg(`<polyline points="205,341 30,341 30,262 150,262" stroke="#2F7BF6" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`)
+    + `<div class="meetpin" style="left:182px;top:350px;background:#4A4F5C">起点 · 南门</div>
+       <div class="me" style="left:141px;top:253px"></div><div class="pinV" style="left:156px;top:236px;width:28px;height:28px;font-size:12px">陈</div>`,
+  done: base + svg(`<polyline points="205,341 30,341 30,262 262,262 262,341 205,341" stroke="#1E7A46" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`)
+    + `<div class="meetpin" style="left:150px;top:350px;background:#1E7A46">起点 · 终点 南门</div>`,
+};
+document.querySelectorAll('[data-map]').forEach(el => { el.innerHTML = maps[el.dataset.map]; });
+</script>
+</body>
+</html>

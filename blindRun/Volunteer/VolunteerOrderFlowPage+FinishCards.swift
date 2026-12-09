@@ -1,33 +1,48 @@
 import SwiftUI
 
-// MARK: - 陪跑员订单页 ⑧ 跑完了（整屏版，2026-12-01）
+// MARK: - 陪跑员订单页 ⑧ 跑完了（地图 + 抽屉，2026-12-10）
 //
-// 定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`，取代 v8 卡片页（#972）的版式。
-// 与盲人端 ⑧（`BlindRunCardsPage`）同一套骨架：标题「跑完了」→ 数字块（与跑步中同一个位置）
-// → 路线小图 → 跑者行（右边「上报问题」）→ 国标星级 →「查看跑步记录」；底部「完成」藏青胶囊。不套白卡。
+// 定稿 `docs/ui/mockups/run-map-drawer-20261210/`：外壳与出发、汇合、跑步中同一个 `BlindOrderTrackingView`，
+// 地图画整条路线；抽屉里是标题「跑完了」→ 数字块（收起小号、拉起大号）→ 志愿服务星级 → 跑者行（右边「上报问题」）→「查看跑步记录」。
+// 两档行数相同：「上报问题」是陪跑员对这一单提异议的唯一出口，不藏到拉起之后。底部「完成」藏青胶囊。不放竖线、不套白卡。
 extension VolunteerOrderFlowPage {
     func finishedCardsLayout(order: OrderDetailResponse) -> some View {
-        RunCardsScaffold(
-            gap: BlindRunCardsMetrics.finishedGap,
-            isFinished: true,
+        var input = mapInput ?? BlindTrackingMapInput(meetPoint: order.startCoordinate)
+        input.peerTitle = "跑者"
+        // 整条轨迹用跑完了页算数字的同一份 `/track`；没拉到就是空，地图退回集合点。
+        input.route = finishedTrack?.primaryRouteCoordinates ?? []
+        return BlindOrderTrackingView(
+            status: order.status,
+            mapInput: input,
             topBar: topBar(surface: .onMap),
-            bottom: OrderFlowBottomActions(owner: .volunteer, primary: trackingPrimary, safetyHub: nil, usesNavyPrimary: true, isPlain: true),
-            header: finishedHeader(order: order)
-        ) {
-            BlindRunHeroCard(stats: VolunteerRunFinishedSummary.stats(order: order, track: finishedTrack), isFinished: true)
+            bottom: OrderFlowBottomActions(owner: .volunteer, primary: trackingPrimary, safetyHub: nil, usesNavyPrimary: true),
+            handleLabel: BlindTrackingDrawerCopy.finishedHandleLabel,
+            handleHint: BlindTrackingDrawerCopy.runningHandleHint,
+            drawer: { detent in finishedDrawer(order: order, detent: detent) },
+            timeline: { EmptyView() },
+            footer: { footer() }
+        )
+        .environment(\.runScreenFlat, true)
+        .environment(\.runScreenFinished, true)
+    }
+
+    private func finishedDrawer(order: OrderDetailResponse, detent: BlindTrackingDrawerDetent) -> some View {
+        let stats = VolunteerRunFinishedSummary.stats(order: order, track: finishedTrack)
+        return VStack(alignment: .leading, spacing: BlindRunCardsMetrics.finishedGap) {
+            finishedHeader(order: order)
+            BlindRunHeroCard(stats: stats, isFinished: true, isCompact: detent == .collapsed)
                 .accessibilityIdentifier("volunteerRunFinishedHero")
-            BlindRunCardsRouteMap(track: finishedTrack)
+            VolunteerCompletionStarProgress()
             VolunteerFinishedRunnerCard(
                 order: order,
                 report: rows.first { $0.action == .reportIssue },
                 onReport: { onRowAction(.reportIssue) }
             )
-            VolunteerCompletionStarProgress()
             if let record = rows.first(where: { $0.action == .viewRunRecord }) {
                 runRecordLink(record)
             }
-            footer()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// 「跑完了」+「和李*一起 · 今天 7:02–7:44」。念法与焦点沿用 v7 抽屉标题（同一个 identifier，状态一变读屏焦点落这里）。

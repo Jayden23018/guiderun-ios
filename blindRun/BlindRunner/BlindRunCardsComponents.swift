@@ -55,6 +55,9 @@ struct BlindRunHeroCard: View {
     var spokenLabel: String?
     /// 陪跑员暂停时数字全部退成标签色：计时停了，数字不在走。
     var isDimmed = false
+    /// 地图页抽屉收起时的小号一行：里程 52pt，用时、配速 26pt 并排（定稿 `docs/ui/mockups/run-map-drawer-20261210/`）。
+    /// 念法与大号相同。最大字号下没有地图、抽屉恒为拉起，不会走到这里。
+    var isCompact = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var hasDistance: Bool { stats?.distanceKilometersText != nil }
@@ -62,8 +65,10 @@ struct BlindRunHeroCard: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            numbers
-                .opacity(hasDistance ? 1 : 0)
+            Group {
+                if isCompact { compactNumbers } else { numbers }
+            }
+            .opacity(hasDistance ? 1 : 0)
             if !hasDistance {
                 waiting
             }
@@ -104,6 +109,40 @@ struct BlindRunHeroCard: View {
                 metric(stats?.paceClockText, label: BlindRunCardsCopy.paceLabel, color: RunScreenPalette.pace)
             }
             .padding(.top, 8)
+        }
+    }
+
+    /// 收起档：一行三个数，标签在用时、配速上面。
+    private var compactNumbers: some View {
+        HStack(alignment: .lastTextBaseline, spacing: 20) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(stats?.distanceKilometersText ?? "0.00")
+                    .flowFont(RunScreenMetrics.compactDistanceFont, monospacedDigit: true)
+                    .tracking(FlowMetrics.runDistanceTracking)
+                    .foregroundColor(ink(RunScreenPalette.distance))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text(BlindRunCardsCopy.distanceUnit)
+                    .flowFont(RunScreenMetrics.compactUnitFont)
+                    .foregroundColor(RunScreenPalette.label)
+                    .fixedSize()
+            }
+            compactMetric(stats?.durationClockText, label: BlindRunCardsCopy.durationLabel, color: RunScreenPalette.duration)
+            compactMetric(stats?.paceClockText, label: BlindRunCardsCopy.paceLabel, color: RunScreenPalette.pace)
+        }
+    }
+
+    private func compactMetric(_ value: String?, label: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .flowFont(RunScreenMetrics.compactLabelFont)
+                .foregroundColor(RunScreenPalette.label)
+                .lineLimit(1)
+            Text(value ?? "--")
+                .flowFont(RunScreenMetrics.compactMetricFont, monospacedDigit: true)
+                .foregroundColor(ink(color))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
         }
     }
 

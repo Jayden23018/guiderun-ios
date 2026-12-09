@@ -4,7 +4,7 @@ import UIKit
 extension VolunteerInServiceView {
     // MARK: - 跑步中
 
-    /// v8 卡片页（#972），不再是地图 + 抽屉。求助只在这一态走云端（`VolunteerOrderSOSMode`）。右上角打开跑步中求助面板（V5），
+    /// 地图 + 抽屉（2026-12-10 起，同出发 / 汇合两屏的外壳 `BlindOrderTrackingView`）。求助只在这一态走云端（`VolunteerOrderSOSMode`）。右上角打开跑步中求助面板（V5），
     /// 面板里的紧急按钮轻点弹锁定文案的二次确认、长按 3 秒直发。
     ///
     /// 每秒一拍：信号卡 8 秒收起、5 分钟过期、走散提示 60 秒收起都是 `(状态, 现在)` 的函数，不存。
@@ -15,6 +15,7 @@ extension VolunteerInServiceView {
                 order: order,
                 stats: viewModel.blindStats,
                 isPeerLocationFresh: viewModel.latestBlindSample != nil,
+                mapInput: trackingMapInput(order: order),
                 isFinishing: viewModel.isPerformingAction,
                 isFinishEnabled: !viewModel.isTransitionPending,
                 onBack: { dismiss() },
@@ -97,14 +98,15 @@ extension VolunteerInServiceView {
 
     /// v7 地图（#945）：集合点、跑者实时位置、本机位置。坐标一律 GCJ-02：
     /// 跑者位置只收后端坐标系那一份，「我」取 `effectiveBackendLocation`（唯一一次转换，同盲人端）。
-    /// 只剩出发 / 汇合两屏用地图：跑步中、跑完了换成 v8 卡片页（#972），这两屏没有已跑路线（同盲人端 #968）。
+    /// 出发、汇合、跑步中、跑完了四屏共用。跑步中的已跑路线取 `viewModel.blindRoute`（与数字同一次 `/track` 响应）。
+    /// 跑完了的整条路线由 `VolunteerOrderFlowPage.finishedCardsLayout` 用 `trackViewModel.track` 覆盖。
     private func trackingMapInput(order: OrderDetailResponse) -> BlindTrackingMapInput {
         let runner = viewModel.latestBlindSample.flatMap { $0.system == .gcj02Backend ? $0.coordinate : nil }
         return BlindTrackingMapInput(
             meetPoint: order.startCoordinate,
             volunteer: runner,
             me: locationService.currentLocation == nil ? nil : locationService.effectiveBackendLocation,
-            route: [],
+            route: viewModel.blindRoute,
             peerTitle: "跑者"
         )
     }
