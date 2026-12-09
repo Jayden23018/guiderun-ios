@@ -191,6 +191,7 @@ struct VolunteerRunHelpPanel: View {
     let onEmergency: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showsConfirm = false
     @State private var pressStartedAt: Date?
     @State private var showsLocalCall = false
@@ -211,55 +212,27 @@ struct VolunteerRunHelpPanel: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(VolunteerRunCopy.helpTitle)
-                        .flowFont((24, .heavy, .title2))
-                        .foregroundColor(AppColors.Flow.primaryText)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(VolunteerRunCopy.helpSubtitle)
-                        .flowFont(FlowV2Fonts.callout())
-                        .foregroundColor(AppColors.Flow.secondaryText)
-                }
-                .padding(.bottom, 8)
-
-                if !isPaused {
-                    row(
-                        systemImage: "pause.circle.fill",
-                        title: VolunteerRunCopy.pauseRowTitle(runnerName),
-                        subtitle: Self.cloudRowSubtitle(normal: VolunteerRunCopy.pauseRowSubtitle, isSessionExpired: isSessionExpired),
-                        subtitleIsProblem: isSessionExpired,
-                        isBusy: isTogglingPause,
-                        isEnabled: !isSessionExpired,
-                        identifier: "volunteerRunHelpPause"
-                    ) {
-                        dismiss()
-                        onPause()
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // AX 档求助键钉底（#790）：原先排在滚动内容最后，AX5 下被前三张卡挤到屏幕外。读屏顺序不变。
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) { scrollingRows }
+                            .padding(EdgeInsets(top: 24, leading: 24, bottom: 12, trailing: 24))
                     }
+                    VStack(alignment: .leading, spacing: 12) { pinnedActions }
+                        .padding(EdgeInsets(top: 8, leading: 24, bottom: 34, trailing: 24))
                 }
-                ringRow
-                supportRow
-                Group {
-                    switch emergencyMode {
-                    case .cloud: emergencyButton
-                    case .localCallSessionExpired: localCallButton
+                .accessibilityElement(children: .contain) // 不加的话下面的 identifier 会盖掉子元素的
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        scrollingRows
+                        pinnedActions
                     }
+                    .padding(EdgeInsets(top: 24, leading: 24, bottom: 34, trailing: 24))
                 }
-                .padding(.top, 4)
-
-                // frame 要挂在 label 里面：挂在 Button 外面只撑大布局，不撑大点击区（真机审计报过 18pt）。
-                Button { dismiss() } label: {
-                    Text(VolunteerRunCopy.dismiss)
-                        .flowFont(FlowV2Fonts.callout(bold: true))
-                        .foregroundColor(AppColors.Flow.accent)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("volunteerRunHelpDismiss")
             }
-            .padding(EdgeInsets(top: 24, leading: 24, bottom: 34, trailing: 24))
         }
         .background(AppColors.Flow.surface)
         .emergencyConfirmationAlert(isPresented: $showsConfirm, audience: .volunteer) {
@@ -427,5 +400,62 @@ struct VolunteerRunHelpPanel: View {
         .accessibilityHint(EmergencyCallContext.volunteerSessionExpired.accessibilityHint)
         .accessibilityIdentifier("volunteerRunHelpLocalCall")
         .emergencyCallOptionsDialog(isPresented: $showsLocalCall, context: .volunteerSessionExpired, primaryContact: nil)
+    }
+}
+
+// 写在结构体外：`VolunteerRunHelpPanel` 的类型体已到 SwiftLint 上限（#488）。
+extension VolunteerRunHelpPanel {
+    @ViewBuilder
+    private var scrollingRows: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(VolunteerRunCopy.helpTitle)
+                .flowFont((24, .heavy, .title2))
+                .foregroundColor(AppColors.Flow.primaryText)
+                .accessibilityAddTraits(.isHeader)
+            Text(VolunteerRunCopy.helpSubtitle)
+                .flowFont(FlowV2Fonts.callout())
+                .foregroundColor(AppColors.Flow.secondaryText)
+        }
+        .padding(.bottom, 8)
+
+        if !isPaused {
+            row(
+                systemImage: "pause.circle.fill",
+                title: VolunteerRunCopy.pauseRowTitle(runnerName),
+                subtitle: Self.cloudRowSubtitle(normal: VolunteerRunCopy.pauseRowSubtitle, isSessionExpired: isSessionExpired),
+                subtitleIsProblem: isSessionExpired,
+                isBusy: isTogglingPause,
+                isEnabled: !isSessionExpired,
+                identifier: "volunteerRunHelpPause"
+            ) {
+                dismiss()
+                onPause()
+            }
+        }
+        ringRow
+        supportRow
+    }
+
+    /// 紧急求助（或登录过期时的本地拨号）与「没事了，继续跑」。AX 档钉在面板底部。
+    @ViewBuilder
+    private var pinnedActions: some View {
+        Group {
+            switch emergencyMode {
+            case .cloud: emergencyButton
+            case .localCallSessionExpired: localCallButton
+            }
+        }
+        .padding(.top, 4)
+
+        // frame 要挂在 label 里面：挂在 Button 外面只撑大布局，不撑大点击区（真机审计报过 18pt）。
+        Button { dismiss() } label: {
+            Text(VolunteerRunCopy.dismiss)
+                .flowFont(FlowV2Fonts.callout(bold: true))
+                .foregroundColor(AppColors.Flow.accent)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("volunteerRunHelpDismiss")
     }
 }

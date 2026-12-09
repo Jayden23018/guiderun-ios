@@ -148,7 +148,6 @@ struct VolunteerFinishLongPressButton: View {
     /// 走满 2 秒那一刻 SwiftUI 也会送来一次「松手了」。没有这个标志位，
     /// 松手那条分支会把填充立刻归零 —— 用户按到底看到的是进度条弹回去。
     @State private var didFire = false
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ringVisual
@@ -213,7 +212,9 @@ struct VolunteerFinishLongPressButton: View {
                 }
             }
             .frame(width: diameter, height: diameter)
-            if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
+            // 按住时文字换成「还剩 N 秒」：按最长的空闲文案占位，大字号下行数变了底栏也不变高，圆键不在手指下移位（#790）。
+            ZStack {
+                RunKeyCaption(text: VolunteerFinishLongPress.ringIdleTitle).hidden()
                 RunKeyCaption(text: ringLabel)
             }
         }

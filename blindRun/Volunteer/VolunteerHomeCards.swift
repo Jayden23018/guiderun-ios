@@ -5,8 +5,54 @@ import SwiftUI
 
 struct VolunteerCurrentOrderCard: View {
     let order: OrderDetailResponse
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            accessibilitySizeLayout
+                .modifier(CurrentOrderCardChrome())
+        } else {
+            regularLayout
+                .modifier(CurrentOrderCardChrome())
+        }
+    }
+
+    /// 辅助功能字号（#790）：一行装不下左右两列，改成从上到下排、每项都不截断。
+    /// 并排时 AX5 下左列只剩一指宽，「已约好」挤成一字一行，日期截成「2026…」、地点截成「朝阳公…」。
+    /// 读屏念的是外层 `NavigationLink` 上的整句标签，与这里的排法无关。
+    private var accessibilitySizeLayout: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: order.status.statusSymbolName)
+                    .font(.title3)
+                    .foregroundColor(order.status.statusColor)
+                    .accessibilityHidden(true)
+                (Text("当前订单 ").foregroundColor(AppColors.textSecondary)
+                    + Text(order.status.displayName).foregroundColor(order.status.statusColor))
+                    .font(AppFonts.caption().weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(order.blindName ?? "盲人跑者")
+                .font(AppFonts.body().weight(.bold))
+                .foregroundColor(AppColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(order.startAddress ?? "")
+                .font(AppFonts.caption())
+                .foregroundColor(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text((order.plannedStart ?? "").displayDateTime)
+                .font(AppFonts.caption())
+                .foregroundColor(AppColors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Label("进入", systemImage: "chevron.right")
+                .labelStyle(.titleAndIcon)
+                .font(AppFonts.caption().weight(.semibold))
+                .foregroundColor(AppColors.primary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var regularLayout: some View {
         HStack(spacing: 12) {
             Image(systemName: order.status.statusSymbolName)
                 .font(.title3)
@@ -52,11 +98,18 @@ struct VolunteerCurrentOrderCard: View {
                     .foregroundColor(AppColors.primary)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(AppColors.background.opacity(0.94))
-        .clipShape(RoundedRectangle(cornerRadius: VolunteerHomeRadius.card, style: .continuous))
-        .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 5)
+    }
+}
+
+/// 当前订单卡的白底、圆角与阴影。两种字号的排法共用。
+private struct CurrentOrderCardChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(AppColors.background.opacity(0.94))
+            .clipShape(RoundedRectangle(cornerRadius: VolunteerHomeRadius.card, style: .continuous))
+            .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 5)
     }
 }
 

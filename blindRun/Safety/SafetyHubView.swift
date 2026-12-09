@@ -143,7 +143,7 @@ struct BlindSafetyHubView: View {
 
             VStack(spacing: 0) {
                 dismissButton
-                header
+                if !dynamicTypeSize.isAccessibilitySize { header } // AX 档改在 tileGrid 里随方格滚（#790）：钉在这里时 AX5 下滚动区压成 0 高，方格看不到也滑不动
                 tileGrid
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -253,7 +253,7 @@ struct BlindSafetyHubView: View {
     /// 每格 1.5pt 粗边框，**不用浅色底块**。低对比敏感度与管状视力用户看不清浅色块，
     /// 而边框在任何对比度下都还是一条线（张梦蝶 2023 §4.2）。
     private var tileGrid: some View {
-        ScrollView {
+        ScrollView { if dynamicTypeSize.isAccessibilitySize { header } // 见 body 里同一条判断
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(tiles, id: \.self) { option in
                     // 🚩 identifier **逐条写成字面量**，不走一个返回 String 的 helper —— `guard.mjs` 的

@@ -239,7 +239,8 @@ struct VolunteerRunningPage<Footer: View>: View {
     /// 一排三个圆键，中间那个大。平时：响铃 · 长按结束 · 播报；暂停中：响铃 · 继续 · 长按结束（一屏只有一个大键）。
     /// 读屏顺序就是从左到右。暂停中不放播报开关：计时停着，没有东西可播。
     private var bottomControls: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        // AX 档说明文字折成几行、行数不一，按顶边对齐让三个圆键在同一高度（#790）；常规字号仍按底边对齐。
+        HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .bottom, spacing: 8) {
             VolunteerRunRingCard(
                 runnerNameSpoken: order.runnerShortName.unmaskedForSpeech,
                 isRinging: isRinging,
@@ -279,9 +280,7 @@ struct VolunteerRunningPage<Footer: View>: View {
                     .frame(width: RunScreenMetrics.mainKeyDiameter, height: RunScreenMetrics.mainKeyDiameter)
                     .background(Circle().fill(RunScreenPalette.mainKey))
                     .accessibilityHidden(true)
-                if RunScreenMetrics.showsKeyCaption(dynamicTypeSize) {
-                    RunKeyCaption(text: VolunteerRunCopy.resume)
-                }
+                RunKeyCaption(text: VolunteerRunCopy.resume)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
