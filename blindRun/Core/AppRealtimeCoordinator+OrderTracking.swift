@@ -72,8 +72,10 @@ extension AppRealtimeCoordinator {
     func completeOrderRefresh(_ orderID: Int64) {
         orderRefreshRetryTasks.removeValue(forKey: orderID)?.cancel()
         orderRefreshRetryCounts.removeValue(forKey: orderID)
-        pendingOrderRefreshIDs.remove(orderID)
-        pendingOrderRefreshRequests.removeValue(forKey: orderID)
+        // 两个集合都是 `@Published`，原地删一个不存在的元素也会发布；每 5 秒一次的轮询都走这里，
+        // 所以先判在不在，免得根视图上的订阅者白白重算。
+        if pendingOrderRefreshIDs.contains(orderID) { pendingOrderRefreshIDs.remove(orderID) }
+        if pendingOrderRefreshRequests[orderID] != nil { pendingOrderRefreshRequests.removeValue(forKey: orderID) }
     }
 
     func failOrderRefresh(_ orderID: Int64) {

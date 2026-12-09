@@ -360,7 +360,7 @@ final class MainRunLoopWatchdog: @unchecked Sendable {
         timer = source
         stateLock.unlock()
 
-        source.schedule(deadline: .now() + 1, repeating: 1)
+        source.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(250)) // 合并唤醒；最多隔 1.25 秒，仍低于 2 秒卡顿线
         source.setEventHandler { [weak self] in
             self?.sample()
         }

@@ -31,7 +31,7 @@ extension AMapContainer {
     }
 
     /// 主路线按当前边距取景，并记下这次用的边距和地图尺寸。
-    func fitPrimary(_ overlay: MAPolyline, signature: String, on mapView: MAMapView, coordinator: Coordinator) {
+    func fitPrimary(_ overlay: MAPolyline, signature: MapPolylineSignature, on mapView: MAMapView, coordinator: Coordinator) {
         mapView.setVisibleMapRect(overlay.boundingMapRect, edgePadding: fitEdgePadding, animated: false)
         coordinator.lastFittedPrimarySignature = signature
         coordinator.lastFittedPadding = fitEdgePadding

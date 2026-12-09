@@ -63,8 +63,8 @@ extension AppRealtimeCoordinator {
 
     static func parseISO8601(_ value: String?) -> Date? {
         guard let value else { return nil }
-        let formatter = ISO8601DateFormatter()
-        return formatter.date(from: value) ?? ISO8601DateFormatter.withoutFractionalSeconds.date(from: value)
+        // 默认构造的 `ISO8601DateFormatter` 选项就是 `.withInternetDateTime`，与缓存的这份相同；每条消息都要算，不再现建。
+        return ISO8601DateFormatter.withoutFractionalSeconds.date(from: value)
     }
 }
 

@@ -73,6 +73,9 @@ final class RunLiveActivityController {
     /// 可以同时存在多张卡，不结束的话锁屏上会并排出现两张。
     private(set) var activeOrderID: Int64?
 
+    /// 最近一次推给这张卡的内容。跑动中每 10 秒同步一次，数字没变（暂停、站着）就不再让小组件重渲染。
+    private var lastSyncedContent: RunLiveActivityAttributes.ContentState?
+
     /// 已经推了「跑完了」、正在锁屏上留 30 分钟的卡。`end()` 不许把它们一起收掉 ——
     /// 协调器跑完时是 `finish(...)` 紧跟 `end()`，而那时系统里这张卡的状态可能还没变成 `.ended`。
     private var lingeringActivityIDs: Set<String> = []
@@ -125,6 +128,8 @@ final class RunLiveActivityController {
         // 认回来的那张只要是同一单、同一端，就接着用 —— 这是进程重启后**不出现两张卡**
         // 的唯一办法。`partnerName` 住在 `ContentState` 里，所以这条路径也能把顶行补上。
         if let activity, activeOrderID == orderID, activity.attributes.side == side {
+            guard content != lastSyncedContent else { return }
+            lastSyncedContent = content
             Task { await activity.update(ActivityContent(state: content, staleDate: nil)) }
             #if DEBUG
             eventsForTesting.append("update:\(orderID)")
@@ -152,6 +157,7 @@ final class RunLiveActivityController {
     func end() {
         activity = nil
         activeOrderID = nil
+        lastSyncedContent = nil
         #if DEBUG
         eventsForTesting.append("end")
         #endif
@@ -192,6 +198,7 @@ final class RunLiveActivityController {
         lingeringActivityIDs.insert(running.id)
         activity = nil
         activeOrderID = nil
+        lastSyncedContent = nil
         #if DEBUG
         eventsForTesting.append("finish:\(orderID)")
         #endif
@@ -211,6 +218,7 @@ final class RunLiveActivityController {
         guard let running = Activity<RunLiveActivityAttributes>.activities.first(where: { $0.activityState != .ended }) else { return }
         activity = running
         activeOrderID = running.attributes.orderID
+        lastSyncedContent = nil
         #if DEBUG
         eventsForTesting.append("adopt:\(running.attributes.orderID)")
         #endif
@@ -242,6 +250,7 @@ final class RunLiveActivityController {
                 pushType: nil
             )
             activeOrderID = orderID
+            lastSyncedContent = content
             #if DEBUG
             eventsForTesting.append("start:\(orderID):\(side.rawValue)")
             #endif
