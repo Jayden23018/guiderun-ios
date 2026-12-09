@@ -114,7 +114,7 @@ PERMISSIONS
 - Notifications: new orders and order status.
 
 NO HIDDEN FEATURES (Guideline 2.5.19)
-No hidden, dormant or remotely enabled features. Our development-only mock server and server switcher are compiled out of this build; it always uses our production server. The 星火 tab shows only aggregated counts of volunteers and runners on a map.
+No hidden, dormant or remotely enabled features. Our development-only mock server and server switcher are compiled out of this build; it always uses our production server.
 
 HELP / SOS - PLEASE DO NOT TRIGGER
 The help (SOS) button only sends an alert while a run is in progress. The alert goes to our real support staff, and the server texts the account's emergency contact. It does not call the police or an ambulance. At any other time the help button only offers to dial the emergency contact or 110/120. Please do not dial them either.
@@ -126,7 +126,7 @@ The help (SOS) button only sends an alert while a run is in progress. The alert 
 本仓库是公开的，这里只记会影响填表和审核的事实：
 
 - **跑者审核号**（填进 Sign-in 字段）：已实名；紧急联系人 1 个，填的是团队自己的号码 —— 审核员误触求助时短信发到我们自己手里；没有未完成的订单。
-- **陪跑员审核号**：已认证，人脸和资质已批，必修培训已完成，上报位置后可以收到派单。
+- **陪跑员审核号**：已认证，人脸已过（12-09 起资质证书选填，不影响接单），必修培训已完成，上报位置后可以收到派单。
 - **验证码固定，内测期内不关**。唯一开关是生产启动参数 `-Dsms.test-phones`。**审核结束后通知后端把这对号移除**：两个号连号、可枚举，等于免密登录（#454、#641）。
 - 两个号码属于真实可分配的号段，不保证是空号 ⇒ §2.2 里「Please do not dial any number shown」要保留。
 - 这两个号第一次配对会走通话磨合，审核员两边各点一次「合适」就能过，后端不需要预置磨合记录。
