@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - 订单页 v7 抽屉内容：⑤ 出发 ⑥ 已到达（#918；⑦ ⑧ 见 `BlindRunCardsPage`）
+// MARK: - 订单页 v7 抽屉内容：⑤ 出发 ⑥ 已到达（#918；⑦ ⑧ 见 `BlindRunDrawerContent`）
 
 /// 抽屉里随状态换的那一段。地图、拖动条、竖线、底栏都在外壳 `BlindOrderTrackingView` 里。
 ///
@@ -27,7 +27,7 @@ struct BlindOrderTrackingDrawer: View {
                 // 陪跑员行（含「打电话」）这三秒留着，不让版面在手指下跳（同骨架倒计时保留拨号版位）。
                 volunteerRow
             case .running, .finished:
-                // ⑦ ⑧ 2026-11-12 起走卡片页（`BlindRunCardsPage`，#968），不进这个抽屉。
+                // ⑦ ⑧ 的抽屉内容是 `BlindRunDrawerContent`（由调用方分流），不进这里。
                 EmptyView()
             case .beforeRun:
                 header

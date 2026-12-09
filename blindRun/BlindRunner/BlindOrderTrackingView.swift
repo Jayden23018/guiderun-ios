@@ -24,13 +24,12 @@ struct BlindTrackingMapInput {
 ///   （`docs/ui/mockups/run-map-drawer-20261210/DECISION.md`）。出发 / 已到达两档内容相同，忽略这个参数即可。
 ///
 /// 竖线（`BlindOrderTimelineView`）与顶栏（`BlindOrderTopBar`，`.onMap`）都是 #917 的组件，由调用方传进来。
-struct BlindOrderTrackingView<TopBar: View, Bottom: View, Drawer: View, Timeline: View, Footer: View>: View {
+struct BlindOrderTrackingView<TopBar: View, Drawer: View, Timeline: View, Footer: View>: View {
     let status: RunOrderStatus
     let mapInput: BlindTrackingMapInput
     /// 返回 / 重复当前状态 / 右上角求助。压在地图上；最大字号下排在抽屉上面。
     let topBar: TopBar
-    /// 贴底操作区。多数状态是 `OrderFlowBottomActions`；陪跑员陪跑中是三枚圆键。
-    let bottom: Bottom
+    let bottom: OrderFlowBottomActions
     /// 拖动条的读屏标签与提示。默认说的是竖线（「展开后能看到每一步的进度」），陪跑中 / 跑完了拉起来看到的不是竖线，由调用方换掉。
     var handleLabel = BlindTrackingDrawerCopy.handleLabel
     var handleHint = BlindTrackingDrawerCopy.handleHint
@@ -68,6 +67,11 @@ struct BlindOrderTrackingView<TopBar: View, Bottom: View, Drawer: View, Timeline
             bottom
         }
         .background(AppColors.Flow.page)
+        // 每个状态进来都是收起档（定稿「抽屉收起（默认）」）。四态共用一个视图身份，不重置的话上一态拉起的抽屉会带进下一态。
+        .onChange(of: status) { _ in
+            isExpanded = false
+            dragTranslation = 0
+        }
     }
 
     // MARK: - 地图 + 抽屉

@@ -74,7 +74,7 @@ struct BlindRunHeroCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, isCompact ? 0 : 8)
+        .padding(.horizontal, 8)
         // 竖直方向永远按自己的高度排：页面竖直居中时内容一多，`minimumScaleFactor` 会把数字竖着压小（装机截图里跑者端就是这样）。
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)

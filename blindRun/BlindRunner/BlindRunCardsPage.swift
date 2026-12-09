@@ -96,8 +96,6 @@ struct BlindRunDrawerContent<Cards: View>: View {
     var isLiveSharing = false
     /// 订单上的计划里程（米）。`nil` = 没填，计划进度卡不出现。
     var plannedDistanceMeters: Int?
-    /// 点抽屉下面的空白 = 按一次主按钮（陪跑中「听当前状态」）。`nil` = 空白不可点。只在拉起档里出现。
-    var onTapBlank: (() -> Void)?
     /// 陪跑员请求结束、在等跑者确认安全时的确认卡（#902）。排在最前面，读屏从这里开始第一个就是它。
     var finishSafetyCard: BlindFinishSafetyCard?
     /// ⑧ 副标题后半句「今天 7:02 – 7:44」（#970）。`nil` = 还没拿到或拿不到，副标题只写「和陈*一起」。
@@ -105,17 +103,12 @@ struct BlindRunDrawerContent<Cards: View>: View {
     /// 数字块下面的行（已完成：陪跑员、评价、本月累计）。
     @ViewBuilder let cards: () -> Cards
 
-    /// 拉起档下面留给「点空白」的最小高度。
-    private static var blankMinHeight: CGFloat { 160 }
-
     var body: some View {
         VStack(alignment: .leading, spacing: gap) {
             if let finishSafetyCard { finishSafetyCard }
             header
                 .padding(.bottom, BlindRunCardsMetrics.runningGap - gap)
             BlindRunHeroCard(stats: stats, isFinished: isFinished, isCompact: detent == .collapsed)
-                // 小号数字没有自己的左右内边距，这里补上，与标题左对齐。
-                .padding(.horizontal, detent == .collapsed ? 8 : 0)
                 .accessibilityIdentifier("blindRunCardsHero")
             if !isFinished {
                 BlindRunPlanCard(plannedMeters: plannedDistanceMeters, stats: stats)
@@ -123,19 +116,9 @@ struct BlindRunDrawerContent<Cards: View>: View {
                 shareStatusCard
             }
             cards()
-            if let onTapBlank, detent == .expanded { blankArea(onTapBlank) }
         }
         .environment(\.runScreenFlat, true)
         .environment(\.runScreenFinished, isFinished)
-    }
-
-    /// 主按钮样子不变，可点范围扩到这一截空白。对读屏隐藏：读屏用户走主按钮本身。
-    private func blankArea(_ action: @escaping () -> Void) -> some View {
-        Color.clear
-            .frame(maxWidth: .infinity, minHeight: Self.blankMinHeight)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: action)
-            .accessibilityHidden(true)
     }
 
     /// 卡与卡的间距：陪跑中 14，已完成 10（标题到彩色卡两屏都是 14，彩色卡因此在同一个位置）。
@@ -218,7 +201,9 @@ struct BlindRunFinishedCards: View {
 
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var speechService: SpeechService
-    @StateObject private var feedback = RunnerRunFeedbackViewModel()
+    /// 由页面持有（`BlindOrderStatusView.runFeedback`）：转横屏、调到最大字号时外壳会换分支重建这一块，
+    /// 评价草稿放在这里面的话就丢了。
+    @ObservedObject var feedback: RunnerRunFeedbackViewModel
     @StateObject private var homeRunModel = BlindHomeIdleModel()
 
     var body: some View {
@@ -337,5 +322,19 @@ struct BlindRunCardsRouteMap: View {
             isDecorative: true,
             mutedBasemap: true
         )
+    }
+}
+
+/// 陪跑中抽屉拉起后，内容下面那一截空白：点它等于按一次主按钮（「播报当前数据」），主按钮样子不变。
+/// 排在结果面之后（外壳的最后一格），不把失败提示挤到屏幕外。对读屏隐藏：读屏用户走主按钮本身。
+struct BlindRunTapBlankArea: View {
+    let action: () -> Void
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity, minHeight: 160)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+            .accessibilityHidden(true)
     }
 }

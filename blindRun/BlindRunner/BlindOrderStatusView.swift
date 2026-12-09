@@ -283,6 +283,7 @@ struct BlindOrderStatusView: View {
     @StateObject var viewModel = BlindOrderStatusViewModel()
     @StateObject var trackViewModel = CompletedTrackSummaryViewModel()
     @StateObject var finishTimes = BlindRunFinishTimesModel() // ⑧ 副标题的时段（#970）
+    @StateObject var runFeedback = RunnerRunFeedbackViewModel() // ⑧ 评价草稿与搭档状态，页面持有（外壳换分支时不丢）
     @StateObject var shareViewModel = RunPlanLiveShareViewModel()
     /// 举报 / 不再匹配此人。入口在「···」，弹层挂在页面根上，结果一行在正文 footer（`CounterpartSafetyMenu`）。
     @StateObject var counterpartSafety = CounterpartBlockViewModel()

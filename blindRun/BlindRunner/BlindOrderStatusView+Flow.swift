@@ -97,18 +97,21 @@ extension BlindOrderStatusView {
                     place: order.meetSpotNote?.nilIfBlank ?? order.startAddress?.nilIfBlank
                 ) {
                     BlindOrderTimelineView(input: input) { _ in EmptyView() }
+                } else if usesRunDrawer, !isFinished {
+                    // ⑦ 不放竖线。这一格只在抽屉拉起后看得见、点得到（外壳按进度给透明度），正好放「点空白 = 按主按钮」：
+                    // 「播报当前数据」按错了没有后果；「完成」会离开页面，所以 ⑧ 不给。
+                    BlindRunTapBlankArea { handleFlowPrimaryAction(presentation, order: order) }
                 }
             },
             footer: { flowSkeletonFooter(order) }
         )
     }
 
-    /// 地图上的路线。跑完了画整条（跑后拉的轨迹，不足两个点当没有）。
-    /// 陪跑中没有：已跑路线的实时轨迹（`liveRunRoute`）#1100 删了（改版后没人读），这一页也没有别的现成来源，
-    /// 传空数组，地图退成只画两个人的位置。不为它新增请求。
+    /// 跑完了地图上的整条路线：跑后拉的轨迹；还没拉到时先用跑步中最后一次拿到的那份，地图不至于先退回集合点再跳。
     private func finishedRoute(_ order: OrderDetailResponse) -> [CLLocationCoordinate2D] {
-        guard order.status == .completed, let route = trackViewModel.track?.primaryRouteCoordinates, route.count >= 2 else { return [] }
-        return route
+        guard order.status == .completed else { return [] }
+        if let route = trackViewModel.track?.primaryRouteCoordinates, route.count >= 2 { return route }
+        return viewModel.liveRunRoute
     }
 
     /// ⑦ 陪跑中 / ⑧ 已完成的抽屉内容（定稿 `run-map-drawer-20261210/`，数字块与行沿用 `run-screen-fullbleed-20261201/`）。
@@ -127,8 +130,6 @@ extension BlindOrderStatusView {
             isLocationFresh: viewModel.isDeviceLocationFresh,
             isLiveSharing: shareViewModel.isLiveSharing,
             plannedDistanceMeters: order.plannedDistanceMeters,
-            // 只有陪跑中把空白也算作主按钮：「听当前状态」按错了没有后果，「完成」会离开页面。
-            onTapBlank: isFinished ? nil : { handleFlowPrimaryAction(presentation, order: order) },
             finishSafetyCard: order.isAwaitingBlindSafetyConfirmation
                 ? BlindFinishSafetyCard(isConfirming: viewModel.isPerformingAction) { Task { await viewModel.confirmSafe() } }
                 : nil,
@@ -137,7 +138,7 @@ extension BlindOrderStatusView {
             // 跑步中不放「让陪跑员的手机响」（负责人 2026-12-01 装机后：「太大太丑，而且也不能让他手机响，删掉这个按钮」）。
             // 汇合阶段（⑥ 抽屉）那一枚不受影响。
             if isFinished {
-                BlindRunFinishedCards(order: order, isExpanded: detent == .expanded)
+                BlindRunFinishedCards(order: order, isExpanded: detent == .expanded, feedback: runFeedback)
             }
         }
     }

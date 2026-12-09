@@ -100,7 +100,7 @@ struct VolunteerRunningHero: Equatable {
 }
 
 /// 陪跑员跑步中那一屏（整屏版，2026-12-01；定稿 `docs/ui/mockups/run-screen-fullbleed-20261201/`，取代 v8 卡片页 #972）。
-/// 与盲人端 ⑦（`BlindRunCardsPage`）同一套骨架：整屏一种底色，标题「陪跑中」→ 一条提示（走散 / 收不到位置 / 电量低 / 定位弱）
+/// 与盲人端 ⑦（`BlindRunDrawerContent`）同一套内容：标题「陪跑中」→ 一条提示（走散 / 收不到位置 / 电量低 / 定位弱）
 /// → 数字块（里程、用时、每公里配速）→ 计划进度 → 结果面；
 /// 底部三个圆键：让跑者手机响、长按 2 秒结束（中间，#962 删了取消）、耳机语音播报。暂停中换成：让跑者手机响、继续（中间）、长按结束。
 /// 右上角红色实心「求助」开跑步中求助面板（V5，面板本身不改）。
@@ -172,10 +172,10 @@ struct VolunteerRunningPage<Footer: View>: View {
                 onHelp: onHelp
             ),
             bottom: OrderFlowBottomActions(
-                owner: .volunteer, primary: nil, secondary: AnyView(bottomControls), safetyHub: nil, isPlain: true
+                owner: .volunteer, primary: nil, secondary: AnyView(bottomControls), safetyHub: nil
             ),
-            handleLabel: "跑步数据",
-            handleHint: "双击切换展开和收起，展开后数字更大",
+            handleLabel: BlindTrackingDrawerCopy.runningHandleLabel,
+            handleHint: BlindTrackingDrawerCopy.runningHandleHint,
             drawer: { detent in drawerContent(hero: hero, detent: detent) },
             timeline: { EmptyView() },
             footer: { footer() }

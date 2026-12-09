@@ -6,7 +6,7 @@ import SwiftUI
 /// - ① 邀请、④ 约好、⑨ 跑者已取消：顶栏 + 深色头 + 白底抽屉（地点、五步竖线、当前步那张卡）+ 底部一枚深色主按钮
 ///   （外壳 `BlindOrderStageScaffold`）；
 /// - ⑤ 出发、⑥ 汇合：上半屏地图常驻 + 下半屏抽屉，竖线拉起抽屉才渐显（外壳 `BlindOrderTrackingView`）；
-/// - ⑧ 跑完了：v8 卡片页（#972，外壳 `RunCardsScaffold`，`VolunteerOrderFlowPage+FinishCards.swift`）。
+/// - ⑧ 跑完了：地图 + 抽屉（2026-12-10 起，`VolunteerOrderFlowPage+FinishCards.swift`）。
 /// 跑步中是另一个结构体 `VolunteerRunningPage`，用同一个卡片页外壳。
 ///
 /// 动效只留淡入淡出、当前步圆点、竖线生长（定稿第 5 条）：不再有弹簧、缩放、滑入、绳子画出。

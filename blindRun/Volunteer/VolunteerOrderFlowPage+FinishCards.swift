@@ -3,8 +3,8 @@ import SwiftUI
 // MARK: - 陪跑员订单页 ⑧ 跑完了（地图 + 抽屉，2026-12-10）
 //
 // 定稿 `docs/ui/mockups/run-map-drawer-20261210/`：外壳与出发、汇合、跑步中同一个 `BlindOrderTrackingView`，
-// 地图画整条路线；抽屉收起是标题「跑完了」→ 数字块 → 志愿时长 → 志愿服务星级，
-// 拉起后多出跑者行（右边「上报问题」）与「查看跑步记录」。底部「完成」藏青胶囊。不放竖线、不套白卡。
+// 地图画整条路线；抽屉里是标题「跑完了」→ 数字块（收起小号、拉起大号）→ 志愿服务星级 → 跑者行（右边「上报问题」）→「查看跑步记录」。
+// 两档行数相同：「上报问题」是陪跑员对这一单提异议的唯一出口，不藏到拉起之后。底部「完成」藏青胶囊。不放竖线、不套白卡。
 extension VolunteerOrderFlowPage {
     func finishedCardsLayout(order: OrderDetailResponse) -> some View {
         var input = mapInput ?? BlindTrackingMapInput(meetPoint: order.startCoordinate)
@@ -15,9 +15,9 @@ extension VolunteerOrderFlowPage {
             status: order.status,
             mapInput: input,
             topBar: topBar(surface: .onMap),
-            bottom: OrderFlowBottomActions(owner: .volunteer, primary: trackingPrimary, safetyHub: nil, usesNavyPrimary: true, isPlain: true),
-            handleLabel: "跑步结果",
-            handleHint: "双击切换展开和收起，展开后能看跑步记录和上报问题",
+            bottom: OrderFlowBottomActions(owner: .volunteer, primary: trackingPrimary, safetyHub: nil, usesNavyPrimary: true),
+            handleLabel: BlindTrackingDrawerCopy.finishedHandleLabel,
+            handleHint: BlindTrackingDrawerCopy.runningHandleHint,
             drawer: { detent in finishedDrawer(order: order, detent: detent) },
             timeline: { EmptyView() },
             footer: { footer() }
@@ -30,18 +30,16 @@ extension VolunteerOrderFlowPage {
         let stats = VolunteerRunFinishedSummary.stats(order: order, track: finishedTrack)
         return VStack(alignment: .leading, spacing: BlindRunCardsMetrics.finishedGap) {
             finishedHeader(order: order)
-            BlindRunHeroCard(stats: stats, isFinished: true)
+            BlindRunHeroCard(stats: stats, isFinished: true, isCompact: detent == .collapsed)
                 .accessibilityIdentifier("volunteerRunFinishedHero")
             VolunteerCompletionStarProgress()
-            if detent == .expanded {
-                VolunteerFinishedRunnerCard(
-                    order: order,
-                    report: rows.first { $0.action == .reportIssue },
-                    onReport: { onRowAction(.reportIssue) }
-                )
-                if let record = rows.first(where: { $0.action == .viewRunRecord }) {
-                    runRecordLink(record)
-                }
+            VolunteerFinishedRunnerCard(
+                order: order,
+                report: rows.first { $0.action == .reportIssue },
+                onReport: { onRowAction(.reportIssue) }
+            )
+            if let record = rows.first(where: { $0.action == .viewRunRecord }) {
+                runRecordLink(record)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
