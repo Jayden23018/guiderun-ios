@@ -36,6 +36,8 @@ final class VolunteerInServiceViewModel: ObservableObject {
     @Published var latestBlindSample: LocatedCoordinate?
     /// 与盲人同步的里程 / 时长 / 配速。只在 `IN_PROGRESS` 有值。
     @Published private(set) var blindStats: TrackStats?
+    /// 跑者已跑的路线（GCJ-02），同一次 `/track` 响应里的，给跑步中的地图画。只在 `IN_PROGRESS` 有值。
+    @Published private(set) var blindRoute: [CLLocationCoordinate2D] = []
     @Published var transitionState: VolunteerOrderTransitionState = .idle
     @Published var isAcknowledgingEmergency = false
     /// 云端求助确定一个字节都没发出去时打开，页面据此弹只列 120 / 110 的本地拨号兜底（#407 第 1 项）。
@@ -230,6 +232,7 @@ final class VolunteerInServiceViewModel: ObservableObject {
     private func refreshBlindStatsIfNeeded(for order: OrderDetailResponse, appState: AppState) async {
         guard order.status == .inProgress else {
             blindStats = nil
+            blindRoute = []
             lastTrackFetchAt = nil
             return
         }
@@ -239,6 +242,7 @@ final class VolunteerInServiceViewModel: ObservableObject {
         do {
             let track = try await appState.safety.orderTrack(orderId: order.orderId)
             blindStats = track.blindStats
+            blindRoute = track.primaryRouteCoordinates
             // 推给锁屏卡并复位它的节流器，否则协调器会为同一单再拉一次 `/track`（跑动中每 10 秒多一个请求）。
             appState.liveEscortCoordinator.submitTrackStats(track.blindStats, orderID: order.orderId)
         } catch {

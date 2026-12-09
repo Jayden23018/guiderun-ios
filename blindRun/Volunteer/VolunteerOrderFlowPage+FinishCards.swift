@@ -32,9 +32,6 @@ extension VolunteerOrderFlowPage {
             finishedHeader(order: order)
             BlindRunHeroCard(stats: stats, isFinished: true)
                 .accessibilityIdentifier("volunteerRunFinishedHero")
-            if let minutes = VolunteerRunFinishedSummary.serviceMinutes(stats: stats) {
-                VolunteerFinishedServiceRow(minutes: minutes)
-            }
             VolunteerCompletionStarProgress()
             if detent == .expanded {
                 VolunteerFinishedRunnerCard(
@@ -89,13 +86,6 @@ extension VolunteerOrderFlowPage {
 // MARK: - 跑完了页的数字与副标题（纯逻辑，用例 `VolunteerRunFinishedSummaryTests`）
 
 enum VolunteerRunFinishedSummary {
-    /// 「志愿时长」那一行的分钟数：同数字块的用时（暂停期间计时停着，不含在内）。没有用时或不足 1 分钟就没有这一行。
-    static func serviceMinutes(stats: TrackStats?) -> Int64? {
-        guard let seconds = stats?.durationSeconds else { return nil }
-        let minutes = (seconds + 30) / 60
-        return minutes > 0 ? minutes : nil
-    }
-
     /// 彩色卡的数字：先用 `/track` 的跑者那一份（与盲人端、跑步中同一份数）；还没拉到或拉失败时退回订单上的实跑里程与用时。
     /// 退回时不算配速（没有就是没有，卡上那一格写「--」）。两样都没有时彩色卡写「稍等一下」，不摆三个杠。
     static func stats(order: OrderDetailResponse, track: OrderTrackResponse?) -> TrackStats? {

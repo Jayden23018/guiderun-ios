@@ -98,8 +98,7 @@ extension VolunteerInServiceView {
 
     /// v7 地图（#945）：集合点、跑者实时位置、本机位置。坐标一律 GCJ-02：
     /// 跑者位置只收后端坐标系那一份，「我」取 `effectiveBackendLocation`（唯一一次转换，同盲人端）。
-    /// 出发、汇合、跑步中、跑完了四屏共用。跑步中的已跑路线传空：`viewModel` 拉 `/track` 时只留了 `blindStats`，
-    /// 轨迹点没存（`VolunteerInServiceViewModel.refreshTrackStatsIfNeeded`），地图退成只画位置。
+    /// 出发、汇合、跑步中、跑完了四屏共用。跑步中的已跑路线取 `viewModel.blindRoute`（与数字同一次 `/track` 响应）。
     /// 跑完了的整条路线由 `VolunteerOrderFlowPage.finishedCardsLayout` 用 `trackViewModel.track` 覆盖。
     private func trackingMapInput(order: OrderDetailResponse) -> BlindTrackingMapInput {
         let runner = viewModel.latestBlindSample.flatMap { $0.system == .gcj02Backend ? $0.coordinate : nil }
@@ -107,7 +106,7 @@ extension VolunteerInServiceView {
             meetPoint: order.startCoordinate,
             volunteer: runner,
             me: locationService.currentLocation == nil ? nil : locationService.effectiveBackendLocation,
-            route: [],
+            route: viewModel.blindRoute,
             peerTitle: "跑者"
         )
     }
