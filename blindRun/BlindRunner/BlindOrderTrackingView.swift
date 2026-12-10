@@ -236,7 +236,9 @@ private struct BlindTrackingMap: View {
                 zoomLevel: content.zoomLevel,
                 tracksUserLocation: false,
                 animatesCenterChanges: !reduceMotion,
-                isDecorative: true
+                isDecorative: true,
+                // 蓝点带朝向、对方的点平滑移动（#1111）。两端四屏都走这里。
+                showsLiveMotion: true
             )
             .allowsHitTesting(false)
             .accessibilityIdentifier("blindOrderTrackingMap")

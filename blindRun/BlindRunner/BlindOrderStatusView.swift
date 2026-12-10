@@ -201,6 +201,8 @@ final class BlindOrderStatusViewModel: ObservableObject {
     }
     /// 每公里播报的判定。逻辑（含「首个样本只定基线」那条）在 `KilometerMilestoneTracker`。
     var kilometerMilestones = KilometerMilestoneTracker()
+    /// 出发屏「陪跑员约 X 分钟到」的自动播报判定（#1111）。
+    var approachAnnouncer = VolunteerApproachAnnouncer()
 
     weak var appState: AppState? // `private(set)`：跑者结束陪跑在 `BlindRunnerFinish.swift`
     var speechService: SpeechService?

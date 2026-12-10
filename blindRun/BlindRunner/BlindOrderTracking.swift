@@ -67,11 +67,11 @@ enum BlindTrackingDrawerCopy {
         }
     }
 
-    /// ⑤ 出发的副标题：「距出发地点约 300 米 · 请在南门原地等」。地点取具体见面位置，没有再取出发地址，
-    /// 都没有才说「集合点」—— 这一页不再有地点行，地点只能在这一句里念到。
-    /// 拿不到距离时只说后半句 —— 不编数字（「N 分钟后到」等 backend#943）。
-    static func enRouteSubtitle(distanceText: String?, place: String?) -> String {
-        [distanceText?.nilIfBlank, waitInPlace(place: place)].compactMap { $0 }.joined(separator: " · ")
+    /// ⑤ 出发的副标题两行：「陪跑员约 8 分钟到 · 离集合点约 600 米」「请在南门原地等」（#1111，负责人 2026-12-10 定）。
+    /// 地点取具体见面位置，没有再取出发地址，都没有才说「集合点」—— 这一页不再有地点行，地点只能在这一句里念到。
+    /// 分钟数、距离都拿不到时只剩第二行 —— 不编数字。第一行由 `VolunteerApproachCopy.screenLine` 拼。
+    static func enRouteSubtitleLines(approachLine: String?, place: String?) -> [String] {
+        [approachLine?.nilIfBlank, waitInPlace(place: place)].compactMap { $0 }
     }
 }
 

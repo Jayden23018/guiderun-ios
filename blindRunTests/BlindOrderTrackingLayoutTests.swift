@@ -139,12 +139,15 @@ final class BlindOrderTrackingLayoutTests: XCTestCase {
         XCTAssertNil(BlindTrackingDrawerCopy.title(status: .pendingMatch, name: "陈", meetSpot: nil))
     }
 
-    /// 拿不到距离时不编数字（「N 分钟后到」等 backend#943）。
+    /// 分钟数、距离都拿不到时不编数字，只剩「原地等」那一行（#1111）。
     func testEnRouteSubtitleNeverInventsADistance() {
-        XCTAssertEqual(BlindTrackingDrawerCopy.enRouteSubtitle(distanceText: nil, place: nil), "请在集合点原地等")
+        XCTAssertEqual(BlindTrackingDrawerCopy.enRouteSubtitleLines(approachLine: nil, place: nil), ["请在集合点原地等"])
         XCTAssertEqual(
-            BlindTrackingDrawerCopy.enRouteSubtitle(distanceText: "距出发地点约 300 米", place: "南门"),
-            "距出发地点约 300 米 · 请在南门原地等"
+            BlindTrackingDrawerCopy.enRouteSubtitleLines(
+                approachLine: VolunteerApproachCopy.screenLine(minutes: 8, meters: 604),
+                place: "南门"
+            ),
+            ["陪跑员约 8 分钟到 · 离集合点约 600 米", "请在南门原地等"]
         )
     }
 }

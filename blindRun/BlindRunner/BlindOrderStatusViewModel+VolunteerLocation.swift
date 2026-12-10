@@ -40,6 +40,38 @@ extension BlindOrderStatusViewModel {
             return
         }
         volunteerDistanceToStartText = order.volunteerDistanceToStartText(from: latestVolunteerCoordinate)
+        announceVolunteerApproachIfNeeded(order)
+    }
+
+    /// 陪跑员到集合点的直线距离（米）。与 `volunteerDistanceToStartText`、锁屏卡同一口径。
+    var volunteerDistanceToStartMeters: CLLocationDistance? {
+        guard let volunteer = latestVolunteerCoordinate, let start = order?.startCoordinate else { return nil }
+        return DistanceCalculator.distance(from: volunteer, to: start)
+    }
+
+    /// 出发屏那一行「陪跑员约 8 分钟到 · 离集合点约 600 米」（#1111）。只有出发中有。
+    var volunteerApproachLine: String? {
+        guard let order, order.status == .driverEnRoute else { return nil }
+        return VolunteerApproachCopy.screenLine(minutes: order.eta?.remainingMinutes, meters: volunteerDistanceToStartMeters)
+    }
+
+    /// 最低档（`.perKilometer`）：通话中不播、被别的句子压住超过 10 秒就丢 —— 过期的分钟数不值得等。
+    private func announceVolunteerApproachIfNeeded(_ order: OrderDetailResponse) {
+        guard let sentence = approachAnnouncer.next(
+            orderID: order.orderId,
+            status: order.status,
+            minutes: order.eta?.remainingMinutes,
+            meters: volunteerDistanceToStartMeters,
+            now: Date()
+        ) else { return }
+        speechService?.speak(sentence, priority: .perKilometer)
+    }
+
+    /// `ORDER_ETA_UPDATED`（#943 起也推本单盲人）。就地合进手上的订单；下一轮轮询的详情同样带 `eta`，以它为准。
+    func handleLiveUpdate(_ update: RealtimeOrderLiveUpdate) {
+        guard let current = order, current.orderId == update.orderId else { return }
+        order = current.merging(update)
+        refreshVolunteerDistance()
     }
 
     /// 锁屏「约跑进度」卡（#919）。订单、磨合安排单、陪跑员位置任一变了都走这里；内容没变时控制器什么都不做。

@@ -84,7 +84,7 @@ extension BlindOrderStatusView {
                     BlindOrderTrackingDrawer(
                         presentation: presentation,
                         order: order,
-                        distanceText: viewModel.volunteerDistanceToStartText,
+                        approachLine: viewModel.volunteerApproachLine,
                         onCallVolunteer: { dialVolunteer(order) },
                         onEditRunnerMessage: order.status.acceptsRunnerMessage ? { showRunnerMessage = true } : nil,
                         onArrivalCancel: { showCancelConfirmation = true }
