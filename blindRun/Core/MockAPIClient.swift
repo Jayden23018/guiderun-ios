@@ -178,6 +178,7 @@ final class MockAPIClient: APIClientProtocol, @unchecked Sendable {
 
     init() {
         seedDemoData()
+        seedEnRouteEtaIfNeeded()
         seedNotificationHistory()
         seedHomeHistoryForUITestIfRequested()
         seedRunDataForUITestIfRequested()

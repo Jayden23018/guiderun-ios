@@ -243,23 +243,7 @@ struct AMapContainer: UIViewRepresentable {
 
         for item in drawablePolylines {
             if coordinator.polylinesByID[item.id]?.signature == item.signature { continue }
-            // 跑步中的已跑路线每轮多几个点（#1111）：在同一条线上换点，不删了重加 —— 省掉重建图层，主要为省电。
-            // 只限跑步四屏的普通线；配速分段线、要自动取景的主路线仍走下面的重建。
-            if coordinator.showsLiveMotion, item.routeStyle == nil, !item.isPrimary,
-               let existing = coordinator.polylinesByID[item.id], existing.routeStyle == nil, !existing.isPrimary {
-                var coordinates = item.coordinates
-                if existing.overlay.setPolylineWithCoordinates(&coordinates, count: coordinates.count) {
-                    // 头文件 `MAOverlayRenderer.h`：关联的 overlay 更新后调这个刷新，否则线可能不变长。
-                    mapView.renderer(for: existing.overlay)?.setNeedsUpdate()
-                    coordinator.polylinesByID[item.id] = PolylineEntry(
-                        overlay: existing.overlay,
-                        coordinates: item.coordinates,
-                        signature: item.signature,
-                        isPrimary: false
-                    )
-                    continue
-                }
-            }
+            if updatePolylineInPlace(item, on: mapView, coordinator: coordinator) { continue }
             if let previous = coordinator.polylinesByID.removeValue(forKey: item.id) {
                 coordinator.remove(previous, from: mapView)
             }
@@ -297,6 +281,24 @@ struct AMapContainer: UIViewRepresentable {
     }
 
     /// 继承 `MAAnimatedAnnotation`（它本身是 `MAPointAnnotation`）：对方的点要能平滑移动（#1111），其余标注照旧直接设坐标。
+    /// 跑步中的已跑路线每轮多几个点（#1111）：在同一条线上换点，不删了重加 —— 省掉重建图层，主要为省电。
+    /// 只限跑步四屏的普通线；配速分段线、要自动取景的主路线仍走 `syncPolylines` 的重建。返回 false = 没换成，照旧重建。
+    private func updatePolylineInPlace(_ item: MapPolylineItem, on mapView: MAMapView, coordinator: Coordinator) -> Bool {
+        guard coordinator.showsLiveMotion, item.routeStyle == nil, !item.isPrimary,
+              let existing = coordinator.polylinesByID[item.id], existing.routeStyle == nil, !existing.isPrimary else { return false }
+        var coordinates = item.coordinates
+        guard existing.overlay.setPolylineWithCoordinates(&coordinates, count: coordinates.count) else { return false }
+        // 头文件 `MAOverlayRenderer.h`：关联的 overlay 更新后调这个刷新，否则线可能不变长。
+        mapView.renderer(for: existing.overlay)?.setNeedsUpdate()
+        coordinator.polylinesByID[item.id] = PolylineEntry(
+            overlay: existing.overlay,
+            coordinates: item.coordinates,
+            signature: item.signature,
+            isPrimary: false
+        )
+        return true
+    }
+
     final class StyledMapPointAnnotation: MAAnimatedAnnotation {
         let id: String
         var kind: MapAnnotationKind
