@@ -77,7 +77,7 @@ struct VolunteerApproachAnnouncer {
             self.orderID = orderID
             lastSpokenMinutes = minutes
             lastSpokenAt = now
-            saidAlmostThere = minutes.map { $0 <= Self.nearMinutes } ?? false
+            // 进出发态时已经很近也不记「快到了」：状态句不带这几个字，下一次分钟数变化时补上。
             return nil
         }
         guard let minutes, minutes != lastSpokenMinutes else { return nil }

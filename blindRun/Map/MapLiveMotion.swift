@@ -39,23 +39,27 @@ enum UserHeadingSource {
     static let maximumCourseAccuracy: CLLocationDirectionAccuracy = 30
 
     /// `nil` = 两样都拿不到，蓝点不画方向。
+    ///
+    /// 误差为负（未知）不否掉移动方向：高德的 `userLocation.location` 是它换成 GCJ-02 后新建的 `CLLocation`，
+    /// 可能没带 `courseAccuracy`；那样一律当未知会让跑步时永远退回罗盘。方向本身为负才算无效。
     static func direction(location: CLLocation?, compass: CLLocationDirection?) -> CLLocationDirection? {
         if let location, location.speed >= minimumCourseSpeed, location.course >= 0,
-           location.courseAccuracy >= 0, location.courseAccuracy <= maximumCourseAccuracy {
+           location.courseAccuracy <= maximumCourseAccuracy {
             return location.course
         }
         return compass
     }
 }
 
-/// 自己的蓝点：圆点 + 一片朝前的扇形。只在跑步四屏打开（`AMapContainer.showsUserHeading`），别的地图仍用高德默认蓝点。
+/// 自己的蓝点：圆点 + 一片朝前的扇形。只在跑步四屏打开（`AMapContainer.showsLiveMotion`），别的地图仍用高德默认蓝点。
 ///
 /// 自己持有罗盘，罗盘每变 3° 直接转视图，不经 SwiftUI —— 否则每一下都要重算整页抽屉。
 /// 高德自带的朝向扇形只在地图跟着朝向转（`FollowWithHeading`）时出现，而这四屏的地图要正北朝上、同时框住双方，所以自己画。
 @MainActor
 final class UserHeadingIndicator: NSObject {
     static let reuseID = "AidRunUserHeading"
-    private let manager = CLLocationManager()
+    /// 用到才建：每张地图的 Coordinator 都有一个本对象，没开动效的地图不该各带一个定位管理器。
+    private lazy var manager = CLLocationManager()
     private var isActive = false
     private var compass: CLLocationDirection?
     private var lastLocation: CLLocation?

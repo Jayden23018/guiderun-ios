@@ -249,6 +249,8 @@ struct AMapContainer: UIViewRepresentable {
                let existing = coordinator.polylinesByID[item.id], existing.routeStyle == nil, !existing.isPrimary {
                 var coordinates = item.coordinates
                 if existing.overlay.setPolylineWithCoordinates(&coordinates, count: coordinates.count) {
+                    // 头文件 `MAOverlayRenderer.h`：关联的 overlay 更新后调这个刷新，否则线可能不变长。
+                    mapView.renderer(for: existing.overlay)?.setNeedsUpdate()
                     coordinator.polylinesByID[item.id] = PolylineEntry(
                         overlay: existing.overlay,
                         coordinates: item.coordinates,

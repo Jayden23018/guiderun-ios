@@ -61,6 +61,10 @@ final class MapLiveMotionTests: XCTestCase {
     func testInaccurateOrMissingCourseFallsBackToCompass() {
         XCTAssertEqual(UserHeadingSource.direction(location: location(speed: 3, course: 90, courseAccuracy: 45), compass: 200), 200)
         XCTAssertEqual(UserHeadingSource.direction(location: location(speed: 3, course: -1, courseAccuracy: -1), compass: 200), 200)
+        XCTAssertEqual(
+            UserHeadingSource.direction(location: location(speed: 3, course: 90, courseAccuracy: -1), compass: 200), 90,
+            "高德新建的 CLLocation 可能不带误差：方向有效就用，不因误差未知退回罗盘"
+        )
         XCTAssertNil(UserHeadingSource.direction(location: nil, compass: nil))
     }
 }

@@ -161,6 +161,9 @@ extension MockAPIClient {
                 counterpartUserId: Self.mockOrderVolunteerId
             )
         ]
+        // 后端出发中的订单详情带 `eta`（#943，盲人端也下发），Mock 照演：出发屏「陪跑员约 X 分钟到」才看得到（#1111）。
+        // 26 分钟 ≈ Mock 陪跑员位置到集合点约 6.4 公里按后端默认 15 km/h 算。`late` 不给 true：会多出晚到那句，打乱既有截图。
+        if activeOrderStatus == .driverEnRoute { orders[0].eta = EtaView(remainingMinutes: 26, late: false) }
         // 记录页截图用：给「未完成的预约」那一组一条可拍的数据。**只在显式要求时加** ——
         // 其余 UI 用例按现有行数断言，凭空多一条会假失败（同上面「刻意不带终点」那条理由）。
         if ProcessInfo.processInfo.environment["AIDRUN_UI_TEST_SEED_HISTORY"] == "1" {

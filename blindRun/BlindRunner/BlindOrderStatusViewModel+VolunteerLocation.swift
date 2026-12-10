@@ -37,6 +37,8 @@ extension BlindOrderStatusViewModel {
         defer { syncOrderLiveActivity() }
         guard let order, order.status.offersVolunteerDistanceToStart else {
             volunteerDistanceToStartText = nil
+            // 离开出发 / 已到达（换人走 REMATCHING 时单号不变）也要清掉播报判定，下一位陪跑员出发时从头定基线（#1111 复核）。
+            approachAnnouncer = VolunteerApproachAnnouncer()
             return
         }
         volunteerDistanceToStartText = order.volunteerDistanceToStartText(from: latestVolunteerCoordinate)
