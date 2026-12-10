@@ -120,8 +120,14 @@ final class OrderLiveTracker {
         }
     }
 
+    /// `eta` 两端都收（后端 #943 起同一条推给本单盲人，盲人出发屏念「约 X 分钟到」，#1111）；`meet` 只有陪跑员用。
     func receiveLiveUpdate(_ update: RealtimeOrderLiveUpdate) {
-        for track in liveTracks() where track.role == .volunteer && track.followedOrderID == update.orderId {
+        let roles: Set<WSRole>
+        switch update {
+        case .eta: roles = [.volunteer, .blind]
+        case .meet: roles = [.volunteer]
+        }
+        for track in liveTracks() where roles.contains(track.role) && track.followedOrderID == update.orderId {
             track.deliver(.liveUpdate(update))
         }
     }

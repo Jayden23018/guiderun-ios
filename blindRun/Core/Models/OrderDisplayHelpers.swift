@@ -786,8 +786,10 @@ extension OrderDetailResponse {
             }
             return "陪跑员已接单。请前往或等待在出发地点：\(startAddressForAnnouncement)。\(distanceSentence)陪跑员出发后会继续通知你。\(GuideRopeReminder.line(for: self, isVolunteer: false) ?? "")"
         case .driverEnRoute:
+            // 分钟数只认后端 `eta`（#943 / #1111），没有就不说。
+            let minutes = eta?.remainingMinutes.map { "，\(VolunteerApproachCopy.minutesClause($0))" } ?? ""
             let distance = distanceText.map { "，\($0)" } ?? ""
-            return "陪跑员已出发，正在前往出发地点\(distance)。\(blindRunnerLateSentence ?? "")"
+            return "陪跑员已出发，正在前往出发地点\(minutes)\(distance)。\(blindRunnerLateSentence ?? "")"
         case .driverArrived:
             return "\(status.blindRunnerAnnouncement)\(distanceSentence)"
         default:

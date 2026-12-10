@@ -212,12 +212,14 @@ final class OrderLiveTrackerPeerTests: XCTestCase, OrderLiveTrackerTestSupport {
         tracker.receiveVolunteerLost()
         tracker.receiveLiveUpdate(.eta(orderId: orderID, EtaView(remainingMinutes: 5)))
         tracker.receiveLiveUpdate(.eta(orderId: 7, EtaView(remainingMinutes: 5)))
+        tracker.receiveLiveUpdate(.meet(orderId: orderID, MeetView(distanceBucket: .unknown)))
 
-        await waitUntil { volunteerEvents.liveUpdateCount == 1 && volunteerEvents.volunteerLostCount == 1 }
+        await waitUntil { volunteerEvents.liveUpdateCount == 2 && volunteerEvents.volunteerLostCount == 1 && blindEvents.liveUpdateCount == 1 }
         await settle()
         XCTAssertEqual(volunteerEvents.startConfirmedCount, 1)
-        XCTAssertEqual(volunteerEvents.liveUpdateCount, 1, "别的单的 ETA 不进来")
-        XCTAssertEqual(blindEvents.startConfirmedCount + blindEvents.volunteerLostCount + blindEvents.liveUpdateCount, 0)
+        XCTAssertEqual(volunteerEvents.liveUpdateCount, 2, "别的单的 ETA 不进来；汇合档位只给陪跑员")
+        XCTAssertEqual(blindEvents.liveUpdateCount, 1, "本单 ETA 也给盲人（#943 / #1111），汇合档位不给")
+        XCTAssertEqual(blindEvents.startConfirmedCount + blindEvents.volunteerLostCount, 0)
         volunteer.end()
         blind.end()
     }

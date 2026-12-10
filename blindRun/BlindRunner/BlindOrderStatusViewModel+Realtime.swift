@@ -36,7 +36,9 @@ extension BlindOrderStatusViewModel {
             handleVolunteerLocation(peer)
         case .peerLocationExpired:
             clearPeerLocation()
-        case .liveUpdate, .blindStartConfirmed, .volunteerLost, .separationAlert:
+        case .liveUpdate(let update):
+            handleLiveUpdate(update)
+        case .blindStartConfirmed, .volunteerLost, .separationAlert:
             // 只发给陪跑员端的 track，跑者端收不到。
             break
         }

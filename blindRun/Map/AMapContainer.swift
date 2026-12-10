@@ -88,10 +88,13 @@ struct AMapContainer: UIViewRepresentable {
     var mutedBasemap: Bool = false // 跑步记录的低饱和底图与重新取景（#823），见 `AMapContainer+RunRecord.swift`
     /// 每次缩放停下时回报「每点多少米」。星火页在地图上面叠一层自己画的图形，靠它对齐（只有星火页传）。
     var onMetersPerPoint: ((Double) -> Void)?
+    /// 自己的蓝点带朝向、对方的点平滑移动（#1111）。只有跑步四屏打开，见 `MapLiveMotion.swift`。
+    var showsLiveMotion: Bool = false
 
     func makeUIView(context: Context) -> AMapHostView {
         let mapView = MAMapView(frame: .zero)
         mapView.delegate = context.coordinator
+        context.coordinator.showsLiveMotion = showsLiveMotion
         mapView.showsUserLocation = showsUserLocation
         mapView.userTrackingMode = desiredUserTrackingMode
         mapView.setZoomLevel(zoomLevel, animated: false)
@@ -116,11 +119,15 @@ struct AMapContainer: UIViewRepresentable {
         mapView.accessibilityElementsHidden = true
         let hostView = AMapHostView(mapView: mapView)
         if mutedBasemap { configureRunRecordMap(hostView, coordinator: context.coordinator) }
+        context.coordinator.headingIndicator.setActive(showsLiveMotion && showsUserLocation, on: mapView)
         return hostView
     }
 
     func updateUIView(_ hostView: AMapHostView, context: Context) {
         let mapView = hostView.mapView
+        context.coordinator.showsLiveMotion = showsLiveMotion
+        context.coordinator.reduceMotion = context.environment.accessibilityReduceMotion
+        context.coordinator.headingIndicator.setActive(showsLiveMotion && showsUserLocation, on: mapView)
         // 更新用户位置显示
         if mapView.showsUserLocation != showsUserLocation {
             mapView.showsUserLocation = showsUserLocation
@@ -174,6 +181,7 @@ struct AMapContainer: UIViewRepresentable {
 
     static func dismantleUIView(_ hostView: AMapHostView, coordinator: Coordinator) {
         hostView.mapView.delegate = nil
+        coordinator.headingIndicator.setActive(false, on: hostView.mapView)
         hostView.mapView.showsUserLocation = false
         coordinator.styledAnnotationsByID.removeAll()
         for entry in coordinator.polylinesByID.values {
@@ -210,7 +218,7 @@ struct AMapContainer: UIViewRepresentable {
 
         for item in annotations {
             if let existing = coordinator.styledAnnotationsByID[item.id] {
-                didChange = existing.update(with: item) || didChange
+                didChange = existing.update(with: item, animatesPeer: coordinator.showsLiveMotion, reduceMotion: coordinator.reduceMotion) || didChange
             } else {
                 let annotation = StyledMapPointAnnotation(item: item)
                 coordinator.styledAnnotationsByID[item.id] = annotation
@@ -235,6 +243,7 @@ struct AMapContainer: UIViewRepresentable {
 
         for item in drawablePolylines {
             if coordinator.polylinesByID[item.id]?.signature == item.signature { continue }
+            if updatePolylineInPlace(item, on: mapView, coordinator: coordinator) { continue }
             if let previous = coordinator.polylinesByID.removeValue(forKey: item.id) {
                 coordinator.remove(previous, from: mapView)
             }
@@ -271,28 +280,71 @@ struct AMapContainer: UIViewRepresentable {
         }
     }
 
-    final class StyledMapPointAnnotation: MAPointAnnotation {
+    /// 继承 `MAAnimatedAnnotation`（它本身是 `MAPointAnnotation`）：对方的点要能平滑移动（#1111），其余标注照旧直接设坐标。
+    /// 跑步中的已跑路线每轮多几个点（#1111）：在同一条线上换点，不删了重加 —— 省掉重建图层，主要为省电。
+    /// 只限跑步四屏的普通线；配速分段线、要自动取景的主路线仍走 `syncPolylines` 的重建。返回 false = 没换成，照旧重建。
+    private func updatePolylineInPlace(_ item: MapPolylineItem, on mapView: MAMapView, coordinator: Coordinator) -> Bool {
+        guard coordinator.showsLiveMotion, item.routeStyle == nil, !item.isPrimary,
+              let existing = coordinator.polylinesByID[item.id], existing.routeStyle == nil, !existing.isPrimary else { return false }
+        var coordinates = item.coordinates
+        guard existing.overlay.setPolylineWithCoordinates(&coordinates, count: coordinates.count) else { return false }
+        // 头文件 `MAOverlayRenderer.h`：关联的 overlay 更新后调这个刷新，否则线可能不变长。
+        mapView.renderer(for: existing.overlay)?.setNeedsUpdate()
+        coordinator.polylinesByID[item.id] = PolylineEntry(
+            overlay: existing.overlay,
+            coordinates: item.coordinates,
+            signature: item.signature,
+            isPrimary: false
+        )
+        return true
+    }
+
+    final class StyledMapPointAnnotation: MAAnimatedAnnotation {
         let id: String
         var kind: MapAnnotationKind
+        /// 最后一次传进来的坐标。动画途中 `coordinate` 是插值出来的中间点，判「变没变」要比它，
+        /// 否则每次 SwiftUI 重算（拖抽屉时一秒几十次）都会对同一个点再加一段动画。
+        private var target: CLLocationCoordinate2D
+        private var targetSetAt = Date()
 
         init(item: MapAnnotationItem) {
             self.id = item.id
             self.kind = item.kind
+            self.target = item.coordinate
             super.init()
-            update(with: item)
+            coordinate = item.coordinate
+            title = item.title
+            subtitle = item.subtitle
         }
 
         @discardableResult
-        func update(with item: MapAnnotationItem) -> Bool {
-            let changed =
-                kind != item.kind ||
-                abs(coordinate.latitude - item.coordinate.latitude) > 0.0000001 ||
-                abs(coordinate.longitude - item.coordinate.longitude) > 0.0000001 ||
-                title != item.title ||
-                subtitle != item.subtitle
+        func update(with item: MapAnnotationItem, animatesPeer: Bool = false, reduceMotion: Bool = false) -> Bool {
+            let moved =
+                abs(target.latitude - item.coordinate.latitude) > 0.0000001 ||
+                abs(target.longitude - item.coordinate.longitude) > 0.0000001
+            let changed = moved || kind != item.kind || title != item.title || subtitle != item.subtitle
             guard changed else { return false }
+            if moved {
+                let now = Date()
+                let motion = PeerMarkerMotion.decide(
+                    from: target,
+                    to: item.coordinate,
+                    sinceLastPoint: now.timeIntervalSince(targetSetAt),
+                    reduceMotion: reduceMotion
+                )
+                // 上一段没走完就跳到终点再接新的一段：不叠队列，对方的点永远不落后超过一段。
+                for animation in allMoveAnimations() ?? [] { animation.cancel() }
+                coordinate = target
+                if animatesPeer, item.kind == .peer, kind == .peer, case .animate(let duration) = motion {
+                    var path = [item.coordinate]
+                    addMoveAnimation(withKeyCoordinates: &path, count: 1, withDuration: duration, withName: nil, completeCallback: nil)
+                } else {
+                    coordinate = item.coordinate
+                }
+                target = item.coordinate
+                targetSetAt = now
+            }
             kind = item.kind
-            coordinate = item.coordinate
             title = item.title
             subtitle = item.subtitle
             return true
@@ -333,10 +385,19 @@ struct AMapContainer: UIViewRepresentable {
         var routeContrast = RunPaceContrast() // 明暗 + 「增强对比度」：跑后路线的配色与描边宽度都取自它（#579）
         var isDark: Bool { routeContrast.isDark }
         var onMetersPerPoint: ((Double) -> Void)?
+        var showsLiveMotion = false
+        var reduceMotion = false
+        let headingIndicator = UserHeadingIndicator()
         var mutedWash: MAPolygon?; var lastFittedPadding: UIEdgeInsets?; var lastFittedSize = CGSize.zero // 跑步记录（#823），见 `AMapContainer+RunRecord.swift`
 
         func remove(_ entry: PolylineEntry, from mapView: MAMapView) {
             mapView.remove(entry.overlay)
+        }
+
+        func mapView(_ mapView: MAMapView!, didUpdate userLocation: MAUserLocation!, updatingLocation: Bool) {
+            // 移动方向和速度从高德自己的定位里取（`location.course` / `speed`）；罗盘由 `headingIndicator` 自己拿。
+            guard showsLiveMotion, updatingLocation else { return }
+            headingIndicator.updateLocation(userLocation.location)
         }
 
         func mapView(_ mapView: MAMapView!, regionDidChangeAnimated animated: Bool) {
@@ -346,7 +407,8 @@ struct AMapContainer: UIViewRepresentable {
         func mapView(_ mapView: MAMapView!, viewFor annotation: MAAnnotation!) -> MAAnnotationView! {
             // 用户位置使用默认蓝点
             if annotation is MAUserLocation {
-                return nil
+                // 跑步四屏换成带朝向的蓝点（#1111），别的地图仍是高德默认蓝点。
+                return showsLiveMotion ? headingIndicator.annotationView(for: annotation, on: mapView) : nil
             }
             let kind = (annotation as? StyledMapPointAnnotation)?.kind ?? .generic
             if let glyph = RunRouteGlyph.image(for: kind) {
@@ -530,6 +592,7 @@ struct MapViewWrapper: View {
     var isDecorative: Bool = false
     var mutedBasemap: Bool = false // 见 `AMapContainer.mutedBasemap`；只有跑步记录的两处地图打开
     var onMetersPerPoint: ((Double) -> Void)? // 见 `AMapContainer.onMetersPerPoint`；只有星火页传
+    var showsLiveMotion = false // 见 `AMapContainer.showsLiveMotion`；只有跑步四屏打开
 
     /// 画不出真地图、只能画 `MapPlaceholderView` 时为 true：缺高德 key，或开发 / 演示构建里 UI 测试关了地图。
     /// 放不下占位文字的小图（`RunRecordListMap`）按它提前换成自己的底块。
@@ -559,7 +622,8 @@ struct MapViewWrapper: View {
                 animatesCenterChanges: animatesCenterChanges,
                 fitEdgePadding: fitEdgePadding,
                 mutedBasemap: mutedBasemap,
-                onMetersPerPoint: onMetersPerPoint
+                onMetersPerPoint: onMetersPerPoint,
+                showsLiveMotion: showsLiveMotion
             )
             .mapAccessibility(isDecorative: isDecorative)
         }

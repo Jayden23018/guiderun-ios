@@ -10,6 +10,13 @@ extension MockAPIClient {
         ProcessInfo.processInfo.environment["AIDRUN_UI_TEST_SEED_FUTURE_START"] == "1"
     }
 
+    /// 后端出发中的订单详情带 `eta`（#943，盲人端也下发），Mock 照演：出发屏「陪跑员约 X 分钟到」才看得到（#1111）。
+    /// 26 分钟 ≈ Mock 陪跑员位置到集合点约 6.4 公里按后端默认 15 km/h 算。`late` 不给 true：会多出晚到那句，打乱既有截图。
+    func seedEnRouteEtaIfNeeded() {
+        guard let index = orders.firstIndex(where: { $0.orderId == 1 && $0.status == .driverEnRoute }) else { return }
+        orders[index].eta = EtaView(remainingMinutes: 26, late: false)
+    }
+
     func seedDemoData() {
         blindProfile = BlindProfileResponse(
             name: "测试盲人",

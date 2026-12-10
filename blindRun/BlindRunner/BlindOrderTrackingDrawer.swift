@@ -10,8 +10,8 @@ import SwiftUI
 struct BlindOrderTrackingDrawer: View {
     let presentation: BlindOrderFlowPresentation
     let order: OrderDetailResponse
-    /// 陪跑员到出发地点的距离（`volunteerDistanceToStartText`），只有出发 / 已到达有。
-    var distanceText: String?
+    /// ⑤ 出发那一行「陪跑员约 8 分钟到 · 离集合点约 600 米」（`volunteerApproachLine`），只有出发中有。
+    var approachLine: String?
     /// ⑥ 陪跑员行右侧的「打电话」。按钮出不出现由 `presentation.callTitle` 决定。
     var onCallVolunteer: (() -> Void)?
     /// ⑤ 陪跑员行右侧的「留一句话」。`nil` = 这一态不能留言（`acceptsRunnerMessage`）。
@@ -54,11 +54,11 @@ struct BlindOrderTrackingDrawer: View {
         ) ?? presentation.title
     }
 
-    /// ⑤ 用稿上那句「距出发地点约 300 米 · 请在集合点原地等」；⑥ 沿用骨架那句（含「先核对对方姓氏」，#660 B-15，不能丢）。
+    /// ⑤ 「陪跑员约 8 分钟到 · 离集合点约 600 米」+「请在集合点原地等」（#1111）；⑥ 沿用骨架那句（含「先核对对方姓氏」，#660 B-15，不能丢）。
     private var subtitleLines: [String] {
         switch order.status {
         case .driverEnRoute:
-            var lines = [BlindTrackingDrawerCopy.enRouteSubtitle(distanceText: distanceText, place: placeName)]
+            var lines = BlindTrackingDrawerCopy.enRouteSubtitleLines(approachLine: approachLine, place: placeName)
             // 陪跑员报了晚到（#1021）：和距离同在一个合成元素里，读屏一并念到。
             if let late = order.blindRunnerLateSentence { lines.append(late) }
             if let rope = GuideRopeReminder.line(for: order, isVolunteer: false) { lines.append(rope) }
